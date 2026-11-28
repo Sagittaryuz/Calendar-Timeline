@@ -74,7 +74,8 @@ const SETTINGS = {
   // Desfoque de foco aplicado somente aos dias posteriores
   // enquanto ainda houver compromissos ou pendências válidas hoje.
   pendingDayCarryoverEnabled: true,
-  futureTimelineBlurEnabled: true,
+  // Calendar Timeline displays upcoming days without a blur or dimming overlay.
+  futureTimelineBlurEnabled: false,
   futureTimelineBlurDownsampleFactor: 0.5,
   futureTimelineBlurTintColor: "#111216",
   futureTimelineBlurTintOpacity: 0.2,

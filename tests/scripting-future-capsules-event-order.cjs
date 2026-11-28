@@ -20,26 +20,13 @@ const equal=(a,b)=>Math.abs(a-b)<1e-6;
  assert(!clear.image.ops.some(o=>o.image?.blurRadius&&flatten(o.image).some(temp)));
 
  const active=await probe(host,options(now,[ongoing],{hourlyWeather:weather}));
- assert(active.blur);
- const layer=active.image.ops.find(o=>o.image?.blurRadius&&flatten(o.image).some(temp));
- assert(layer,'Temperature foreground must receive native blur');
- const blurredTemps=layer.image.ops.filter(temp);
- assert(blurredTemps.length>1);
- assert(blurredTemps.every(o=>o.rect.x+o.rect.width/2>active.temporal.midnightX+1e-6),
-   'Only pills after midnight belong in the blurred layer');
- assert(layer.image.ops.some(o=>o.type==='fillEllipse'&&o.state?.fill?.alpha===1
-   &&blurredTemps.some(p=>equal(o.rect.y,p.rect.y))),
- 'The pill background shares the same blurred surface as the digits');
+ assert(!active.blur);
+ assert(!flatten(active.image).some(o=>o.image?.blurRadius), 'No blurred layers with an ongoing event');
+ assert(!flatten(active.image).some(o=>o.type==='fillRect'&&o.state?.fill?.hex==='111216'&&o.state.fill.alpha===0.2), 'No dimming veil');
  const sharpTemps=active.image.ops.filter(temp);
- assert(sharpTemps.some(o=>equal(o.rect.x+o.rect.width/2,active.temporal.midnightX)),
-   'The midnight boundary capsule stays sharp');
- assert(sharpTemps.every(o=>o.rect.x+o.rect.width/2<=active.temporal.midnightX+1e-6));
- assert.equal(sharpTemps.length+blurredTemps.length,clear.image.ops.filter(temp).length);
- const old=clear.image.ops.filter(temp);
- for(const o of [...sharpTemps,...blurredTemps]){
-   assert(old.some(p=>p.text===o.text&&equal(p.rect.x,o.rect.x)&&equal(p.rect.y,o.rect.y)
-     &&equal(p.rect.width,o.rect.width)&&equal(p.rect.height,o.rect.height)));
- }
+ assert(sharpTemps.some(o=>equal(o.rect.x+o.rect.width/2,active.temporal.midnightX)));
+ assert(sharpTemps.some(o=>o.rect.x+o.rect.width/2>active.temporal.midnightX+1e-6));
+ assert.deepEqual(sharpTemps.map(o=>[o.text,o.rect]),clear.image.ops.filter(temp).map(o=>[o.text,o.rect]));
  const future=await probe(host,options(now,[ongoing],{hourlyWeather:weather,focusDate:+at(25)}));
  assert(!future.blur,'No extra blur when navigating explicitly to that day');
  assert(!future.image.ops.some(o=>o.image?.blurRadius&&flatten(o.image).some(temp)));
@@ -62,5 +49,5 @@ const equal=(a,b)=>Math.abs(a-b)<1e-6;
    assert(Math.max(...timed.map(i=>i.gridRow))<Math.min(...whole.map(i=>i.gridRow)));
    assert(whole.every(i=>+i.start===+start&&+i.end===+end));
  }
- console.log('PASS: future pill text+fill share native blur; boundary, current and selected day stay sharp; timed/overnight/all-day/holiday and multi-day order; source and pill geometry preserved.');
+ console.log('PASS: temperature pills stay sharp across midnight even with an ongoing event; timed/overnight/all-day/holiday and multi-day order; source and pill geometry preserved.');
 })().catch(e=>{console.error(e);process.exit(1)});

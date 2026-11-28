@@ -62,24 +62,24 @@ async function main(){
  const pending=item('reminder',at(26,8),at(27),{sourceIsAllDay:false});
  const future=item('event',at(27,3),at(27,4));
  const originalEnd=+pending.end;
- const noon=await render(host,options(at(26,12),[event,pending,future]));assert(noon.test.blur);
+ const noon=await render(host,options(at(26,12),[event,pending,future]));assert(!noon.test.blur);
  assert.equal(+noon.test.prepared[0].end,+event.end,'Real event duration preserved');
  assert.equal(+noon.test.prepared[1].end,+at(27,6));assert.equal(+pending.end,originalEnd,'Source reminder untouched');
  assert(noon.test.prepared[1].isPendingDayCarryover);assert.equal(noon.test.segments[1].length,1,'Carryover is a single continuous bar');
- assert(flatten(noon.image).some(o=>o.type==='image'&&o.image.blurRadius),'Actual future blur image emitted');
+ assert(!flatten(noon.image).some(o=>o.type==='image'&&o.image.blurRadius),'No future blur with pending items');
  for(const [label,items,blur] of [
   ['empty',[],false],['all-day',[item('event',at(26),at(27),{isAllDay:true})],false],
   ['birthday',[item('event',at(26),at(27),{isBirthday:true})],false],
   ['completed',[item('reminder',at(26),at(27),{isCompleted:true})],false],
-  ['ended',[item('event',at(26,8),at(26,9))],false],['tomorrow',[future],false],['timed-today',[event],true],['pending-today',[pending],true]
+  ['ended',[item('event',at(26,8),at(26,9))],false],['tomorrow',[future],false],['timed-today',[event],false],['pending-today',[pending],false]
  ])assert.equal((await render(host,options(at(26,15),items))).test.blur,blur,label);
  const beforeNoon=await render(host,options(at(26,11,59),[pending]));assert(!beforeNoon.test.prepared[0].isPendingDayCarryover);
  const dueLater=item('reminder',at(26,20),at(27));assert(!(await render(host,options(at(26,15),[dueLater]))).test.prepared[0].isPendingDayCarryover);
- const error=await render(host,options(at(26,15),[],{loadResult:{items:[],holidayDates:new Set(),error:'offline'}}));assert(error.test.blur,'Unreadable future protected as in historical rule');
+ const error=await render(host,options(at(26,15),[],{loadResult:{items:[],holidayDates:new Set(),error:'offline'}}));assert(!error.test.blur,'Read errors do not enable blur');
  for(const date of [new Date(2026,11,31,23,59),new Date(2027,0,1),new Date(2026,10,1),new Date(2026,2,8),new Date(2026,10,1,1,59),new Date(2026,10,1,2,1)]){
   const m=await render(host,options(date));assert.equal(m.windowEnd-m.windowStart,86400000);assert(m.temporal.midnightX>=0&&m.temporal.midnightX<=1092*25/24);scenes++;
  }
- const report={scenes,shiftPerHour:1092/24,header:'16 chronological local civil dates: eight prior, today, seven future; today follows the lower timeline boundary and all cards translate 45.5 logical px/hour; the visible strip reaches both canvas edges while today may naturally be outside the viewport',rules:'production follows now; labels advance on local date change; internal static fixtures retain seven-day civil range; historical noon/06 carryover on drawing copies; future-only blur; no green now line',states,physicalIOS:'not tested'};
+ const report={scenes,shiftPerHour:1092/24,header:'16 chronological local civil dates: eight prior, today, seven future; today follows the lower timeline boundary and all cards translate 45.5 logical px/hour; the visible strip reaches both canvas edges while today may naturally be outside the viewport',rules:'production follows now; labels advance on local date change; internal static fixtures retain seven-day civil range; historical noon/06 carryover on drawing copies; no future blur; no green now line',states,physicalIOS:'not tested'};
  if(process.env.ROLLING_REPORT)fs.writeFileSync(process.env.ROLLING_REPORT,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({...report,states:undefined}));
 }
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1});

@@ -180,3 +180,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.55 — 2026-11-24
 
 - Remove os raios dos astros e das barras e os rótulos diagonais de dia/data da faixa desfocada. As barras de chuva no trecho futuro acompanham seu desfoque, atrás das cápsulas; a cápsula da virada segue nítida.
+
+## Scripting 0.3.56 — 2026-11-28
+
+- Remove o desfoque e o véu dos dias seguintes no widget. Eventos, cápsulas de temperatura e barras de chuva permanecem nítidos, sem mudar o alinhamento ou a ordem da agenda.
