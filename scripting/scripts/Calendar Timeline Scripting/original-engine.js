@@ -8844,7 +8844,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   // Primeira camada do painel: o background dos dias.
   drawTimelineBackground(baseCtx, true);
 
-  const rainCountdown = rainCountdownLayout(hourlyWeather, items);
   drawWeatherConditionStrip(baseCtx, hourlyWeather, astroTicks);
   drawHourAxis(baseCtx, items);
   // O brilho solar permanece atrás dos charts de agenda.
@@ -8922,7 +8921,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   drawTimelineDayBoundariesOnTop(ctx);
   drawWeekdayBadgesOnTop(ctx);
   drawDayBoundaryMoonsOnTop(ctx, hourlyWeather);
-  drawRainCountdown(ctx, rainCountdown);
   drawCurrentTimeMarker(ctx);
   const panel = ctx.getImage();
   return panel;

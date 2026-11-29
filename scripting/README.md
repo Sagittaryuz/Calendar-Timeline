@@ -644,3 +644,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.56 — 2026-11-28
 
 - Remove o desfoque e o véu dos dias seguintes no widget. Eventos, cápsulas de temperatura e barras de chuva permanecem nítidos, sem mudar o alinhamento ou a ordem da agenda.
+
+## Scripting 0.3.57 - 2026-11-29
+
+- Remove do widget o aviso “Chuva em” e sua linha de chamada. As barras de chuva, a linha solar e as cápsulas de temperatura não mudam.
