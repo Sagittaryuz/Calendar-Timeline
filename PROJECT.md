@@ -156,3 +156,8 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 
 - Pedido direto de Marcos: exibir até cinco charts de agenda no widget inteiro, mesmo se dividirem uma linha ou se a janela atravessar a meia-noite. Mantida a ordem de prioridade do seletor; o indicador de excedentes continua separado. Nenhum item de agenda é alterado.
 - Validação: 13 cenários sintéticos do limite no motor de desenho e 81 cenários de excedentes. O comparativo climático histórico falha na faixa solar também em 0.3.57, sem esta alteração. Renderização física no iPhone pendente.
+
+## Scripting 0.3.59 — cinco faixas de altura integral
+
+- Pedido direto de Marcos: distribuir os cinco charts pela altura disponível da agenda, sem faixa reservada ao sexto. Os charts usam a altura da faixa com uma folga de 4 px na escala de desenho, incluindo espaço para o contorno das pendências. Faixas de clima, horários e cabeçalho não são redimensionadas.
+- Validação: 14 cenários de ocupação e altura, 81 de excedentes e 30 de continuidade/dia inteiro; prévia desenhada com dados sintéticos. O comparativo histórico de chuva/faixa solar ainda falha, como em 0.3.58. Falta conferir no aparelho.

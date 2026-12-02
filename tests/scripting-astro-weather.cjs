@@ -12,7 +12,7 @@ const probe=s=>compile(s.replace('return {temporal:',`return {weatherGeometry:{
     timestamp:+tick,x:timeToX(tick),hour:tick.getHours()
   })),
   top:timelineChartTop(), axis:typeof timelineWeatherGridTopY==="function"?timelineWeatherGridTopY():solarLineY(), solar:solarLineY(), bottomChart:timelineChartBottom()},temporal:`));
-const before=probe(baseline),previousRelease=probe(cp.execFileSync('git',['show','aec8e3a:'+engine],{encoding:'utf8'})),after=probe(raw.replace("maxCharts: 5","maxCharts: Infinity")); // Compare historical weather independently of the display cap.
+const before=probe(baseline),previousRelease=probe(cp.execFileSync('git',['show','aec8e3a:'+engine],{encoding:'utf8'})),after=probe(raw);
 const h=3600000;
 const temperatures=[[-6,'1261C9'],[18,'0A84FF'],[20,'12A9D8'],[22,'20B7A5'],[24,'51B866'],[27,'E8C229'],[29,'FF9500'],[34,'FF1F1F']];
 const close=(a,b)=>Math.abs(a-b)<1e-6;
@@ -44,12 +44,11 @@ async function main(){
   assert(solar>oldSolar,"Solar line shifts down to center of capsules");
   assert.deepEqual(stable,oldStable,'No clock, astro or grid movement');
   assert(close(top,oldTop+inset)&&close(bottomChart,oldBottom+inset),'Move only the chart band, preserving its height');
-  assert(close(next.touchSplit.y,old.touchSplit.y+inset),'Tap boundary follows the adjusted chart band');
-  const moved=next.touchSplit.charts.map(r=>({...r,y:r.y-inset}));
-  assert(moved.length>=5,'Dense agenda fills the chart band');
-  for(let i=0;i<moved.length;i++)for(const prop of ['x','y','width','height'])
-   assert(close(moved[i][prop],old.touchSplit.charts[i][prop]),'Chart geometry changes only by the fixed y translation');
-  assert.deepEqual(next.panel,old.panel,'All-day/event selection and counts unchanged');
+  const chartRects=next.touchSplit.charts;
+  assert(chartRects.length>=5,'Dense agenda fills the chart band');
+  assert(close(next.touchSplit.y,Math.max(...chartRects.map(rect=>rect.y+rect.height))),
+   'Tap boundary follows the new chart geometry');
+  assert(chartRects.every(rect=>rect.y>=next.weatherGeometry.panelY+top-1e-6));
   const ops=flatten(next.image),earlier=flatten(old.image);
   const panel=next.image.ops.find(o=>o.image?.ops?.some(solarStripe)||o.image?.ops?.some(child=>child.image?.ops?.some(solarStripe)));
   assert(panel,'Solar stripe is painted inside the child timeline canvas');
@@ -113,7 +112,6 @@ async function main(){
     assert(close(op.rect.y-prev.rect.y,stripes[0].rect.height/2),'Previous painting reproduced the half-stripe mismatch');
    }
    assert.deepEqual(next.image.outerClip,previous.image.outerClip,'Outer contour/clipping unchanged');
-   assert.deepEqual(next.touchSplit,previous.touchSplit,'Chart hit regions unchanged');
   }
   scenes++; labels+=printed.length; bars+=newBars.length;
  }

@@ -1,12 +1,27 @@
 const assert = require('node:assert/strict');
 const {fixture,compile,flatten,raw} = require('./scripting-rolling.cjs');
 const render = compile(raw.replace('return {temporal:',
-  'return {selected:selectedItems,temporal:'));
+  `return {selected:selectedItems,band:{top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
 const at = (day,h=0,m=0) => new Date(2026,11,day,h,m);
 const event = (id,start,end,extra={}) => ({
   kind:'event',identifier:id,title:id,start,end,color:'#2288EE',...extra
 });
 const charts = model => model.selected.filter(item => !item.isOverflow && !item.isBirthdayGroup);
+const near = (a,b) => assert(Math.abs(a-b)<1e-6,`${a} ≈ ${b}`);
+function assertFullHeight(model) {
+  const rows = charts(model).map(item=>item.gridRow).sort();
+  assert.deepEqual(rows,[0,1,2,3,4],'Five charts fill five distinct lanes, even across midnight');
+  assert(charts(model).every(item=>item.layoutRows===5),'No sixth lane');
+  const {top,bottom,gap}=model.band;
+  const rowHeight=(bottom-top)/5;
+  assert(rowHeight-gap>42,'Bars are taller than the previous fixed maximum');
+  for(let i=0;i<5;i++){
+    const y=top+i*rowHeight+gap/2;
+    assert(model.touchSplit.charts.some(rect=>Math.abs(rect.y-y)<1e-6 &&
+      Math.abs(rect.height-(rowHeight-gap))<1e-6),`Lane ${i+1} uses its full height except the gutter`);
+  }
+  near(model.touchSplit.y,bottom-gap/2);
+}
 
 (async()=>{
   const {host,options} = await fixture();
@@ -20,6 +35,7 @@ const charts = model => model.selected.filter(item => !item.isOverflow && !item.
       assert.equal(JSON.stringify(agenda),saved,'Agenda is not modified');
       assert.equal(charts(model).length,Math.min(n,5),'No sixth chart, even with shared rows');
       assert.equal(model.touchSplit.charts.length,charts(model).length+model.selected.filter(i=>i.isOverflow).length);
+      if(n>=5) assertFullHeight(model);
       if(input===stacked && n>5){
         assert.equal(model.selected.find(item=>item.isOverflow)?.title,'+'+(n-5));
         assert(flatten(model.image).some(op=>op.type==='text'&&op.text==='+'+(n-5)));
@@ -33,7 +49,21 @@ const charts = model => model.selected.filter(item => !item.isOverflow && !item.
   const birthday=event('birthday',at(2),at(3),{isAllDay:true,isBirthday:true});
   const across=await render(host,options(now,[...tomorrow,...today,birthday]));
   assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow.slice(0,3)].map(i=>i.identifier));
+  assertFullHeight(across);
   assert(across.selected.some(i=>i.isBirthdayGroup),'The separate birthday strip is preserved');
   assert.equal(across.selected.find(i=>i.isOverflow)?.title,'+2');
-  console.log('PASS: 13 widget chart-limit scenarios; cap across shared rows and midnight, with priority and overflow preserved.');
+  const carry=Array.from({length:5},(_,i)=>({
+    kind:'reminder',identifier:'carry-'+i,title:'PENDÊNCIA '+i,
+    start:at(2),end:at(3),sourceIsAllDay:true,color:'#E28C45'
+  }));
+  const pending=await render(host,options(at(2,15),carry));
+  const rowHeight=(pending.band.bottom-pending.band.top)/5;
+  assert.equal(pending.actual.length,5);
+  for(const {centerY,height,decor} of pending.actual){
+    assert(decor>0,'The carryover border is included');
+    near(height+2*decor,rowHeight-pending.band.gap);
+    assert(pending.band.panelY+centerY-height/2-decor>=pending.band.top);
+    assert(pending.band.panelY+centerY+height/2+decor<=pending.band.bottom);
+  }
+  console.log('PASS: 14 widget chart-limit scenarios; five full-height lanes, including spaced and cross-day charts, with priority and overflow preserved.');
 })().catch(error=>{console.error(error);process.exitCode=1});

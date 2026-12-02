@@ -1,4 +1,3 @@
-const {isDeepStrictEqual}=require('node:util');
 // Real selection/drawing engine with synthetic agenda, never personal records.
 const assert=require('node:assert/strict');
 const cp=require('node:child_process');
@@ -7,7 +6,7 @@ const engine='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 // Isolate agenda painting from the intentionally removed diagonal date overlay.
 const baseline=cp.execFileSync('git',['show',`100531a:${engine}`],{encoding:'utf8'})
  .replace('    await drawDiagonalWeekdayLabels(ctx);\n','');
-const probe=s=>compile(s.replace('return {temporal:','return {selected:selectedItems,temporal:'));
+const probe=s=>compile(s.replace('return {temporal:','return {selected:selectedItems,segments:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(timelineItemBarSegmentsForDisplay),temporal:'));
 const at=(day,h=0,m=0)=>new Date(2026,10,day,h,m);
 const reminders=(count,day=12)=>Array.from({length:count},(_,i)=>({kind:'reminder',identifier:`r${day}-${i}`,title:'SYNTHETIC TASK '+i,start:at(day),end:at(day+1),sourceIsAllDay:true,color:'#0088FF'}));
 async function main(){
@@ -30,7 +29,12 @@ async function main(){
    assert(badges[0].markerX>=0&&badges[0].markerX+62<=m.temporal.midnightX,'Badge stays inside its civil day');
    assert(flatten(m.image).some(o=>o.type==='text'&&o.text===badges[0].title),'Badge is painted, not only selected');
   }
-  if(n<=5) assert(isDeepStrictEqual(m.image,old.image),`No-overflow drawing stays identical (hour ${hour}, ${n} reminders)`);
+  if(n<=5){
+   assert.deepEqual(m.segments,old.segments,'Height change preserves time spans before contour clipping');
+   if(!normal.some(i=>i.isPendingDayCarryover)) {
+    assert(m.touchSplit.charts.every((r,i)=>r.height>old.touchSplit.charts[i].height),'Undecorated charts grow vertically');
+   }
+  }
   count++;
  }
  // Calendar may also list an ended morning event and a birthday. Neither

@@ -652,3 +652,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.58 - 2026-12-02
 
 - O widget exibe até cinco charts de agenda na janela visível. O indicador de excedentes (+N) não é um compromisso.
+
+## Scripting 0.3.59
+
+- A faixa da agenda é dividida em cinco linhas. Os charts agora usam toda a altura da linha, mantendo apenas uma pequena separação visual.

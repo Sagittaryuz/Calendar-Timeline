@@ -19,7 +19,7 @@ const THEME_MODE = "black"; // "black" | "dark"
 
 const SETTINGS = {
   locale: "pt_BR",
-  maxItems: 6,
+  maxItems: 5,
   maxCharts: 5,
   defaultWindowHours: 24,
   maximumWindowHours: 96, // Limite absoluto de quatro dias.
@@ -547,7 +547,7 @@ const weatherChartInset = 32;
 
 automaticHolidayDates.forEach((key) => loadResult.holidayDates.add(key));
 const preparedItems = prepareTimelineItems(loadResult.items, now);
-const timelineRowCounts = prepareTimelineRowCounts(preparedItems);
+const timelineRowCounts = prepareTimelineRowCounts();
 const selectedItems = chooseItems(preparedItems, now, SETTINGS.maxItems, timelineRowCounts);
 options.onPhase?.("preparação do desenho");
 const renderedChartRects = [];
@@ -3136,27 +3136,17 @@ function splitAllDayEventForLayout(item) {
   return segments;
 }
 
-function prepareTimelineRowCounts(items) {
-  const relevant = groupBirthdayItems((items ?? []).filter(item =>
-    item?.start instanceof Date && item?.end instanceof Date))
-    .filter(item => !isBirthdayGroup(item)).flatMap(splitAllDayEventForLayout);
+function prepareTimelineRowCounts() {
   const counts = {};
   for (let day = startOfDay(windowStart); day < windowEnd; day = addDays(day, 1)) {
-    const start = Math.max(day.getTime(), windowStart.getTime());
-    const end = Math.min(addDays(day, 1).getTime(), windowEnd.getTime());
-    const count = relevant.filter(item => {
-      const origin = item.start < windowStart ? windowStart : item.start;
-      return dateKey(origin) === dateKey(day) &&
-        item.start.getTime() < end && item.end.getTime() > start;
-    }).length;
-    counts[dateKey(day)] = count >= 6 ? 6 : 5;
+    counts[dateKey(day)] = SETTINGS.maxItems;
   }
   return counts;
 }
 
 function timelineRowCountForDate(date) {
   return typeof timelineRowCounts !== "undefined"
-    ? timelineRowCounts[dateKey(date)] ?? 5
+    ? timelineRowCounts[dateKey(date)] ?? SETTINGS.maxItems
     : SETTINGS.maxItems;
 }
 
@@ -3348,9 +3338,14 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
         return null;
       }
 
-      let availableRow = [...new Set(rowOrder)].find((row) =>
+      const eligible = [...new Set(rowOrder)].filter((row) =>
         rowCanAccept(item, row)
       );
+      // Preenche as cinco faixas antes de compartilhar uma por horário.
+      // A prioridade de entrada e as restrições de cada tipo não mudam.
+      let availableRow = eligible
+        .filter((row) => !placed.some((other) => other.gridRow === row))
+        .sort((a, b) => a - b)[0] ?? eligible[0];
       // A extensão visual de uma pendência não pode esconder o evento de
       // dia inteiro de amanhã. Libere somente uma faixa de carryover
       // artificial, nunca um evento real ou lembrete do próprio dia.
@@ -7004,23 +6999,17 @@ function compactTimelineFontSize(size) {
 }
 
 function timelineBarHeight(item) {
-  const dense = timelineRowCountForItem(item) >= 6;
-  const compactScale = compactTimelineScale();
-  const preferredHeight = item?.isOverflow
-    ? isCompactMode()
-      ? scaleVertical(dense ? 27 : 29) * compactScale
-      : scaleVertical(dense ? 31 : 34)
-    : isCompactMode()
-      ? scaleVertical(dense ? 28 : 30) * compactScale
-      : isExtendedDetailedMode()
-        ? scaleVertical(dense ? 32 : 35)
-        : scaleVertical(dense ? 34 : 38);
-
-  // As seis linhas preservam uma separação mínima entre charts.
-  return Math.min(
-    preferredHeight,
-    Math.max(scaleVertical(22), timelineRowHeight(null, timelineRowCountForItem(item)) - scaleVertical(4))
-  );
+  const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
+  const rowGap = scaleVertical(4);
+  if (item?.isOverflow) return Math.min(scaleVertical(34), rowHeight - rowGap);
+  // A altura acompanha a faixa inteira; o contorno de uma pendência
+  // também precisa caber dentro da sua própria faixa.
+  const borderInset = item?.isPendingDayCarryover
+    ? 2 * pendingDayCarryoverBorderOutset() + scaleVertical(
+      Math.max(1, Number(SETTINGS.pendingDayCarryoverBorderWidth) || 1)
+    )
+    : 0;
+  return Math.max(1, rowHeight - rowGap - borderInset);
 }
 
 function timelineBarVerticalRect(item) {
