@@ -648,3 +648,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.57 - 2026-11-29
 
 - Remove do widget o aviso “Chuva em” e sua linha de chamada. As barras de chuva, a linha solar e as cápsulas de temperatura não mudam.
+
+## Scripting 0.3.58 - 2026-12-02
+
+- O widget exibe até cinco charts de agenda na janela visível. O indicador de excedentes (+N) não é um compromisso.

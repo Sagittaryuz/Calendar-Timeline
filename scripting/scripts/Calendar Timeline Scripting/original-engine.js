@@ -20,6 +20,7 @@ const THEME_MODE = "black"; // "black" | "dark"
 const SETTINGS = {
   locale: "pt_BR",
   maxItems: 6,
+  maxCharts: 5,
   defaultWindowHours: 24,
   maximumWindowHours: 96, // Limite absoluto de quatro dias.
   refreshSeconds: 15 * 60, // Pedido mínimo; o iOS decide quando executar.
@@ -3338,7 +3339,15 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       ];
     };
 
+    let hiddenByChartLimit = false;
     const placeItem = (item, rowOrder) => {
+      // O teto é do widget inteiro, inclusive em linhas compartilhadas.
+      if (placed.length >= SETTINGS.maxCharts) {
+        hiddenByChartLimit = true;
+        hidden.push(item);
+        return null;
+      }
+
       let availableRow = [...new Set(rowOrder)].find((row) =>
         rowCanAccept(item, row)
       );
@@ -3494,8 +3503,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
         color: SETTINGS.overflowColor,
       };
 
-      // O +N fica sempre na última linha, sobre um chart já visível e com
-      // espaço reservado para o título dele.
+      // O +N fica no chart mais baixo do dia que tenha espaço para o badge.
       const anchorPriority = (item) =>
         item.kind === "reminder"
           ? item.isOverdue ? 3 : 2
@@ -3503,7 +3511,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       const anchors = placed
         .filter((item) =>
           displayDayKey(item) === hiddenDayKey &&
-          item.gridRow === dayLimit - 1 &&
+          (item.gridRow === dayLimit - 1 || hiddenByChartLimit) &&
           (item.kind === "event" || item.kind === "reminder") &&
           !isBirthdayItem(item) &&
           !item.overflowBadgeRight &&
@@ -3513,6 +3521,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
           )
         )
         .sort((first, second) =>
+          second.gridRow - first.gridRow ||
           anchorPriority(second) - anchorPriority(first) ||
           (timelineItemVisualFootprint(second).barRight -
             timelineItemVisualFootprint(second).left) -

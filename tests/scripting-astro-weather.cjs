@@ -12,7 +12,7 @@ const probe=s=>compile(s.replace('return {temporal:',`return {weatherGeometry:{
     timestamp:+tick,x:timeToX(tick),hour:tick.getHours()
   })),
   top:timelineChartTop(), axis:typeof timelineWeatherGridTopY==="function"?timelineWeatherGridTopY():solarLineY(), solar:solarLineY(), bottomChart:timelineChartBottom()},temporal:`));
-const before=probe(baseline),previousRelease=probe(cp.execFileSync('git',['show','aec8e3a:'+engine],{encoding:'utf8'})),after=probe(raw);
+const before=probe(baseline),previousRelease=probe(cp.execFileSync('git',['show','aec8e3a:'+engine],{encoding:'utf8'})),after=probe(raw.replace("maxCharts: 5","maxCharts: Infinity")); // Compare historical weather independently of the display cap.
 const h=3600000;
 const temperatures=[[-6,'1261C9'],[18,'0A84FF'],[20,'12A9D8'],[22,'20B7A5'],[24,'51B866'],[27,'E8C229'],[29,'FF9500'],[34,'FF1F1F']];
 const close=(a,b)=>Math.abs(a-b)<1e-6;

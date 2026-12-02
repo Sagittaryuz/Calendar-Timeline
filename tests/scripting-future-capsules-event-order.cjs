@@ -37,7 +37,9 @@ const equal=(a,b)=>Math.abs(a-b)<1e-6;
  const todayTimed=[t('timed 1',at(24,14),at(24,18)),t('timed 2',at(24,14),at(24,19))];
  const tomorrowTimed=[t('timed 3',at(25,1),at(25,5)),t('timed 4',at(25,3),at(25,7))];
  const items=[holiday,allDay,cross,...todayTimed,...tomorrowTimed,ongoing];
- const saved=JSON.stringify(items), view=await probe(host,options(now,items));
+ const saved=JSON.stringify(items);
+ const geometryProbe=compile(raw.replace('maxCharts: 5','maxCharts: Infinity').replace('return {temporal:', 'return {selected:selectedItems,temporal:'));
+ const view=await geometryProbe(host,options(now,items)); // Ordering in both days independently of the total cap.
  assert.equal(JSON.stringify(items),saved,'Source agenda dates are untouched');
  for(const day of [24,25]){
    const start=at(day),end=at(day+1);

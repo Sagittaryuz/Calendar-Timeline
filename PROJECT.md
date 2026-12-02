@@ -151,3 +151,8 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.56 — 2026-11-28
 
 - Remove o desfoque e o véu dos dias seguintes no widget. Eventos, cápsulas de temperatura e barras de chuva permanecem nítidos, sem mudar o alinhamento ou a ordem da agenda.
+
+## Scripting 0.3.58 — limite de charts
+
+- Pedido direto de Marcos: exibir até cinco charts de agenda no widget inteiro, mesmo se dividirem uma linha ou se a janela atravessar a meia-noite. Mantida a ordem de prioridade do seletor; o indicador de excedentes continua separado. Nenhum item de agenda é alterado.
+- Validação: 13 cenários sintéticos do limite no motor de desenho e 81 cenários de excedentes. O comparativo climático histórico falha na faixa solar também em 0.3.57, sem esta alteração. Renderização física no iPhone pendente.
