@@ -161,3 +161,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 
 - Pedido direto de Marcos: distribuir os cinco charts pela altura disponível da agenda, sem faixa reservada ao sexto. Os charts usam a altura da faixa com uma folga de 4 px na escala de desenho, incluindo espaço para o contorno das pendências. Faixas de clima, horários e cabeçalho não são redimensionadas.
 - Validação: 14 cenários de ocupação e altura, 81 de excedentes e 30 de continuidade/dia inteiro; prévia desenhada com dados sintéticos. O comparativo histórico de chuva/faixa solar ainda falha, como em 0.3.58. Falta conferir no aparelho.
+
+## Scripting 0.3.60
+
+- Substitui as barras descendentes de volume por gotas azuis empilhadas. Mantém a origem na faixa solar, os horários, a escala da precipitação e os cinco charts de agenda.

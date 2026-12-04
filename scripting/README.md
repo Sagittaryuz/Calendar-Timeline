@@ -656,3 +656,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.59
 
 - A faixa da agenda é dividida em cinco linhas. Os charts agora usam toda a altura da linha, mantendo apenas uma pequena separação visual.
+
+## Scripting 0.3.60
+
+- Gotas azuis empilhadas para baixo substituem as barras de chuva. A altura total continua representando o volume, sem mudar a escala, o horário ou o restante do widget.

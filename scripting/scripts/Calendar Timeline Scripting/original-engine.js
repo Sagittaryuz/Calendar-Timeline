@@ -6011,8 +6011,7 @@ function drawThermalRainBars(ctx, sourceHours, graphTop, graphBottom, downwardOr
   const rainEntries = thermalRainEntries(sourceHours);
   if (!rainEntries.length) return;
 
-  // Mantém as barras espessas; em janelas longas, adapta a largura
-  // à resolução de cada quarto de hora para preservar a leitura.
+  // Em janelas longas, preserve a separação entre os horários de chuva.
   const hourWidth = Math.abs(
     timeToX(
       new Date(windowStart.getTime() + 60 * 60 * 1000)
@@ -6041,7 +6040,13 @@ function drawThermalRainBars(ctx, sourceHours, graphTop, graphBottom, downwardOr
     if (entry.amount >= SETTINGS.rainEvidenceMinMM) {
       const rect = new Rect(centerX - barWidth / 2,
         downwardOrigin ?? graphBottom - height, barWidth, height);
-      drawRainBar(resolveTarget(entry.timestamp), rect, new Color(SETTINGS.rainLineColor, 1));
+      const target = resolveTarget(entry.timestamp);
+      const color = new Color(SETTINGS.rainLineColor, 1);
+      if (downwardOrigin == null) {
+        drawRainBar(target, rect, color);
+      } else {
+        drawRainDropStack(target, rect, color);
+      }
     }
   }
 }
@@ -6291,6 +6296,33 @@ function drawRainCountdown(ctx, layout) {
   ctx.setFont(Font.blackMonospacedSystemFont(layout.fontSize));
   ctx.setTextColor(new Color(SETTINGS.rainLineColor, 1));
   ctx.drawTextInRect(layout.label, rect);
+}
+
+// A fileira parte da mesma origem e termina na altura da antiga barra.
+function drawRainDropStack(ctx, rect, fillColor) {
+  if (!(rect.width > 0 && rect.height > 0)) return;
+  const idealHeight = rect.width * 1.55;
+  const gap = Math.min(3, rect.width * 0.42);
+  const count = Math.max(1, Math.round((rect.height + gap) / (idealHeight + gap)));
+  const dropHeight = (rect.height - (count - 1) * gap) / count;
+  const halfWidth = Math.min(rect.width, dropHeight * 0.69) / 2;
+  const center = rect.x + rect.width / 2;
+  const path = new Path();
+
+  for (let i = 0; i < count; i++) {
+    const y = rect.y + i * (dropHeight + gap);
+    const point = (x, dy) => new Point(center + halfWidth * x, y + dropHeight * dy);
+    path.move(point(0, 0));
+    path.addCurve(point(1, 0.69), point(0.38, 0.24), point(1, 0.47));
+    path.addCurve(point(0, 1), point(1, 0.87), point(0.54, 1));
+    path.addCurve(point(-1, 0.69), point(-0.54, 1), point(-1, 0.87));
+    path.addCurve(point(0, 0), point(-1, 0.47), point(-0.38, 0.24));
+    path.closeSubpath();
+  }
+
+  ctx.setFillColor(fillColor);
+  ctx.addPath(path);
+  ctx.fillPath();
 }
 
 function drawRainBar(ctx, rect, fillColor) {

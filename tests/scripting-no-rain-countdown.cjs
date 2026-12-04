@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 
+const {isRainDropStack}=require('./scripting-rain-drops.cjs');
 const render=compile(raw);
 // A render probe replaces the old overlay call with a marker. It detects
 // accidental reintroduction even if this fixture cannot place the overlay.
@@ -19,9 +20,9 @@ const probe=compile(raw.replace(
   }));
   const input=options(now,[],{hourlyWeather:{hours,daily:{}}});
   const ops=flatten((await render(host,input)).image);
-  assert(ops.some(o=>o.type==='fillRect'&&o.state?.fill?.hex?.toUpperCase()==='17BAEC'),'Forecast rain bars remain visible');
+  assert(ops.some(isRainDropStack),'Forecast rain drops remain visible');
   for(const op of flatten((await probe(host,input)).image)){
     assert(!/^chuva em\b/i.test(op.text??''),'The countdown is not drawn');
   }
-  console.log('PASS: rain bars remain visible without a countdown overlay');
+  console.log('PASS: rain drops remain visible without a countdown overlay');
 })().catch(e=>{console.error(e);process.exitCode=1});
