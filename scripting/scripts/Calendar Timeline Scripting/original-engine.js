@@ -3955,6 +3955,7 @@ async function renderWidget(items, loadError) {
   drawCurrentDayFrameOverlay(contentCtx, items);
 
   if (rollingToday) drawCurrentDayBoundaryVerticalOverlay(contentCtx);
+  drawMidnightHourOnForeground(contentCtx);
 
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -7057,6 +7058,29 @@ function drawBottomHourLegend(ctx) {
       labelFont,
       labelColor
     );
+  }
+}
+
+function drawMidnightHourOnForeground(ctx) {
+  // Draw only 0h after the divider, leaving the line itself continuous.
+  const height = bottomHourLegendTextHeight();
+  const bottom = bottomLegendTextBottomY(dayChangeLegendCenterY(), height);
+  const rasterWidth = Math.max(1, Math.round(dayBoundaryLineWidth()));
+  const font = Font.regularMonospacedSystemFont(hourLegendFontSize());
+  ctx.setFont(font);ctx.setTextAlignedCenter();
+  for (const tick of hourTicks()) {
+    if (tick.getHours() !== 0) continue;
+    const x = timelineLegendCenterX(tick);
+    if (x < 0 || x > timelineWidth()) continue;
+    const axis = CANVAS.plotLeft + Math.round(x-rasterWidth/2)+rasterWidth/2;
+    const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
+    const rect = new Rect(local.x,CANVAS.timelineTop+local.y,local.width,local.height);
+    // A small glyph outline gives gray 0h contrast over the white divider.
+    ctx.setTextColor(new Color("#12141A",0.92));
+    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
+      ctx.drawTextInRect("0h",new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
+    ctx.setTextColor(secondaryNightLegendColor());
+    ctx.drawTextInRect("0h",rect);
   }
 }
 

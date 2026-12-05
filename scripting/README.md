@@ -693,3 +693,7 @@ A grade de charts agora termina logo acima da legenda de horas, reaproveitando a
 Títulos de eventos, lembretes e aniversários ficam inteiros em uma linha. Permanecem centrados no bloco quando cabem; quando não cabem, começam no bloco e seguem à direita, mantendo tamanho e centro vertical. Só a borda física do widget limita o que aparece na tela. Mantidos horários, altura máxima dos cinco charts e alinhamento dos astros.
 
 A linha solar é pintada sobre as gotas de chuva, sem alterar horários, intensidade nem a camada separada de raios sob as nuvens.
+
+## Scripting 0.3.68
+
+Adiciona o marcador 0h sobre o eixo da divisória na régua inferior. Usa a mesma fonte monoespaçada regular, tamanho e cinza das horas noturnas, contorno fino para contraste e não interrompe a ligação da linha com a moldura.

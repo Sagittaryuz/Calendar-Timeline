@@ -88,7 +88,14 @@ function paint(d,image){
  assert(!ops.some(o=>o.type==='text'&&/^(DOM|SEG|TER|QUA|QUI|SEX|SAB)$/.test(o.text)),'No circular weekday badge');
  assert(!ops.some(o=>o.type==='strokeEllipse'&&o.state.stroke.hex==='FFFFFF'&&o.rect.width>=g.size),'No white midnight moon ring');
  const midnight=mixed.temporal.midnightX;
+ const hour0=mixed.image.ops.find(o=>o.type==="text"&&o.text==="0h"&&o.state.text.hex==="A9A9B0");
+ const night=ops.find(o=>o.type==="text"&&o.text==="22h");
+ assert(hour0&&night);
+ assert.deepEqual(hour0.state.font,night.state.font);assert.deepEqual(hour0.state.text,night.state.text);
+ assert(near(hour0.rect.y,night.rect.y+g.panelY),"0h shares the regular lower hour baseline");
  const vertical=mixed.image.ops.find(o=>o.type==='fillRect'&&o.state.fill.hex==='FFFFFF'&&Math.abs(o.rect.x+o.rect.width/2-midnight)<1&&o.rect.height>200);
+ assert(vertical&&near(hour0.rect.x+hour0.rect.width/2,vertical.rect.x+vertical.rect.width/2),"0h is centered on the drawn divider");
+ assert(mixed.image.ops.indexOf(hour0)>mixed.image.ops.indexOf(vertical),"Paint the label in front of the continuous white line");
  assert(vertical&&near(vertical.rect.y+vertical.rect.height,g.frameBottom),'The white divider connects directly to the lower outline');
  const at=(offset,h)=>new Date(2026,11,4+offset,h);
  const birthdays=['🎂 Ana (28)','🎂 Bruno (31)'].map((title,i)=>({title,identifier:'birth-'+i,kind:'event',isAllDay:true,isBirthday:true,color:'#101010',start:at(0,0),end:at(1,0)}));
@@ -173,10 +180,10 @@ function paint(d,image){
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.67',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • títulos inteiros em uma linha, seguindo à direita do gráfico',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.68',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • 0h sobre a divisória da meia-noite',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
-   cx.fillStyle='#C8D6E5';cx.fillText('Os gráficos ocupam a faixa até logo acima da legenda das horas.',24,621);
+   cx.fillStyle='#C8D6E5';cx.fillText('Meia-noite: mesmo cinza e mesma fonte das outras horas noturnas.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));
  }
  console.log('PASS: centered temperatures including transitions, natural tint, detached clouds, forecast and radar thunder, and measured glyph fit.');
