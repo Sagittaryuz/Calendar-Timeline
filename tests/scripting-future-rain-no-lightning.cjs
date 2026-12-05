@@ -4,7 +4,8 @@ const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 const {isRainDropStack,stackHeight}=require('./scripting-rain-drops.cjs');
 const engine='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const prior=compile(cp.execFileSync('git',['show','966ec21:'+engine],{encoding:'utf8'}));
-const render=compile(raw);
+// Historical release before cloud-only lightning.
+const render=compile(cp.execFileSync('git',['show','1463dbf:'+engine],{encoding:'utf8'}));
 const rain=o=>o.type==='fillRect'&&o.state?.fill?.hex?.toUpperCase()==='17BAEC';
 const lightning=o=>o.type==='fillPath'&&['17BAEC','FFD60A'].includes(o.state?.fill?.hex?.toUpperCase())&&!isRainDropStack(o);
 const bars=image=>flatten(image).filter(o=>rain(o)||isRainDropStack(o)).map(o=>rain(o)

@@ -3957,9 +3957,6 @@ async function renderWidget(items, loadError) {
   // A borda da Lua é redesenhada após o contorno externo da timeline.
   // A borda superior da timeline não pode cobrir seu aro branco.
   drawDayBoundaryMoonBordersOnForeground(contentCtx);
-  // Cápsulas continuam acima da chuva. Quando o painel de amanhã está
-  // desfocado, o conjunto dessa cápsula recebe o mesmo efeito nativo.
-  drawAstroTemperatureCapsules(contentCtx, hourlyWeather, astroTicks);
 
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -6914,17 +6911,10 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
   );
 }
 
-function temperatureCapsuleTopY() {
-  return weatherAstroBaseY() + scaleVertical(1);
-}
-
-function temperatureCapsuleHeight() {
-  return hourLegendFontSize() + scaleVertical(2);
-}
-
-// The painted solar stripe extends down from this same rain origin.
+// Preserve the divider and the origin/scale of the falling raindrops.
 function solarLineY() {
-  return temperatureCapsuleTopY() + temperatureCapsuleHeight() / 2;
+  return weatherAstroBaseY() + scaleVertical(1) +
+    (hourLegendFontSize() + scaleVertical(2)) / 2;
 }
 
 function solarLineThickness() {
@@ -7498,6 +7488,11 @@ function drawWeatherWind(ctx, centerX, centerY, size) {
 }
 
 
+function forecastHasThunder(forecast) {
+  return weatherSymbolGroup(forecast) === 6 ||
+    /thunder|storm|lightning|trovoada|trovão|rel[âa]mpago|(?:^|[^a-z])raios?(?:$|[^a-z])/i.test(String(forecast?.symbol ?? ""));
+}
+
 function weatherOverlayState(forecast) {
   if (!forecast) {
     return {
@@ -7523,10 +7518,7 @@ function weatherOverlayState(forecast) {
       ? null
       : Math.max(0, Math.min(100, Number(cloudinessSource)));
 
-  const storm =
-    symbolGroup === 6 ||
-    symbol.includes("thunder") ||
-    symbol.includes("storm");
+  const storm = forecastHasThunder(forecast);
   const snow =
     symbolGroup === 7 ||
     symbolGroup === 8 ||
@@ -7690,7 +7682,8 @@ function drawWeatherEclipseIcon(
   centerY,
   size,
   eclipse,
-  date
+  date,
+  palette = null
 ) {
   const rect = new Rect(
     centerX - size / 2,
@@ -7719,7 +7712,8 @@ function drawWeatherEclipseIcon(
       rect.x,
       rect.y,
       size,
-      date
+      date,
+      palette
     );
 
     // A sombra entra pela direita, cruza o disco e sai pela esquerda.
@@ -7771,8 +7765,9 @@ function drawWeatherEclipseIcon(
 
   // No eclipse solar, o Sol continua como base e o disco lunar atravessa
   // sua frente de acordo com o horário da progressão.
-  const sunRadius = weatherSunRadius(size);
-  drawWeatherSun(ctx, centerX, centerY, sunRadius);
+  const sunRadius = palette ? timelineSunRadius(size) : weatherSunRadius(size);
+  if (palette) drawTimelineSun(ctx, centerX, centerY, size, palette);
+  else drawWeatherSun(ctx, centerX, centerY, sunRadius);
   const sunRect = new Rect(
     centerX - sunRadius,
     centerY - sunRadius,
@@ -7811,105 +7806,123 @@ function drawWeatherEclipseIcon(
   ctx.strokeEllipse(sunRect);
 }
 
-function drawHourlyWeatherIcons(ctx, ticks) {
-  if (ticks.length === 0) return;
+function timelineAstroPalette(temperature, moon) {
+  // Atmospheric hues only: no false-colour rainbow on a celestial body.
+  const heat = temperature == null ? 0.40 : Math.max(0, Math.min(1, (temperature - 12) / 26));
+  if (moon) {
+    return {
+      light: interpolateHexColor("#CCDDEC", "#EEE0CB", heat),
+      shadow: interpolateHexColor("#293B51", "#4C403A", heat),
+    };
+  }
+  const ramp = (cool, warm, hot) => heat < 0.58
+    ? interpolateHexColor(cool, warm, heat / 0.58)
+    : interpolateHexColor(warm, hot, (heat - 0.58) / 0.42);
+  return {
+    core: ramp("#FFF1C0", "#FFC344", "#FF5C34"),
+    rays: ramp("#E5B362", "#F7A336", "#DC452A"),
+  };
+}
 
-  const iconSize = weatherIconSize();
-  const centerY = weatherIconCenterY();
+function timelineSunRadius(size) { return size * 0.38; }
 
-  for (const entry of ticks) {
-    const centerX = timeToX(entry.tick);
-    if (!weatherIconIntersectsTimeline(centerX, iconSize)) {
-      continue;
+function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
+  const radius = timelineSunRadius(size);
+  if (!horizon) {
+    drawSunBurst(ctx, x, y, radius, palette.core, palette.rays, 1.30);
+    return;
+  }
+  // Start/end-of-day glyphs use the same disk and text anchor. The
+  // horizon is a separate stroke, outside the temperature/solar disc.
+  for (let i = 0; i < 5; i++) {
+    const angle = Math.PI * (1 + (i + 1) / 6);
+    drawWeatherPathSegment(ctx,
+      x + Math.cos(angle) * radius * 1.11, y + Math.sin(angle) * radius * 1.11,
+      x + Math.cos(angle) * radius * 1.31, y + Math.sin(angle) * radius * 1.31,
+      palette.rays, scaleVertical(1.5));
+  }
+  ctx.setFillColor(new Color(palette.core, 1));
+  ctx.fillEllipse(new Rect(x - radius, y - radius, radius * 2, radius * 2));
+  drawWeatherPathSegment(ctx, x - radius * 1.12, y + radius + scaleVertical(2),
+    x + radius * 1.12, y + radius + scaleVertical(2),
+    horizon === "sunrise" ? "#9ED8ED" : "#E69178", scaleVertical(1.7));
+}
+
+function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
+  const centerX = timeToX(tick), centerY = weatherIconCenterY();
+  const size = weatherIconSize();
+  if (!weatherIconIntersectsTimeline(centerX, dayBoundaryAstroOuterRadius())) return;
+  const hour = tick.getHours();
+  const horizon = !boundaryMoon && (hour === SETTINGS.daylightStartHour ? "sunrise"
+    : hour === SETTINGS.daylightEndHour ? "sunset" : null);
+  const moon = (boundaryMoon || (!horizon && isNightWeatherHour(tick))) &&
+    (boundaryMoon || eclipse?.type !== "solar");
+  const temperature = sample?.temperature ?? null;
+  const palette = timelineAstroPalette(temperature, moon);
+  const showEclipse = !horizon && eclipse &&
+    (moon ? eclipse.type === "lunar" : eclipse.type === "solar");
+
+  if (showEclipse) {
+    drawWeatherEclipseIcon(ctx, centerX, centerY, size, eclipse, tick, palette);
+  } else if (moon) {
+    drawMoonPhase(ctx, predominantMoonPhaseForNight(tick), centerX - size / 2,
+      centerY - size / 2, size, tick, palette);
+  } else {
+    drawTimelineSun(ctx, centerX, centerY, size, palette, horizon);
+  }
+
+  if (temperature != null) {
+    ctx.drawAstroTemperature(Math.round(temperature) + "°", new Point(centerX, centerY),
+      moon ? size / 2 : timelineSunRadius(size), moon || showEclipse);
+  }
+  if (boundaryMoon) drawDayBoundaryMoonBorder(ctx, centerX, centerY, size, tick);
+}
+
+function drawWeatherAlongDivider(ctx, weather, ticks) {
+  const hours = weather?.hours ?? [];
+  const halfStep = weatherDisplayIntervalHours() * WEATHER_HOUR_MS / 2;
+  const storms = new Set();
+  for (const hour of hours) {
+    if (forecastHasThunder(hour) && finiteWeatherNumber(hour.timestamp) !== null) {
+      storms.add(Number(hour.timestamp));
     }
-
-    const hour = entry.tick.getHours();
-    const isSunrise =
-      hour === SETTINGS.daylightStartHour;
-    const isSunset =
-      hour === SETTINGS.daylightEndHour;
-    const isNight = isNightWeatherHour(entry.tick);
-    const eclipse =
-      entry.eclipse ?? eclipseForDate(entry.tick);
-
-    // Os limites de transição têm prioridade absoluta: 06:00 e 18:00
-    // continuam sendo nascer e pôr do sol mesmo se houver um eclipse
-    // cadastrado no mesmo instante.
-    if (isSunrise || isSunset) {
-      drawSunriseSunsetGlyph(
-        ctx,
-        centerX,
-        centerY,
-        iconSize,
-        isSunrise ? "sunrise" : "sunset"
-      );
-      drawCelestialWeatherOverlay(
-        ctx,
-        entry.forecast,
-        centerX,
-        centerY,
-        iconSize
-      );
-      continue;
-    }
-
-    // Uma Lua (inclusive a de um eclipse lunar) nunca aparece durante o
-    // dia. O eclipse solar continua sendo desenhado durante o dia.
-    if (eclipse && (eclipse.type === "solar" || isNight)) {
-      drawWeatherEclipseIcon(
-        ctx,
-        centerX,
-        centerY,
-        iconSize,
-        eclipse,
-        entry.tick
-      );
-      drawCelestialWeatherOverlay(
-        ctx,
-        entry.forecast,
-        centerX,
-        centerY,
-        iconSize
-      );
-      continue;
-    }
-
-    if (isNight) {
-      drawMoonPhase(
-        ctx,
-        predominantMoonPhaseForNight(entry.tick),
-        centerX - iconSize / 2,
-        centerY - iconSize / 2,
-        iconSize,
-        entry.tick
-      );
-    } else {
-      drawWeatherSun(
-        ctx,
-        centerX,
-        centerY,
-        weatherSunRadius(iconSize)
-      );
-    }
-
-    drawCelestialWeatherOverlay(
-      ctx,
-      entry.forecast,
-      centerX,
-      centerY,
-      iconSize
-    );
-    // A borda da Lua de mudança de dia fica acima da sobreposição climática.
-    if (isNight && eclipse?.type !== "solar") {
-      drawDayBoundaryMoonBorder(
-        ctx,
-        centerX,
-        centerY,
-        iconSize,
-        entry.tick
-      );
+    for (const interval of hour.rainIntervals ?? []) {
+      if (interval.storm === true && finiteWeatherNumber(interval.timestamp) !== null) {
+        storms.add(Number(interval.timestamp));
+      }
     }
   }
+
+  const stormTimes = [...storms];
+  // This layer is aligned to the timeline, not attached to a sun/moon.
+  const cloudY = solarLineY() - scaleVertical(7);
+  const size = weatherIconSize();
+  for (const {tick, forecast} of ticks) {
+    const x = timeToX(tick);
+    if (!weatherIconIntersectsTimeline(x, size / 2)) continue;
+    const state = weatherOverlayState(forecast);
+    const storm = state.storm || stormTimes.some(time => time >= +tick - halfStep && time < +tick + halfStep);
+    if (state.cloud || storm) {
+      const scale = size / 118 * (state.denseCloud || storm ? 1 : 0.88);
+      drawStripCloud(ctx, x, cloudY, scale, state.rain || storm);
+      if (storm) drawTimelineLightning(ctx, x, cloudY + 13 * scale);
+    }
+    if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), size * 0.12, "#64D2FF");
+    if (state.fog) drawWeatherFog(ctx, x, cloudY, size * 0.40);
+    if (state.wind) drawWeatherWind(ctx, x, cloudY, size * 0.40);
+  }
+}
+
+function drawTimelineLightning(ctx, x, y) {
+  const path = new Path();
+  for (const [i, [dx, dy]] of [[1,0],[-4,8],[0,8],[-2,15],[6,5],[2,5],[4,0]].entries()) {
+    const point = new Point(x + scaleVertical(dx), y + scaleVertical(dy));
+    if (!i) path.move(point); else path.addLine(point);
+  }
+  path.closeSubpath();
+  ctx.setFillColor(new Color("#FFD778", 1));
+  ctx.addPath(path);
+  ctx.fillPath();
 }
 
 function knownEclipses() {
@@ -8175,7 +8188,11 @@ function drawWeatherConditionStrip(ctx, weather, ticks = weatherConditionTicks(w
   drawDayBoundaryOriginsBehindMoon(ctx, lineStart);
 
   // O sol central fixo foi removido. Cada horário recebe seu próprio ícone.
-  drawHourlyWeatherIcons(ctx, ticks);
+  const sources = timelineRainSourceHours(weather);
+  for (const {tick, eclipse} of ticks) {
+    if (tick.getHours() === 0) continue; // The midnight moon is drawn on top of the boundary.
+    drawTimelineAstro(ctx, tick, eclipse, temperatureAtTimestamp(sources, +tick));
+  }
 
   let nightDay = addDays(startOfDay(windowStart), -1);
   const finalDay = addDays(startOfDay(windowEnd), 1);
@@ -8207,59 +8224,6 @@ function drawWeatherConditionStrip(ctx, weather, ticks = weatherConditionTicks(w
         );
       }
 
-      const centerTime = (start.getTime() + end.getTime()) / 2;
-      const moonDate = new Date(centerTime);
-      const moonCenterX = timeToX(moonDate);
-      const moonCenterY = weatherIconCenterY();
-      const moonSize = weatherIconSize();
-      const moonX = moonCenterX - moonSize / 2;
-      const moonY = moonCenterY - moonSize / 2;
-      const nightEclipse = eclipseForDate(moonDate);
-      const moonForecast = weatherForecastNearest(
-        weather?.hours ?? [],
-        moonDate.getTime()
-      );
-
-      // A Lua sobre a barra de 00:00 também precisa refletir o eclipse.
-      // Sem este teste, o desenho normal feito aqui cobria o eclipse horário.
-      if (nightEclipse?.type === "lunar") {
-        drawWeatherEclipseIcon(
-          ctx,
-          moonCenterX,
-          moonCenterY,
-          moonSize,
-          nightEclipse,
-          moonDate
-        );
-      } else {
-        drawMoonPhase(
-          ctx,
-          predominantMoonPhaseForNight(moonDate),
-          moonX,
-          moonY,
-          moonSize,
-          moonDate
-        );
-      }
-
-      // A Lua da mudança de dia usa a mesma condição meteorológica do
-      // horário central: nuvem, chuva, tempestade, neve, neblina ou vento.
-      // O overlay é desenhado por último para não ser coberto pela Lua.
-      drawCelestialWeatherOverlay(
-        ctx,
-        moonForecast,
-        moonCenterX,
-        moonCenterY,
-        moonSize
-      );
-      // Mantém a borda acima da nuvem, chuva e demais elementos adjacentes.
-      drawDayBoundaryMoonBorder(
-        ctx,
-        moonCenterX,
-        moonCenterY,
-        moonSize,
-        moonDate
-      );
     }
 
     nightDay = addDays(nightDay, 1);
@@ -8267,74 +8231,12 @@ function drawWeatherConditionStrip(ctx, weather, ticks = weatherConditionTicks(w
 }
 
 function drawDayBoundaryMoonsOnTop(ctx, weather) {
-  const moonSize = weatherIconSize();
-  const moonCenterY = weatherIconCenterY();
-  let nightDay = addDays(startOfDay(windowStart), -1);
-  const finalDay = addDays(startOfDay(windowEnd), 1);
-
-  while (nightDay <= finalDay) {
-    const start = dateAtHour(nightDay, SETTINGS.nightStartHour);
-    const end = dateAtHour(addDays(nightDay, 1), SETTINGS.nightEndHour);
-
-    if (intervalIsVisible(start, end)) {
-      const centerTime = (start.getTime() + end.getTime()) / 2;
-      const moonDate = new Date(centerTime);
-      const moonCenterX = timeToX(moonDate);
-
-      if (
-        moonDate.getHours() === 0 &&
-        weatherIconIntersectsTimeline(moonCenterX, moonSize)
-      ) {
-        const nightEclipse = eclipseForDate(moonDate);
-        const moonForecast = weatherForecastNearest(
-          weather?.hours ?? [],
-          moonDate.getTime()
-        );
-
-        if (nightEclipse?.type === "lunar") {
-          drawWeatherEclipseIcon(
-            ctx,
-            moonCenterX,
-            moonCenterY,
-            moonSize,
-            nightEclipse,
-            moonDate
-          );
-        } else {
-          drawMoonPhase(
-            ctx,
-            predominantMoonPhaseForNight(moonDate),
-            moonCenterX - moonSize / 2,
-            moonCenterY - moonSize / 2,
-            moonSize,
-            moonDate
-          );
-        }
-
-        drawCelestialWeatherOverlay(
-          ctx,
-          moonForecast,
-          moonCenterX,
-          moonCenterY,
-          moonSize
-        );
-
-        // Última operação: a borda não pode ser coberta por nenhum
-        // elemento desenhado anteriormente.
-        drawDayBoundaryMoonBorder(
-          ctx,
-          moonCenterX,
-          moonCenterY,
-          moonSize,
-          moonDate
-        );
-      }
-    }
-
-    nightDay = addDays(nightDay, 1);
+  const sources = timelineRainSourceHours(weather);
+  for (const tick of hourTicks()) {
+    if (tick.getHours() !== 0) continue;
+    drawTimelineAstro(ctx, tick, eclipseForDate(tick), temperatureAtTimestamp(sources, +tick), true);
   }
 }
-
 
 function roundedRectContainsPoint(rect, radius, x, y) {
   const left = rect.x;
@@ -8510,13 +8412,14 @@ function drawSunBurst(
   centerY,
   radius,
   coreColor = "#FFDE00",
-  rayColor = "#FF8A00"
+  rayColor = "#FF8A00",
+  rayReach = 1.72
 ) {
   // Coroa laranja contínua, com 12 pontas largas, seguindo a referência.
   const rays = 12;
   const step = (Math.PI * 2) / rays;
-  const outerRadius = radius * 1.72;
-  const shoulderRadius = radius * 1.42;
+  const outerRadius = radius * rayReach;
+  const shoulderRadius = radius * (1.06 + (rayReach - 1.06) * (0.36 / 0.66));
   const valleyRadius = radius * 1.06;
   const points = [];
 
@@ -8816,53 +8719,6 @@ function drawTimelineRainOverlay(ctx, weather) {
   }
 }
 
-function temperatureCapsuleTextColor(hex) {
-  const rgb = hex.slice(1).match(/../g).map(value => parseInt(value, 16) / 255);
-  const linear = rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-  const luminance = linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
-  return luminance >= Math.sqrt(0.0525) - 0.05 ? "#000000" : "#FFFFFF";
-}
-
-function drawAstroTemperatureCapsules(ctx, weather, ticks) {
-  const sourceHours = timelineRainSourceHours(weather);
-  if (!sourceHours.length) return;
-  const fontSize = hourLegendFontSize();
-  const height = temperatureCapsuleHeight();
-  // The stripe starts at solarLineY, so align with its painted center, not its top.
-  const y = CANVAS.timelineTop + temperatureCapsuleTopY() + solarLineThickness() / 2;
-  const blurFrom = shouldBlurFutureTimeline() ? +addDays(startOfDay(windowStart), 1) : Infinity;
-  let futureCtx;
-  for (const {tick} of ticks) {
-    const centerX = timeToX(tick);
-    if (!weatherIconIntersectsTimeline(centerX, weatherIconSize())) continue;
-    const sample = temperatureAtTimestamp(sourceHours, +tick);
-    if (!sample) continue;
-    const label = String(Math.round(sample.temperature)) + "°";
-    const fill = thermalTemperatureColor(sample.temperature);
-    const width = Math.max(scaleVertical(36),
-      Math.ceil(label.length * fontSize * 0.62) + scaleVertical(12));
-    const rect = new Rect(CANVAS.plotLeft + centerX - width / 2, y, width, height);
-    // A cápsula sobre a própria divisória fica nítida. Desfoque juntos
-    // o fundo e o texto somente das cápsulas depois da meia-noite.
-    if (+tick > blurFrom && !futureCtx) {
-      futureCtx = new DrawContext();
-      futureCtx.size = new Size(CANVAS.width, CANVAS.height);
-      futureCtx.opaque = false;
-      futureCtx.respectScreenScale = false;
-    }
-    const target = +tick > blurFrom ? futureCtx : ctx;
-    fillRoundedRect(target, rect, height / 2, new Color(fill, 1));
-    target.setTextAlignedCenter();
-    target.setFont(Font.blackMonospacedSystemFont(fontSize));
-    target.setTextColor(new Color(temperatureCapsuleTextColor(fill), 1));
-    target.drawTextInRect(label, rect);
-  }
-  if (futureCtx) {
-    const layer = softenTimelineImage(futureCtx.getImage(), CANVAS.width, CANVAS.height);
-    ctx.drawImageAtPoint(layer, new Point(0, 0));
-  }
-}
-
 async function renderTimelinePanel(items, loadError, astroTicks) {
   // Mantém a base visual separada da composição final. Isso impede que
   // a rasterização do blur substitua pixels transparentes do dia atual.
@@ -8939,6 +8795,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
   // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
   drawTimelineRainOverlay(ctx, hourlyWeather);
+  drawWeatherAlongDivider(ctx, hourlyWeather, astroTicks);
   // Os nomes ficam à frente das barras, mantendo o centro térmico e o blur
   // aplicado aos aniversários do dia seguinte.
   drawTimelineBirthdayLabelsAfterRain(ctx, items);
@@ -10654,7 +10511,8 @@ function fillMoonLitSurface(
   y,
   size,
   phase,
-  illumination
+  illumination,
+  litColor = SETTINGS.nightMoonColor
 ) {
   if (phase === "new" || illumination <= 0) return;
 
@@ -10674,7 +10532,7 @@ function fillMoonLitSurface(
 
   ctx.setFillColor(
     new Color(
-      SETTINGS.nightMoonColor,
+      litColor,
       weatherElementOpacity(0.98)
     )
   );
@@ -10750,7 +10608,8 @@ function drawMoonPhase(
   x,
   y,
   size,
-  borderDate = null
+  borderDate = null,
+  palette = null
 ) {
   const moonRect = new Rect(x, y, size, size);
   const drawOuterBorder = () => {
@@ -10775,7 +10634,7 @@ function drawMoonPhase(
   // A base escura permanece visível em todas as fases, inclusive na Lua nova.
   ctx.setFillColor(
     new Color(
-      SETTINGS.nightMoonShadowColor,
+      palette?.shadow ?? SETTINGS.nightMoonShadowColor,
       weatherElementOpacity(0.98)
     )
   );
@@ -10793,7 +10652,8 @@ function drawMoonPhase(
         : moon.phase === "new"
           ? 0
           : 0.5
-    )
+    ),
+    palette?.light
   );
 
   // Textura monocromática discreta em ambos os hemisférios.

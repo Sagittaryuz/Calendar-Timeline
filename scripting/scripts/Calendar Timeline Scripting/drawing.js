@@ -78,6 +78,9 @@ export class DrawContext {
   strokeEllipse(rect){this.op('strokeEllipse',{rect});}
   fillPath(){this.op('fillPath',{path:this.path});this.path=[];}
   strokePath(){this.op('strokePath',{path:this.path});this.path=[];}
+  drawAstroTemperature(text,point,radius,outline){
+    this.op('astroTemperature',{text,point,radius,outline});
+  }
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
@@ -101,6 +104,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       fill=stroke=lineWidth=undefined;
     }
     if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
+    else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
     else if(op.type==='fillRect'||op.type==='strokeRect')ctx[op.type](r.x,r.y,r.width,r.height);
     else if(op.type==='fillEllipse'||op.type==='strokeEllipse'){
       ctx.beginPath();ctx.ellipse(r.x+r.width/2,r.y+r.height/2,r.width/2,r.height/2,0,0,Math.PI*2,false);
@@ -270,6 +274,27 @@ export function headerInkBounds(ctx,op,cache){
   const baselineOffset=anchorRelative||ascent===0?0:Number(m.fontBoundingBoxAscent);
   if(!Number.isFinite(baselineOffset))return {...box,metricMode:'line-box-fallback'};
   return {...box,top:op.point.y+baselineOffset-ascent,bottom:op.point.y+baselineOffset+descent,metricMode:anchorRelative?'anchor-relative':ascent===0?'uikit-top-box':'uikit-baseline'};
+}
+
+function replayAstroTemperature(ctx,op){
+  ctx.save();
+  const point={x:0,y:0}, state={align:'left',font:Font.blackMonospacedSystemFont(Math.min(21,op.radius*1.21))};
+  const label={text:op.text,point,state};
+  let box=headerInkBounds(ctx,label);
+  // Fit the measured glyphs inside the disk, including negative readings.
+  const limit=op.radius*1.74;
+  if(box.right-box.left>limit){
+    state.font.size*=limit/(box.right-box.left);
+    box=headerInkBounds(ctx,label);
+  }
+  const x=op.point.x-(box.left+box.right)/2,y=op.point.y-(box.top+box.bottom)/2;
+  if(op.outline){
+    ctx.fillStyle='#14131B';
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(op.text,x+dx,y+dy);
+  }
+  ctx.fillStyle=op.outline?'#FFF9F3':'#23170F';
+  ctx.fillText(op.text,x,y);
+  ctx.restore();
 }
 
 function twoRowHeaderPlan(ctx,op){

@@ -165,3 +165,9 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 ## Scripting 0.3.60
 
 - Substitui as barras descendentes de volume por gotas azuis empilhadas. Mantém a origem na faixa solar, os horários, a escala da precipitação e os cinco charts de agenda.
+
+## Scripting 0.3.61
+
+O widget desenha a temperatura no centro de cada astro, inclusive ao nascer, ao pôr do sol, à meia-noite e nos eclipses. Não há faixa numérica separada. Sol do amarelo quente ao laranja avermelhado; Lua do cinza azulado ao cinza ameno, sem alterar as fases. Sem leitura, permanece só o astro.
+
+Nuvens ficam junto à divisória, separadas dos astros. Raio aparece sob a nuvem somente com sinal de trovoada no horário ou no radar. A geometria das gotas, a agenda de até cinco charts, o cabeçalho e o canal de atualização Git foram preservados. Teste local com dados fictícios e fontes substitutas; iPhone físico não verificado.

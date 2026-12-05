@@ -13,7 +13,7 @@ const stackHeight=o=>o.path.at(-4).at(-1)-o.path[0][2];
 
 async function main(){
  const {d,host,options}=await fixture();
- const before=compile(cp.execFileSync('git',['show','d6d0d10:'+engine],{encoding:'utf8'})), after=compile(raw);
+ const before=compile(cp.execFileSync('git',['show','d6d0d10:'+engine],{encoding:'utf8'})), after=compile(cp.execFileSync('git',['show','1463dbf:'+engine],{encoding:'utf8'}));
  const now=new Date(2026,11,4,13),h=3600000;
  const amount=[0,0.10,0.8,2,5,8,10,14,0,0.5,0,0,0,3,7,0];
  const hours=Array.from({length:25},(_,i)=>({

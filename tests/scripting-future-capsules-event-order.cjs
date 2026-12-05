@@ -5,7 +5,7 @@ const probe=compile(raw.replace('return {temporal:',
 const h=3600000;
 const at=(day,hour=0)=>new Date(2026,10,day,hour);
 const t=(id,start,end,extra={})=>({kind:'event',identifier:id,title:id,start,end,color:'#FF9500',isAllDay:false,...extra});
-const temp=o=>o.type==='text'&&/^-?\d+°$/.test(o.text);
+const temp=o=>o.type==='astroTemperature';
 const equal=(a,b)=>Math.abs(a-b)<1e-6;
 
 (async()=>{
@@ -16,17 +16,17 @@ const equal=(a,b)=>Math.abs(a-b)<1e-6;
  const ongoing=t('overnight',at(24,22),at(25,5));
  const clear=await probe(host,options(now,[],{hourlyWeather:weather}));
  assert(!clear.blur);
- assert(clear.image.ops.some(o=>temp(o)&&equal(o.rect.x+o.rect.width/2,clear.temporal.midnightX)));
+ assert(flatten(clear.image).some(o=>temp(o)&&equal(o.point.x,clear.temporal.midnightX)));
  assert(!clear.image.ops.some(o=>o.image?.blurRadius&&flatten(o.image).some(temp)));
 
  const active=await probe(host,options(now,[ongoing],{hourlyWeather:weather}));
  assert(!active.blur);
  assert(!flatten(active.image).some(o=>o.image?.blurRadius), 'No blurred layers with an ongoing event');
  assert(!flatten(active.image).some(o=>o.type==='fillRect'&&o.state?.fill?.hex==='111216'&&o.state.fill.alpha===0.2), 'No dimming veil');
- const sharpTemps=active.image.ops.filter(temp);
- assert(sharpTemps.some(o=>equal(o.rect.x+o.rect.width/2,active.temporal.midnightX)));
- assert(sharpTemps.some(o=>o.rect.x+o.rect.width/2>active.temporal.midnightX+1e-6));
- assert.deepEqual(sharpTemps.map(o=>[o.text,o.rect]),clear.image.ops.filter(temp).map(o=>[o.text,o.rect]));
+ const sharpTemps=active.image.ops.flatMap(o=>o.image?.ops?flatten(o.image):[o]).filter(temp);
+ assert(sharpTemps.some(o=>equal(o.point.x,active.temporal.midnightX)));
+ assert(sharpTemps.some(o=>o.point.x>active.temporal.midnightX+1e-6));
+ assert.deepEqual(sharpTemps.map(o=>[o.text,o.point]),clear.image.ops.flatMap(o=>o.image?.ops?flatten(o.image):[o]).filter(temp).map(o=>[o.text,o.point]));
  const future=await probe(host,options(now,[ongoing],{hourlyWeather:weather,focusDate:+at(25)}));
  assert(!future.blur,'No extra blur when navigating explicitly to that day');
  assert(!future.image.ops.some(o=>o.image?.blurRadius&&flatten(o.image).some(temp)));
@@ -51,5 +51,5 @@ const equal=(a,b)=>Math.abs(a-b)<1e-6;
    assert(Math.max(...timed.map(i=>i.gridRow))<Math.min(...whole.map(i=>i.gridRow)));
    assert(whole.every(i=>+i.start===+start&&+i.end===+end));
  }
- console.log('PASS: temperature pills stay sharp across midnight even with an ongoing event; timed/overnight/all-day/holiday and multi-day order; source and pill geometry preserved.');
+ console.log('PASS: astro temperatures stay sharp across midnight even with an ongoing event; timed/overnight/all-day/holiday and multi-day order; source and astro geometry preserved.');
 })().catch(e=>{console.error(e);process.exit(1)});

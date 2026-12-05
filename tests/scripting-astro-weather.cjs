@@ -1,155 +1,105 @@
-// Real engine with synthetic forecasts. No personal weather or calendar data.
-const assert=require('node:assert/strict');
-const cp=require('node:child_process');
+
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {execFileSync}=require('node:child_process');
+const {createCanvas}=require('@napi-rs/canvas');
 const {compile,fixture,flatten,raw}=require('./scripting-rolling.cjs');
-const engine='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
-const baseline=cp.execFileSync('git',['show','2347d27:'+engine],{encoding:'utf8'});
-const probe=s=>compile(s.replace('return {temporal:',`return {weatherGeometry:{
-  astro:weatherIconCenterY()+weatherIconSize()/2,
-  moon:weatherIconCenterY()+dayBoundaryAstroOuterRadius(),
-  bottom:thermalBandBottomY(), panelY:CANVAS.timelineTop,
-  ticks:weatherConditionTicks(hourlyWeather).map(({tick}) => ({
-    timestamp:+tick,x:timeToX(tick),hour:tick.getHours()
-  })),
-  top:timelineChartTop(), axis:typeof timelineWeatherGridTopY==="function"?timelineWeatherGridTopY():solarLineY(), solar:solarLineY(), bottomChart:timelineChartBottom()},temporal:`));
-const before=probe(baseline),previousRelease=probe(cp.execFileSync('git',['show','aec8e3a:'+engine],{encoding:'utf8'})),after=probe(raw);
-const h=3600000;
-const temperatures=[[-6,'1261C9'],[18,'0A84FF'],[20,'12A9D8'],[22,'20B7A5'],[24,'51B866'],[27,'E8C229'],[29,'FF9500'],[34,'FF1F1F']];
-const close=(a,b)=>Math.abs(a-b)<1e-6;
-const solarStripe=op=>op.type==='fillRect'&&op.state?.fill?.hex==='FFD000'&&op.rect.height>9;
-const rain=op=>op.type==='fillRect'&&op.state?.fill?.hex==='17BAEC'&&op.state.fill.alpha===1&&op.rect.width<=8;
-async function main(){
- const {d,host,options}=await fixture();
- let scenes=0,labels=0,bars=0,midnightCapsules=0,partialCapsules=0;
- for(const [year,month,day,hour,minute] of [[2026,10,22,0,0],[2026,10,22,6,17],[2026,10,22,11,0],[2026,10,22,18,0],[2026,11,31,23,59]])
- for(const mode of ['dry','varied rain','missing']){
-  const now=new Date(year,month,day,hour,minute),start=new Date(now);start.setMinutes(0,0,0);
-  const weather={daily:{},hours:mode==='missing'?[]:Array.from({length:32},(_,i)=>{
-   const amount=mode==='dry'?0:[0,0.4,2,4,10,13,0,0][i%8];
-   return {timestamp:+start+i*h,temperature:temperatures[i%8][0],rainRate:amount,rainMM:amount,
-     rainChance:amount?100:0,cloudiness:amount?90:15,symbol:amount?'d5':'d0'};
-  })};
-  const midnight=new Date(now);midnight.setHours(0,0,0,0);
-  const items=Array.from({length:7},(_,i)=>({kind:'event',identifier:'agenda-'+i,
-    title:'SYNTHETIC EVENT '+i,start:new Date(+now+h),end:new Date(+now+6*h),color:'#FF9F0A',isAllDay:false}));
-  items.push({kind:'event',identifier:'allday',title:'SYNTHETIC ALL-DAY',start:midnight,
-    end:new Date(+midnight+24*h),color:'#FF4500',isAllDay:true});
-  const config=options(now,items,{hourlyWeather:weather});
-  const [old,next]=await Promise.all([before(host,config),after(host,config)]);
-  for(const field of ['header','hourLegend','thermalBand','temporal'])
-   assert.deepEqual(next[field],old[field],field+' unchanged');
-  const inset=32;
-  const {top,bottomChart,solar,...stable}=next.weatherGeometry;
-  const {top:oldTop,bottomChart:oldBottom,solar:oldSolar,...oldStable}=old.weatherGeometry;
-  assert(solar>oldSolar,"Solar line shifts down to center of capsules");
-  assert.deepEqual(stable,oldStable,'No clock, astro or grid movement');
-  assert(close(top,oldTop+inset)&&close(bottomChart,oldBottom+inset),'Move only the chart band, preserving its height');
-  const chartRects=next.touchSplit.charts;
-  assert(chartRects.length>=5,'Dense agenda fills the chart band');
-  assert(close(next.touchSplit.y,Math.max(...chartRects.map(rect=>rect.y+rect.height))),
-   'Tap boundary follows the new chart geometry');
-  assert(chartRects.every(rect=>rect.y>=next.weatherGeometry.panelY+top-1e-6));
-  const ops=flatten(next.image),earlier=flatten(old.image);
-  const panel=next.image.ops.find(o=>o.image?.ops?.some(solarStripe)||o.image?.ops?.some(child=>child.image?.ops?.some(solarStripe)));
-  assert(panel,'Solar stripe is painted inside the child timeline canvas');
-  const stripes=flatten(panel.image).filter(solarStripe);
-  const yy=y=>panel.rect.y+y*panel.rect.height/panel.image.size.height;
-  const paintedCenter=yy(stripes[0].rect.y+stripes[0].rect.height/2);
-  for(const stripe of stripes)assert(close(yy(stripe.rect.y+stripe.rect.height/2),paintedCenter));
-  assert(paintedCenter>next.weatherGeometry.panelY+solar+4,'Finely distinguish the middle of the stripe from its top');
-  const printed=ops.filter(op=>op.type==='text'&&/^-?\d+°$/.test(op.text)&&next.weatherGeometry.ticks.some(t=>close(t.x,op.rect.x+op.rect.width/2)&&close(op.rect.y+op.rect.height/2,paintedCenter)));
-  assert.equal(ops.filter(op=>op.type==='text'&&/^-?\d+º$/.test(op.text)&&op.rect&&op.rect.y>=next.weatherGeometry.bottom-65&&op.rect.y<next.weatherGeometry.bottom).length,0,'No duplicate lower thermal labels');
-  assert.equal(ops.filter(op=>op.type==='strokePath'&&op.state?.stroke?.hex==='FFFFFF'&&op.state.stroke.alpha===0.95&&op.path?.length>100).length,0,'No lower thermal curve path');
-  if(mode==='missing') assert.equal(printed.length,0,'Do not fabricate temperatures');
-  else {
-   assert(printed.length>=11&&printed.length<=13,'One temperature per visible astro that has weather data');
-   for(const op of printed){
-    const x=op.rect.x+op.rect.width/2;
-    const tick=next.weatherGeometry.ticks.find(t=>close(t.x,x));
-    assert(tick,'Text centered on actual astro timestamp');
-    const source=weather.hours.find(candidate=>candidate.timestamp===tick.timestamp);
-    assert(source,'Fixture has a forecast at the timestamp');
-    assert.equal(op.text,source.temperature+'°');
-    const base=next.weatherGeometry.panelY+next.weatherGeometry.astro;
-    assert(op.rect.y>base+4,'Capsule lowered below its old astro offset');
-    assert(close(op.rect.y+op.rect.height/2,paintedCenter),'Painted stripe center hits every capsule center after viewport');
-    if(tick.hour===0) midnightCapsules++;
-    if(op.rect.x<0||op.rect.x+op.rect.width>next.image.size.width) partialCapsules++;
-    assert(op.rect.y+op.rect.height<=next.weatherGeometry.panelY+top,'Weather labels stop above all charts');
-    const fill=temperatures.find(([t])=>t===source.temperature)[1];
-    assert(ops.some(p=>p.type==='fillEllipse'&&p.state?.fill?.hex?.toUpperCase()===fill&&close(p.rect.y,op.rect.y)&&p.rect.x>=op.rect.x-1e-6&&p.rect.x<op.rect.x+op.rect.width),JSON.stringify({x,base,fill, op: op.rect, ellipses:ops.filter(p=>p.type==='fillEllipse'&&p.state?.fill?.hex?.toUpperCase()===fill).slice(-10).map(p=>p.rect)}));
-    const hourFont=ops.find(p=>p.type==='text'&&/^\d+h$/.test(p.text)).state.font.size;
-    assert.equal(op.state.font.size,hourFont,'Temperature shares the hour font size');
-    if(mode==='dry')assert.equal(op.state.text.hex,['1261C9'].includes(fill)?'FFFFFF':'000000');
-   }
-  }
-  const previousBars=earlier.filter(rain),newBars=ops.filter(op=>rain(op)&&close(op.rect.y,solar));
-  assert.equal(newBars.length,previousBars.length,'Precipitation evidence/quarter frequency unchanged');
-  if(mode==='varied rain') {
-   assert(newBars.length>0&&new Set(newBars.map(b=>b.rect.height)).size>2);
-   for(let i=0;i<newBars.length;i++){
-    const b=newBars[i].rect,old=previousBars[i].rect;
-    assert(close(b.y,solar),'All bars start at solar line');
-    assert(close(old.y+old.height,next.weatherGeometry.bottom),'Previous bars grew up from below');
-    assert.equal(b.x,old.x);assert.equal(b.width,old.width);assert.equal(b.height,old.height);
-   }
-  } else assert.equal(newBars.length,0,'No rain inferred from dry/missing data');
-  if(mode==='varied rain') {
-   const previous=await previousRelease(host,config);
-   const previousOps=flatten(previous.image);
-   // Rain may paint on its own blur layer, whose unused text/stroke state differs.
-   const paintedRect=({rect,state:{fill}})=>({rect,fill});
-   for(const match of [rain,solarStripe]) assert.deepEqual(ops.filter(match).map(paintedRect),
-     previousOps.filter(match).map(paintedRect),'Rain and solar stripe retain the published geometry and fill before blur');
-   const oldLabels=previous.image.ops.filter(o=>o.type==='text'&&/^-?\d+°$/.test(o.text));
-   for(const op of printed){
-    const prev=oldLabels.find(o=>o.rect.x===op.rect.x&&o.text===op.text);
-    assert(prev,'Each capsule remains bound to the original astro incl. edge/month transition');
-    // Moving tomorrow's drawing to a transparent child resets unused stroke
-    // state. Compare the state that actually controls text rasterization.
-    const paintedText=({state:{stroke,width,...state},point,rect,...shape})=>({...shape,point:{...point},rect:{...rect},state});
-    assert.deepEqual(paintedText({...op,rect:{...op.rect,y:prev.rect.y},point:{...op.point,y:prev.point.y}}),paintedText(prev),'Only the capsules’ y coordinate changed before blur composition');
-    assert(close(op.rect.y-prev.rect.y,stripes[0].rect.height/2),'Previous painting reproduced the half-stripe mismatch');
-   }
-   assert.deepEqual(next.image.outerClip,previous.image.outerClip,'Outer contour/clipping unchanged');
-  }
-  scenes++; labels+=printed.length; bars+=newBars.length;
+const {isRainDropStack}=require('./scripting-rain-drops.cjs');
+const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),size:weatherIconSize(),divider:solarLineY(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours()}))},temporal:'));
+const H=3600000,near=(a,b)=>Math.abs(a-b)<1e-6;
+const label=o=>o.type==='astroTemperature';
+const bolt=o=>o.type==='fillPath'&&o.state.fill.hex.toUpperCase()==='FFD778';
+const cloud=o=>o.type==='fillEllipse'&&['D7DCE3','EEF1F5'].includes(o.state.fill.hex.toUpperCase());
+const bridge=ctx=>new Proxy(ctx,{
+ set(o,k,v){o[k]=k==='font'&&typeof v==='object'?'bold '+v.size+'px monospace':v;return true;},
+ get(o,k){if(k==='drawImage')return (src,...a)=>o.drawImage(src.image??src,...a);const v=o[k];return typeof v==='function'?v.bind(o):v;}
+});
+function paint(d,image){
+ const c=createCanvas(Math.ceil(image.size.width),Math.ceil(image.size.height)),x=c.getContext('2d');
+ for(const part of d.segments(image)){
+   if(part.type==='canvas')d.replay(bridge(x),part.ops,image.size.width,image.size.height,image.size.width,image.size.height,()=>null);
+   else x.drawImage(paint(d,part.image),part.rect.x,part.rect.y,part.rect.width,part.rect.height);
  }
- // Reproduce the weak, short bar precisely under the 08h capsule; compare the
- // composed pixel inside the badge, not only the presence of a background op.
- const {createCanvas}=require('@napi-rs/canvas');
- const collisionOld=probe(cp.execFileSync('git',['show','31fefa3:'+engine],{encoding:'utf8'}));
- const now=new Date(2026,10,22,6);
- let dryPixel;
- for(const amount of [0,0.4,2,10]){
-  const weather={hours:Array.from({length:26},(_,i)=>({timestamp:+now+i*h,temperature:22,rainMM:amount,rainRate:amount,
-    rainChance:amount?100:0,cloudiness:amount?90:0,symbol:amount?'d5':'d0'})),daily:{}};
-  const opt=options(now,[],{hourlyWeather:weather});
-  const [old,result]=await Promise.all([collisionOld(host,opt),after(host,opt)]);
-  const x=91, y=Math.ceil(result.weatherGeometry.panelY+result.weatherGeometry.solar);
-  const near=(r)=>r&&r.x<=x&&r.x+r.width>x&&r.y<=y&&r.y+r.height>y;
-  const sample=model=>{
-   const canvas=createCanvas(1092,510),ctx=canvas.getContext('2d');
-   const bridge=new Proxy(ctx,{set(o,k,v){o[k]=k==='font'&&typeof v==='object'?`${v.size}px monospace`:v;return true;},get(o,k){const v=o[k];return typeof v==='function'?v.bind(o):v;}});
-   const localY=y-model.weatherGeometry.panelY;
-   // Repaint the relevant bar rectangle then the actual foreground ops in order.
-   for(const bar of flatten(model.image).filter(op=>rain(op)&&(close(op.rect.y,model.weatherGeometry.solar)||close(op.rect.y,model.weatherGeometry.astro))&&op.rect.x<=x&&op.rect.x+op.rect.width>x&&op.rect.y+op.rect.height>localY)){
-    ctx.fillStyle='#17BAEC';ctx.fillRect(bar.rect.x,bar.rect.y+model.weatherGeometry.panelY,bar.rect.width,bar.rect.height);
-   }
-   d.replay(bridge,model.image.ops.filter(op=>near(op.rect)&&['fillRect','fillEllipse','text'].includes(op.type)),1092,510,1092,510,()=>null);
-   return [...ctx.getImageData(x,y,1,1).data];
-  };
-  const pixel=sample(result);
-  if(!amount) dryPixel=pixel;
-  assert.deepEqual(pixel,dryPixel,`Capsule color not covered by rain at 08h (amount ${amount})`);
-  assert.notDeepEqual(pixel,[23,186,236,255]);
-  assert.equal(result.image.ops.filter(op=>rain(op)&&near(op.rect)).length,0,'No foreground rain redraw inside capsule');
-  if(amount)assert(old.image.ops.some(rain),'0.3.50 repainted rain above capsule; 0.3.51 does not');
-  const markers=ops=>ops.filter(o=>o.type==='fillPath'&&o.state?.fill?.hex?.toUpperCase()==='17BAEC');
-  const strokes=ops=>ops.filter(o=>o.type==='strokePath'&&o.state?.stroke?.hex?.toUpperCase()==='17BAEC');
-  if(amount){assert.equal(markers(flatten(result.image)).length,0);assert.equal(strokes(flatten(result.image)).length,0);}
- }
- assert(midnightCapsules>0);assert(partialCapsules>0);
- console.log(JSON.stringify({scenes,labels,bars,midnightCapsules,partialCapsules,finalPixelCases:4,geometry:'clock, astro and grid unchanged; midnight capsule matches all others; center of painted solar stroke after viewport, rain behind with lengths/timing unchanged',physicalIOS:'not tested'}));
+ if(image.outerClip){x.globalCompositeOperation='destination-in';x.beginPath();for(const [method,...a] of image.outerClip)x[method](...a);x.fillStyle='white';x.fill();}
+ return c;
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+(async()=>{
+ const {d,host,options}=await fixture(),now=new Date(2026,11,4,4);
+ const readings={4:17,6:19,8:21,10:28,12:38,14:40,16:33,18:26,20:20,22:15,0:-9,2:8};
+ const build=mixed=>Array.from({length:28},(_,i)=>{
+   const timestamp=+now+i*H,h=new Date(timestamp).getHours(),rain=mixed&&[14,16,22].includes(h);
+   return {timestamp,temperature:readings[h]??18,cloudiness:rain?95:0,rainRate:rain?5:0,
+     rainMM:rain?5:0,rainChance:rain?100:0,symbol:mixed?({8:'d3',10:'d2',14:'d5',16:'d6',20:'rain',22:'n6',0:'n2'}[h]??'d0'):'d0'};
+ });
+ const config=hours=>options(now,[],{hourlyWeather:{hours,daily:{}}});
+ const [dry,mixed,missing]=await Promise.all([build(false),build(true),[]].map(h=>render(host,config(h))));
+ const ops=flatten(mixed.image),labels=ops.filter(label),g=mixed.geo;
+ assert.equal(labels.length,13,'Each visible astro gets one reading, including midnight');
+ for(const o of labels){
+   assert(near(o.point.y,g.center));
+   assert.equal(labels.filter(x=>near(x.point.x,o.point.x)).length,1);
+   const tick=g.ticks.find(t=>near(t.x,o.point.x));
+   assert(tick);
+   assert.equal(o.text,(readings[tick.hour]??18)+'°');
+   assert(ops.some(p=>p.type==='fillEllipse'&&near(p.rect.x+p.rect.width/2,o.point.x)&&
+      near(p.rect.y+p.rect.height/2,o.point.y)&&near(p.rect.width,2*o.radius)),'Each label is inside a disk');
+   if([6,18].includes(tick.hour))assert(!o.outline,'Transition hours use a solar disc');
+   if(tick.hour===0)assert(o.outline&&near(o.radius,g.size/2));
+ }
+ assert(!ops.some(o=>o.type==='text'&&/^-?\d+°$/.test(o.text)),'Old standalone temperature labels are gone');
+ assert.deepEqual(labels.map(o=>[o.point,o.text]),flatten(dry.image).filter(label).map(o=>[o.point,o.text]));
+ assert(!flatten(missing.image).some(label),'No invented measurements');
+ assert(!flatten(dry.image).some(cloud)&&!flatten(dry.image).some(bolt));
+ const clouds=ops.filter(cloud);
+ assert(clouds.length>=12);
+ assert(clouds.every(o=>o.rect.y>g.center+g.size/2&&o.rect.y+o.rect.height<g.divider),'Clouds clear the astro and sit at the divider');
+ const bolts=ops.filter(bolt);
+ assert.equal(bolts.length,2,'Lightning for explicitly stormy weather only');
+ for(const o of bolts){
+   const x=o.path[0][1]-g.size/44,y=o.path[0][2],tick=g.ticks.find(t=>near(t.x,x));
+   assert([16,22].includes(tick.hour));
+   assert(y>=g.divider-4&&Math.max(...o.path.slice(0,-1).map(p=>p[2]))<g.chartTop);
+ }
+ const drops=ops.filter(isRainDropStack);
+ assert(drops.length>0);
+ const stable=compile(execFileSync('git',['show','1463dbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+ const previous=await stable(host,config(build(true)));
+ assert.deepEqual(drops.map(o=>o.path),flatten(previous.image).filter(isRainDropStack).map(o=>o.path),'All drop timing and geometry remain byte-for-byte identical');
+ for(const key of ['header','hourLegend','thermalBand','temporal','touchSplit'])assert.deepEqual(mixed[key],previous[key],key+' stays the same');
+ for(const type of ['solar','lunar']){
+   const hook=compile(raw.replace('return {temporal:', 'return {example:(()=>{const ctx=new DrawContext(),tick=new Date(windowStart);tick.setHours(TEST,0,0,0);drawTimelineAstro(ctx,tick,{type:TYPE,coverage:.8},{temperature:22});return ctx.ops;})(),temporal:'.replace('TEST',type==='solar'?'12':'22').replace('TYPE',JSON.stringify(type))));
+   const {example}=await hook(host,config(build(false)));
+   assert.equal(example.filter(label).length,1);
+   assert(example.find(label).outline,'Eclipse contrast uses a type outline');
+ }
+ const radar=build(false);radar[7].rainIntervals=[{timestamp:+now+7*H,coveredMinutes:15,storm:true,rainMM:0,rainRate:0}];
+ assert.equal(flatten((await render(host,config(radar))).image).filter(bolt).length,1,'Radar storm between printed hours is visible once');
+ const forecast=build(false);forecast[10].symbol='lightning';
+ assert.equal(flatten((await render(host,config(forecast))).image).filter(bolt).length,1);
+ const [cool,hot]=g.palette;
+ assert.equal(hot[0].core.toUpperCase(),'#FF5C34');
+ assert.notEqual(cool[0].core,hot[0].core);assert.notEqual(cool[1].light,hot[1].light);
+ for(const [txt,radius,outline] of [['6°',17.6,false],['38°',17.6,false],['-15°',17.6,false],['-9°',23,true]]){
+   const c=createCanvas(100,100),x=c.getContext('2d'),ctx=new d.DrawContext();
+   ctx.drawAstroTemperature(txt,new d.Point(50,50),radius,outline);
+   d.replay(bridge(x),ctx.ops,100,100,100,100,()=>null);
+   const {data}=x.getImageData(0,0,100,100);
+   let l=100,r=0,t=100,b=0;
+   for(let i=0;i<10000;i++)if(data[i*4+3]>220){l=Math.min(l,i%100);r=Math.max(r,i%100);t=Math.min(t,Math.floor(i/100));b=Math.max(b,Math.floor(i/100));}
+   assert(r>l&&b>t,'Measured glyphs were effectively painted');
+   assert(Math.abs((l+r+1)/2-50)<1.7&&Math.abs((t+b+1)/2-50)<1.7,JSON.stringify({txt,l,r,t,b}));
+   assert(Math.hypot(Math.max(50-l,r+1-50),Math.max(50-t,b+1-50))<radius);
+ }
+ if(process.env.ASTRO_PREVIEW){
+   const out=createCanvas(1140,428),cx=out.getContext('2d');
+   cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.61',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia com dados simulados • temperaturas no centro • nuvens e raios em camada separada',24,66);
+   for(const [i,m] of [dry,mixed].entries()){
+     const y=89+i*164;
+     cx.fillStyle='#F3F5FB';cx.fillText(i?'Céu nublado, chuva e trovoadas':'Céu aberto: do sol quente à lua fria',24,y+16);
+     cx.drawImage(paint(d,m.image),0,g.panelY-3,1092,122,24,y+28,1092,122);
+   }
+   fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));
+ }
+ console.log('PASS: centered temperatures including transitions, natural tint, detached clouds, forecast and radar thunder, and measured glyph fit.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
