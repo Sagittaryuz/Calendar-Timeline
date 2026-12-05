@@ -28,9 +28,9 @@ function bundle(file,extra={}){
  await syncQueue(async body=>body.op==='real-sync'?{commands:[c]}:{},()=>15000,'one');assert.equal(trace.length,1)
  const snapshot=await bundle('bridge-agenda.ts',fixture).collectAgenda(new Date(2026,11,5,10))
  assert.equal(snapshot.items.length,1);assert.equal(snapshot.items[0].kind,'reminder');assert.equal(snapshot.coverage.event.count,0);assert(!('notes' in snapshot.items[0]))
- for(const file of ['widget.tsx','app_intents.tsx','widget-refresh.ts']){
+ for(const file of ['app_intents.tsx','widget-refresh.ts']){
   const r=buildSync({entryPoints:[path.join(dir,file)],bundle:true,write:false,format:'cjs',platform:'neutral',external:['scripting'],metafile:true,jsxFactory:'createElement'})
   assert(!Object.keys(r.metafile.inputs).some(x=>/bridge-(panel|client|real)/.test(x)));assert(!r.outputFiles[0].text.includes('/api/device'))
  }
- console.log('PASS: reminder-only native reads and writes, replay-safe creation, no old/unknown/event writes or widget network.')
+ console.log('PASS: reminder-only native reads and writes, replay-safe creation, no old/unknown/event writes or network in routing helpers.')
 })().catch(e=>{console.error(e);process.exitCode=1})

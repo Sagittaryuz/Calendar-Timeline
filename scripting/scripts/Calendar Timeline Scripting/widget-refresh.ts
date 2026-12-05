@@ -20,5 +20,7 @@ export async function refreshFromWidget(host:any){
   }catch(error){try{host.failed?.(error)}catch{}}
   finally{active=false;if(timer!==undefined)clearTimeout(timer)}
   try{host.reload()}catch(error){try{host.failed?.(error)}catch{}}
-  await openCalendarFromWidget(host.open,host.today)
+  if(host.target==='weathergraph'){
+    if(!await host.open('weathergraph://'))throw Error('O iOS não conseguiu abrir o Weathergraph.')
+  }else await openCalendarFromWidget(host.open,host.today)
 }

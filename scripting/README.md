@@ -713,3 +713,9 @@ Atualize o mesmo projeto pelo Git no app Scripting. Abra Calendar Timeline Scrip
 O widget e os toques continuam locais, sem rede da ponte. O snapshot envia somente os lembretes datados da semana atual e seguinte, sem notas na listagem. Não envia eventos, não executa comandos de calendário, nem retoma filas legadas. Uma consulta sem captura recente não significa que a lista está vazia. Alterações só ficam confirmadas após a releitura no iPhone. A opção **Pausar ponte** não remove dados nativos nem o pareamento.
 
 Validação local: `node tests/scripting-reminders-bridge.cjs`. O pareamento, a fila do servidor e a aplicação física precisam ser conferidos no iPhone.
+
+## 0.3.72 — Sincronização no refresh e inventário de Lembretes
+
+Após a ativação da ponte, cada atualização real do widget tenta sincronizar os Lembretes por até 4,2s, em paralelo com a preparação local. Um toque também solicita recarga e tenta sincronizar, por até 2,3s no total: Weathergraph acima da linha solar e Calendário de hoje abaixo. Se a rede falhar, a navegação e o desenho continuam. O iOS define a frequência; nenhuma garantia de sincronização instantânea com a tela bloqueada.
+
+Para uma consulta única sem a janela de duas semanas do serviço, abra o projeto e use **Copiar todos os lembretes pendentes**. A lista inclui pendentes sem data, vencidos e futuros e os dados de recorrência disponíveis; não expande ocorrências e não copia notas, calendários de eventos ou concluídos. Cole só na conversa privada onde pediu a consulta. Se houver várias partes, o botão informa quantas.

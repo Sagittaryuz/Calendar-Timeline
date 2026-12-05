@@ -24,7 +24,7 @@ function load(file,deps={},extra={}){const m={exports:{}};let text=fs.readFileSy
  }
  const source=fs.readFileSync(root+'timeline-view.tsx','utf8');assert(source.includes('scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1'));assert(source.includes("weathergraph://"));
  let options, reloads=0,opens=0,exits=0;
- const run=load('index.tsx',{'scripting':{Script:{queryParameters:{refresh:'1'},exit:()=>exits++},Widget:{reloadAll:()=>reloads++}},'./widget-refresh':helper,'./model':{loadModel:async o=>{options=o}},'./diagnostics':{}},{Safari:{openURL:async url=>{assert(/^calshow:\d+$/.test(url));const when=new Date(Date.UTC(2001,0,1)+Number(url.split(':')[1])*1000);assert(Math.abs(Date.now()-+when)<5000);opens++;return true}},Storage:{set:()=>true}});
+ const run=load('index.tsx',{'scripting':{Script:{queryParameters:{refresh:'1'},exit:()=>exits++},Widget:{reloadAll:()=>reloads++}},'./widget-refresh':helper,'./model':{loadModel:async o=>{options=o}},'./diagnostics':{},'./bridge-auto':{syncOnRefresh:async()=>{}}},{Safari:{openURL:async url=>{assert(/^calshow:\d+$/.test(url));const when=new Date(Date.UTC(2001,0,1)+Number(url.split(':')[1])*1000);assert(Math.abs(Date.now()-+when)<5000);opens++;return true}},Storage:{set:()=>true}});
  await run();assert(options.background&&options.prepareOnly&&typeof options.shouldPersist==='function');assert.equal(reloads,1);assert.equal(opens,1);assert.equal(exits,1);
  console.log('PASS: toque consulta agenda, solicita recarga e abre Calendário; falha e tempo limite preservam navegação.');
 })().catch(e=>{console.error(e);process.exitCode=1});

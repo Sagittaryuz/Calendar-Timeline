@@ -17,7 +17,7 @@ const {fixture,compile,raw}=require('./scripting-rolling.cjs');
   if(minute===720){const old=await before(host,o);for(const key of ['hourLegend','thermalBand','windowStart','windowEnd'])assert.deepEqual(model[key],old[key],key+' geometry remains unchanged');assert.equal(model.temporal.midnightX,old.temporal.midnightX);layoutComparisons++}
   for(const [width,height,extra]of sizes){
    const regions=timelineTouchRegions(model),layout=timelineLayout(1092,510,width,height,extra);
-   const urls=['weathergraph://','scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1'];
+   const urls=['scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1&target=weathergraph','scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1'];
    assert.deepEqual(Array.from(regions,r=>r.url),urls);
    assert.equal(regions[0].y,0);assert.equal(regions[0].height,regions[1].y);
    assert.equal(regions[1].y+regions[1].height,510);
@@ -36,5 +36,5 @@ const {fixture,compile,raw}=require('./scripting-rolling.cjs');
   }
   if(minute===720)examples.push({day,kind,split,charts:charts.length});scenes++;
  }
- const report={version:'0.3.70',scenes,points,layoutComparisons,sizes,solarCenter:fallback,examples,weathergraph:'weathergraph:// confirmed by user; upper region opens the app when installed',physicalIOS:'not executed; actual engine rectangles and JSX links checked with synthetic data'};if(process.env.HIT_REPORT)fs.writeFileSync(process.env.HIT_REPORT,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({...report,examples:undefined}));
+ const report={version:'0.3.72',scenes,points,layoutComparisons,sizes,solarCenter:fallback,examples,weathergraph:'weathergraph:// confirmed by user; upper region opens the app when installed',physicalIOS:'not executed; actual engine rectangles and JSX links checked with synthetic data'};if(process.env.HIT_REPORT)fs.writeFileSync(process.env.HIT_REPORT,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({...report,examples:undefined}));
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -3,13 +3,16 @@ import { refreshFromWidget } from './widget-refresh'
 import { loadModel } from './model'
 import { VERSION, failureDetails } from './diagnostics'
 import { RemindersBridge } from './bridge-panel'
+import { ReminderInventory } from './reminder-inventory-panel'
+import { syncOnRefresh } from './bridge-auto'
 
 async function main(){
   try{
     if(Script.queryParameters.refresh==='1'){
       await refreshFromWidget({
-        today:new Date(),
-        prepare:(isCurrent:()=>boolean)=>loadModel({background:true,prepareOnly:true,shouldPersist:isCurrent}),
+        today:new Date(),target:Script.queryParameters.target,
+        budgetMS:2300,
+        prepare:(isCurrent:()=>boolean)=>Promise.all([loadModel({background:true,prepareOnly:true,shouldPersist:isCurrent}),syncOnRefresh('widget-touch',2100)]),
         reload:()=>Widget.reloadAll(),open:(url:string)=>Safari.openURL(url),
         failed:()=>Storage.set('widget-tap-diagnostic',{at:Date.now(),state:'refresh-failed-or-timeout'})
       })
@@ -43,6 +46,7 @@ function Screen(){
       <Text>{error||(!model?'Consultando agenda e preparando os dados…':'Dados locais preparados.')}</Text>
       <Text>O calendário continua local no widget e usa a integração oficial no ChatGPT. Só os Lembretes são compartilhados pela ponte privada quando ativada.</Text>
       <RemindersBridge/>
+      <ReminderInventory/>
       <Text>Versão de teste para Scripting · {VERSION}</Text>
       <Text>Preparação local: {Storage.get<any>('render-diagnostic')?.elapsedMS??'—'} ms. Isso não mede o desenho final na Tela de Início.</Text>
       <Text>Motor original: {model?.version??'—'}. Dia: {model?.focusDate??'—'}.</Text>

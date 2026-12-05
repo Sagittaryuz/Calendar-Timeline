@@ -33,11 +33,11 @@ export async function syncQueue(send:(body:any)=>Promise<any>, left:()=>number, 
   await send(ack);Storage.remove(outboxKey)
  }
  const state=await realCapabilities(VERSION)
- const first=await send({op:'real-sync',state,claim:left()>5000})
+ const first=await send({op:'real-sync',state,claim:left()>1150})
  if(!Array.isArray(first?.commands))throw Error('Resposta da fila não confirmada.')
  let applied=0,skipped=0,conflicts=0
  for(const c of first.commands){
-  if(left()<3000)break
+  if(left()<1500)break
   if(!allowed(c)||!(Date.parse(c.leaseUntil)>Date.now())||typeof c.leaseToken!=='string'){skipped++;continue}
   const result=await executeReal(c)
   const ack={op:'real-result',commandId:c.id,leaseToken:c.leaseToken,...result}
@@ -47,13 +47,13 @@ export async function syncQueue(send:(body:any)=>Promise<any>, left:()=>number, 
  return {applied,skipped,conflicts,pending:first.pendingCount}
 }
 let syncing=false
-export async function synchronize(origin='manual'){
+export async function synchronize(origin='manual',budgetMS=26000){
  if(!isEnabled())throw Error('Ative a ponte de Lembretes no Calendar Timeline.')
  if(syncing)throw Error('Já existe uma sincronização em andamento.')
  syncing=true
  try{
   const cfg=configuration();if(!cfg)throw Error('Pareie a ponte privada no iPhone.')
-  const deadline=Date.now()+26000
+  const deadline=Date.now()+budgetMS
   const send=async(body:any)=>{
    const ms=Math.min(12000,deadline-Date.now());if(ms<150)throw Error('Tempo de sincronização esgotado.')
    let timer:any
@@ -64,7 +64,12 @@ export async function synchronize(origin='manual'){
    })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('A ponte não respondeu a tempo.')),ms)})])}finally{clearTimeout(timer)}
   }
   const writes=await syncQueue(send,()=>deadline-Date.now(),cfg.deviceId)
-  const snapshot=await collectAgenda()
+  const ms=deadline-Date.now()
+  if(ms<150)throw Error('Tempo de consulta excedido.')
+  let readTimer:any
+  let snapshot
+  try{snapshot=await Promise.race([collectAgenda(),new Promise<never>((_,reject)=>{readTimer=setTimeout(()=>reject(Error('Tempo de consulta excedido.')),ms)})])}
+  finally{clearTimeout(readTimer)}
   const response=await send({op:'agenda',snapshot,meta:{clientVersion:VERSION,origin}})
   if(!response?.accepted||snapshot.coverage.reminder.state==='error')throw Error('O envio da leitura dos Lembretes não foi confirmado.')
   return {ok:true,version:VERSION,count:snapshot.coverage.reminder.count,partial:snapshot.truncated||snapshot.coverage.reminder.state!=='ok',...writes}
