@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {fixture,compile,flatten,raw} = require('./scripting-rolling.cjs');
 const render = compile(raw.replace('return {temporal:',
-  `return {selected:selectedItems,band:{top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
+  `return {selected:selectedItems,band:{top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),legendTop:CANVAS.timelineTop+dayChangeLegendCenterY()-bottomHourLegendTextHeight()/2,legendGap:scaleVertical(4),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
 const at = (day,h=0,m=0) => new Date(2026,11,day,h,m);
 const event = (id,start,end,extra={}) => ({
   kind:'event',identifier:id,title:id,start,end,color:'#2288EE',...extra
@@ -13,6 +13,7 @@ function assertFullHeight(model) {
   assert.deepEqual(rows,[0,1,2,3,4],'Five charts fill five distinct lanes, even across midnight');
   assert(charts(model).every(item=>item.layoutRows===5),'No sixth lane');
   const {top,bottom,gap}=model.band;
+  near(bottom,model.band.legendTop-model.band.legendGap);
   const rowHeight=(bottom-top)/5;
   assert(rowHeight-gap>42,'Bars are taller than the previous fixed maximum');
   for(let i=0;i<5;i++){

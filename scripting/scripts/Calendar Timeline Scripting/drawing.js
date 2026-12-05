@@ -338,49 +338,75 @@ function replayAstroTemperature(ctx,op){
   ctx.restore();
 }
 
-// Fit ink inside the visible chart. Use a middle anchor on both UIKit/SwiftUI
-// and Web Canvas; only use a reported ink offset when it is anchor-relative.
+// Measure at readable nominal sizes, then scale the whole ink block if needed.
+// This avoids requesting sub-point fonts from the native Canvas bridge.
 function replayChartText(ctx,op){
-  const {rect,ink}=op, nominal=op.font??op.state.font;
-  if(rect.width<=2||rect.height<=2)return;
+  const {rect,ink}=op,nominal=op.font??op.state.font;
+  if(rect.width<=0||rect.height<=0||!op.text)return;
   ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,rect.width,rect.height);ctx.clip();
-  const pad=ink.outline?1.5:0.5,maxWidth=rect.width-2*pad,maxHeight=rect.height-2*pad;
-  const setFont=size=>{ctx.font=canvasFont({...nominal,size});};
-  ctx.textBaseline='middle';ctx.textAlign='left';
-  let size=Math.min(nominal.size,maxHeight),text=op.text;
-  const measure=label=>ctx.measureText(label);
-  const inkWidth=m=>m.actualBoundingBoxLeft+m.actualBoundingBoxRight>0
-    ?m.actualBoundingBoxLeft+m.actualBoundingBoxRight:m.width;
-  setFont(size);let m=measure(text);
-  const minSize=Math.min(size,Math.max(12,nominal.size*0.60));
-  if(inkWidth(m)>maxWidth){
-    size=Math.max(minSize,size*maxWidth/inkWidth(m));setFont(size);m=measure(text);
+  const pad=Math.min(ink.outline?1.5:0.5,rect.width/8,rect.height/8);
+  const width=rect.width-2*pad,height=rect.height-2*pad;
+  const size=Math.max(1,nominal.size);
+  ctx.font=canvasFont({...nominal,size});ctx.textAlign='left';ctx.textBaseline='middle';
+  const metrics=new Map();
+  const measure=text=>{
+    if(metrics.has(text))return metrics.get(text);
+    const m=ctx.measureText(text),l=Number(m.actualBoundingBoxLeft),r=Number(m.actualBoundingBoxRight);
+    const advance=Number.isFinite(m.width)?m.width:size*0.60*[...text].length;
+    const result={m,left:Number.isFinite(l)&&Number.isFinite(r)&&l+r>0?-l:0,
+      right:Number.isFinite(l)&&Number.isFinite(r)&&l+r>0?r:advance};
+    metrics.set(text,result);return result;
+  };
+  const inkWidth=text=>{const m=measure(text);return m.right-m.left;};
+  const full=String(op.text);
+  const lineHeight=size*1.15;
+  let splitWords=full.match(/\S+\s*|\s+/gu)??[full];
+  if(splitWords.length===1&&full.length>12&&typeof Intl.Segmenter==='function'){
+    splitWords=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(full),x=>x.segment);
   }
-  if(inkWidth(m)>maxWidth){
-    const characters=[...text];let left=0,right=characters.length;
-    while(left<right){
-      const middle=Math.ceil((left+right)/2);
-      if(inkWidth(measure(characters.slice(0,middle).join("")+"…"))<=maxWidth)left=middle;
-      else right=middle-1;
+  const tryLines=(limit,count)=>{
+    const lines=[];let line='';
+    for(const word of splitWords){
+      if(inkWidth(word.trimEnd())>limit)return null;
+      const joined=line+word;
+      if(line&&inkWidth(joined.trimEnd())>limit){lines.push(line);line=word;}
+      else line=joined;
+      if(lines.length>=count)return null;
     }
-    text=characters.slice(0,left).join("").trimEnd()+"…";m=measure(text);
-    if(inkWidth(m)>maxWidth){ctx.restore();return;}
+    if(line)lines.push(line);return lines;
+  };
+  let lines=[full],zoom=Math.min(1,width/Math.max(1,inkWidth(full)),height/lineHeight);
+  if(zoom<0.999&&splitWords.length>1){
+    for(const count of [2,3]){
+      if(splitWords.length<count)break;
+      let low=0,high=1;
+      for(let i=0;i<11;i++){
+        const factor=(low+high)/2;
+        if(factor*count*lineHeight<=height&&tryLines(width/factor,count))low=factor;
+        else high=factor;
+      }
+      if(low>zoom*1.045){lines=tryLines(width/low,count)??lines;zoom=low;}
+    }
   }
-  const left=Number(m.actualBoundingBoxLeft),right=Number(m.actualBoundingBoxRight);
-  const hasInk=Number.isFinite(left)&&Number.isFinite(right)&&right+left>0;
-  const x=op.point.x-(hasInk?(right-left)/2:m.width/2);
-  ctx.textBaseline='alphabetic';const baseline=measure(text);ctx.textBaseline='middle';
-  const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
-  const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
-    (asc!==Number(baseline.actualBoundingBoxAscent)||desc!==Number(baseline.actualBoundingBoxDescent));
-  const y=op.point.y-(relative?(desc-asc)/2:0);
-  if(ink.outline){
-    ctx.fillStyle=ink.outline;
-    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(text,x+dx,y+dy);
+  ctx.translate(op.point.x,op.point.y);ctx.scale(zoom,zoom);
+  for(let i=0;i<lines.length;i++){
+    // At a wrap the space remains represented by the line break, not a glyph.
+    const text=lines[i].trimEnd();if(!text)continue;
+    const {m,left,right}=measure(text);
+    const x=-(left+right)/2;
+    ctx.textBaseline='alphabetic';const baseline=ctx.measureText(text);ctx.textBaseline='middle';
+    const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
+    const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
+      (asc!==Number(baseline.actualBoundingBoxAscent)||desc!==Number(baseline.actualBoundingBoxDescent));
+    const y=(i-(lines.length-1)/2)*lineHeight-(relative?(desc-asc)/2:0);
+    if(ink.outline){
+      const stroke=Math.min(1,pad/zoom);ctx.fillStyle=ink.outline;
+      for(const [dx,dy] of [[-stroke,0],[stroke,0],[0,-stroke],[0,stroke]])ctx.fillText(text,x+dx,y+dy);
+    }
+    ctx.fillStyle=ink.color;ctx.fillText(text,x,y);
+    const prefix=ink.priorityPrefix?.trim();
+    if(i===0&&prefix&&text.startsWith(prefix)){ctx.fillStyle='#FF453A';ctx.fillText(prefix,x,y);}
   }
-  ctx.fillStyle=ink.color;ctx.fillText(text,x,y);
-  const prefix=ink.priorityPrefix?.trim();
-  if(prefix&&text.startsWith(prefix)){ctx.fillStyle="#FF453A";ctx.fillText(prefix,x,y);}
   ctx.restore();
 }
 

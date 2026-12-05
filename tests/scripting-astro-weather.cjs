@@ -85,10 +85,13 @@ function paint(d,image){
  assert(vertical&&near(vertical.rect.y+vertical.rect.height,g.frameBottom),'The white divider connects directly to the lower outline');
  const at=(offset,h)=>new Date(2026,11,4+offset,h);
  const birthdays=['🎂 Ana (28)','🎂 Bruno (31)'].map((title,i)=>({title,identifier:'birth-'+i,kind:'event',isAllDay:true,isBirthday:true,color:'#101010',start:at(0,0),end:at(1,0)}));
- const agenda=Array.from({length:5},(_,i)=>({title:i===0?'REUNIÃO DE EQUIPE':'COMPROMISSO '+(i+1),identifier:'e'+i,kind:'event',color:['#276BEA','#EF5089','#725FE3','#258C60','#DE713E'][i],isAllDay:false,start:at(0,8+3*i),end:at(0,11+3*i)}));
+ const agenda=Array.from({length:5},(_,i)=>({title:i===0?'REUNIÃO DE EQUIPE E PLANEJAMENTO':'COMPROMISSO COM A EQUIPE DO PROJETO '+(i+1),identifier:'e'+i,kind:'event',color:['#276BEA','#EF5089','#725FE3','#258C60','#DE713E'][i],isAllDay:false,start:at(0,8+3*i),end:at(0,11+3*i)}));
  const withItems=async items=>render(host,options(now,items,{hourlyWeather:{hours:build(true),daily:{}}}));
  const demo=await withItems([...agenda.slice(0,2),...birthdays]);
  const demoOps=flatten(demo.image);
+ const firstChartText=demoOps.findIndex(o=>o.type==="text"&&o.ink);
+ const lastDrop=demoOps.findLastIndex(isRainDropStack);
+ assert(lastDrop>=0&&firstChartText>lastDrop,"Draw complete chart titles over the rain, not underneath it");
  const frames=demoOps.filter(o=>o.type==='rainbowFrame');
  assert.deepEqual(frames.map(o=>o.role),['birthday-chart','birthday-cake']);
  const [chart,cake]=frames;
@@ -131,25 +134,39 @@ function paint(d,image){
    assert(Math.hypot(Math.max(50-l,r+1-50),Math.max(50-t,b+1-50))<radius);
  }
  // Read actual rasterized pixels in all chart text modes off-device.
- for(const [str,w,mode] of [['REUNIÃO',150,'event'],['Agência • Lembrete',170,'reminder'],['ANA (28)',160,'birthday'],['+3',48,'overflow'],['TÍTULO MUITO LONGO',78,'event'],['gQ, São Luís',135,'metadata']]){
+ for(const [str,w,mode] of [['REUNIÃO',150,'event'],['Agência • Lembrete',170,'reminder'],['ANA (28)',160,'birthday'],['+3',48,'overflow'],['TÍTULO MUITO LONGO',78,'event'],['PlanejamentoExtraordinário e reunião final',100,'event'],['MMMMMMMMMMMMMMMMMMMMMMMMMMMMWWWWW',20,'event'],['ANA E BRUNO E CARLOS E DÉBORA E ÉRICA (35)',65,'birthday'],['gQ, São Luís',135,'metadata']]){
    const c=createCanvas(220,106),x=c.getContext('2d'),ctx=new d.DrawContext();
    const rect=new d.Rect(110-w/2,34,w,38);const font=d.Font.blackRoundedSystemFont(26);
    if(mode==='birthday')ctx.drawBirthdayTitle(str,rect,font);
    else ctx.drawChartText(str,rect,font,{color:'#E22AC7',outline:mode==='event'?'#121212':undefined});
-   d.replay(bridge(x),ctx.ops,220,106,220,106,()=>null);
+   const traced=bridge(x),drawn=[];
+   const instrumented=new Proxy(traced,{get(o,k){
+     if(k==='fillText')return (text,...args)=>{
+       const m=o.measureText(text),tr=x.getTransform();
+       if(mode==='birthday'||x.fillStyle!=='#121212')drawn.push(text);
+       if(Number.isFinite(m.actualBoundingBoxLeft)&&Number.isFinite(m.actualBoundingBoxRight)){
+         const l=(args[0]-m.actualBoundingBoxLeft)*tr.a+tr.e,r=(args[0]+m.actualBoundingBoxRight)*tr.a+tr.e;
+         assert(l>=rect.x-0.01&&r<=rect.x+rect.width+0.01,'No ink clipped at either side');
+       }
+       o.fillText(text,...args);
+     };
+     return o[k];
+   }});
+   d.replay(instrumented,ctx.ops,220,106,220,106,()=>null);
+   assert.equal(drawn.join('').replace(/\s+/g,''),str.replace(/\s+/g,''),'Every glyph of the title is drawn, in order');
    const {data}=x.getImageData(0,0,220,106);let l=220,r=-1,t=106,b=-1;
    for(let i=0;i<220*106;i++)if(data[i*4+3]>100){l=Math.min(l,i%220);r=Math.max(r,i%220);t=Math.min(t,Math.floor(i/220));b=Math.max(b,Math.floor(i/220));}
-   assert(r>l&&b>t,JSON.stringify({str,l,r,t,b}));
+   assert(r>l&&b>=t,JSON.stringify({str,l,r,t,b}));
    assert(l>=rect.x&&r<rect.x+rect.width&&t>=rect.y&&b<rect.y+rect.height, 'No drawn glyph extends outside the block');
    assert(Math.abs((l+r+1)/2-110)<1.8&&Math.abs((t+b+1)/2-53)<1.8,JSON.stringify({str,l,r,t,b}));
  }
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.65',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • discos iguais e centrados • sem traço sob o sol',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.66',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • títulos completos e centralizados, também em charts estreitos',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
-   cx.fillStyle='#C8D6E5';cx.fillText('A virada conecta diretamente à moldura, sem círculos.',24,621);
+   cx.fillStyle='#C8D6E5';cx.fillText('Os gráficos ocupam a faixa até logo acima da legenda das horas.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));
  }
  console.log('PASS: centered temperatures including transitions, natural tint, detached clouds, forecast and radar thunder, and measured glyph fit.');

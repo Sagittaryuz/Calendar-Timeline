@@ -6930,12 +6930,9 @@ function timelineChartTop() {
 }
 
 function timelineChartBottom() {
-  // O espaço poupado nas faixas térmicas retorna às linhas dos charts.
-  return thermalTemperatureLabelTopY() -
-    Math.min(
-      scaleVertical(5),
-      THERMAL_LABEL_GAP_MAX_HEIGHT
-    ) + weatherChartInset;
+  // The bottom legend defines the only lower reserve. The removed thermal
+  // curve and capsules no longer take space away from the five chart lanes.
+  return dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2 - scaleVertical(4);
 }
 
 function timelineRowHeight(date = null, rowCount = null) {
@@ -7014,12 +7011,13 @@ function hourLegendFontForTick(tick, size = hourLegendFontSize()) {
     : Font.blackMonospacedSystemFont(size);
 }
 
+function bottomHourLegendTextHeight() {
+  return Math.max(1,legendTextHeight()-HOUR_LEGEND_HEIGHT_REDUCTION);
+}
+
 function drawBottomHourLegend(ctx) {
   const centerY = dayChangeLegendCenterY();
-  const hourTextHeight = Math.max(
-    1,
-    legendTextHeight() - HOUR_LEGEND_HEIGHT_REDUCTION
-  );
+  const hourTextHeight = bottomHourLegendTextHeight();
   const bottomY = bottomLegendTextBottomY(centerY, hourTextHeight);
   // A fonte permanece exatamente a mesma do widget de 24 horas.
   const hourFontSize = hourLegendFontSize();
@@ -8476,6 +8474,10 @@ function drawTimelineRainOverlay(ctx, weather) {
 }
 
 async function renderTimelinePanel(items, loadError, astroTicks) {
+  const labelCtx=new DrawContext();
+  labelCtx.size=new Size(timelineWidth(),timelineHeight());
+  labelCtx.opaque=false;labelCtx.respectScreenScale=false;
+  const blurFuture=shouldBlurFutureTimeline();
   // Mantém a base visual separada da composição final. Isso impede que
   // a rasterização do blur substitua pixels transparentes do dia atual.
   const baseCtx = new DrawContext();
@@ -8501,7 +8503,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       baseCtx,
       timelineItemsStartingTomorrow(items),
       "tomorrow",
-      items
+      items,
+      blurFuture?baseCtx:labelCtx
     );
   }
 
@@ -8524,7 +8527,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   // Astros, brilho solar, horas e itens iniciados amanhã ficam abaixo;
   // os charts iniciados hoje, inclusive prolongamentos,
   // ficam acima.
-  if (shouldBlurFutureTimeline()) {
+  if (blurFuture) {
     const blurCtx = new DrawContext();
     blurCtx.size = new Size(timelineWidth(), timelineHeight());
     blurCtx.opaque = false;
@@ -8546,7 +8549,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       ctx,
       timelineItemsStartingToday(items),
       "today",
-      items
+      items,
+      labelCtx
     );
   }
   // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
@@ -8555,6 +8559,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   if (!loadError) {
     // As linhas de início mantêm sua ordem sobre os charts e a chuva.
     drawEventStartLines(ctx, timelineItemsStartingToday(items));
+    const labels=labelCtx.getImage();
+    if(labels.ops.length)ctx.drawImageAtPoint(labels,new Point(0,0));
   }
   if (!loadError) {
     for (const item of items.filter(isBirthdayItem)) {
@@ -8589,7 +8595,7 @@ function timelineItemsStartingTomorrow(items) {
   );
 }
 
-function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items) {
+function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx) {
   const chartItems = items.filter(item => !isBirthdayItem(item));
   if (arrivalGuideDay) {
     drawEventArrivalGuides(
@@ -8606,7 +8612,7 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
     Number(a.isOverflow) - Number(b.isOverflow) || a.start - b.start);
   for (const item of ordered) {
     const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
-    drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight);
+    drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx);
   }
 }
 
@@ -11575,7 +11581,7 @@ function timelineItemDisplayStart(item) {
   return timelineItemCollisionStart(item);
 }
 
-function drawTimelineItem(ctx, item, y, rowHeight) {
+function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   const centerY = y + rowHeight / 2;
   const color = new Color(item.color);
   const barHeight = timelineBarHeight(item);
@@ -11611,7 +11617,7 @@ function drawTimelineItem(ctx, item, y, rowHeight) {
     );
 
     const font = Font.blackRoundedSystemFont(scaleFontSize(item.layoutRows === 5 ? 25 : 23));
-    ctx.drawChartText(item.title, new Rect(markerX + 3, barY + 2, markerWidth - 6, barHeight - 4), font, {color:"#FFFFFF"});
+    labelCtx.drawChartText(item.title, new Rect(markerX + 3, barY + 2, markerWidth - 6, barHeight - 4), font, {color:"#FFFFFF"});
     return;
   }
 
@@ -11721,14 +11727,15 @@ function drawTimelineItem(ctx, item, y, rowHeight) {
   const inkStyle=emphasizedEventText
     ? {color:emphasizedTextColor,outline:emphasizedOutlineColor}
     : {color:"#FFFFFF",outline:"#101016"};
-  if (visibleTitle && right-left>scaleVertical(7)) {
-    ctx.drawChartText(visibleTitle,textRect(left,right-left),Font.blackRoundedSystemFont(titleFontSize),
+  if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
+    const titleSpace=right>left?textRect(left,right-left):textRect(visibleLeft,visibleRight-visibleLeft);
+    labelCtx.drawChartText(visibleTitle,titleSpace,Font.blackRoundedSystemFont(titleFontSize),
       {...inkStyle,priorityPrefix});
   }
   if (statusWidth>0 && innerRight-statusWidth>=innerLeft)
-    ctx.drawChartText(statusText,textRect(innerRight-statusWidth,statusWidth),Font.blackRoundedSystemFont(statusFontSize),inkStyle);
+    labelCtx.drawChartText(statusText,textRect(innerRight-statusWidth,statusWidth),Font.blackRoundedSystemFont(statusFontSize),inkStyle);
   if (metadataWidth>0 && right>=innerLeft)
-    ctx.drawChartText(metadataText,textRect(right,metadataWidth),Font.blackRoundedSystemFont(metadataFontSize),
+    labelCtx.drawChartText(metadataText,textRect(right,metadataWidth),Font.blackRoundedSystemFont(metadataFontSize),
       emphasizedEventText?inkStyle:{color:"#FFCDD1"});
 }
 
@@ -11747,18 +11754,20 @@ function drawBirthdayChart(ctx, item, y, height) {
     const left = Math.max(bounds.left, segment.x);
     const right = Math.min(bounds.right, segment.x + segment.width, dayEndX);
     const width = right - left;
-    if (width < 3) continue;
+    if (width <= 0) continue;
     const rect = new Rect(left, y, width, height);
     ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), height / 2, width / 2),
       Math.min(scaleVertical(3), width / 4), "birthday-chart");
     const cakeSize = Math.min(scaleVertical(35), height - scaleVertical(8), width - scaleVertical(12));
-    if (cakeSize < scaleVertical(14)) continue;
-    const cake = new Rect(left + scaleVertical(6), y + (height - cakeSize) / 2, cakeSize, cakeSize);
-    ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
-    ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);
-    const textLeft = cake.x + cake.width + scaleVertical(7);
-    const available = right - textLeft - scaleVertical(6);
-    if (available <= 0) continue;
+    const inset=Math.min(scaleVertical(6),width/8);
+    let textLeft=left+inset;
+    if(cakeSize>=scaleVertical(14)&&width>=cakeSize+scaleVertical(30)){
+      const cake = new Rect(left + inset, y + (height - cakeSize) / 2, cakeSize, cakeSize);
+      ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
+      ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);
+      textLeft=cake.x+cake.width+scaleVertical(7);
+    }
+    const available=right-textLeft-inset;
     ctx.drawBirthdayTitle(title, new Rect(textLeft, y + scaleVertical(3), available, height - scaleVertical(6)), font);
   }
 }
@@ -11852,22 +11861,6 @@ function nextEventCountdown(start) {
   const days = Math.floor(minutes / (24 * 60));
   const hours = Math.floor((minutes % (24 * 60)) / 60);
   return hours ? `EM ${days}D ${hours}H` : `EM ${days}D`;
-}
-
-function truncateTitle(title, maximumWidth, fontSize) {
-  if (maximumWidth <= 0) return "";
-  if (estimatedTextWidth(title, fontSize) <= maximumWidth) return title;
-
-  const ellipsis = "…";
-  if (estimatedTextWidth(ellipsis, fontSize) > maximumWidth) return "";
-
-  let result = "";
-  for (const character of title) {
-    const candidate = result + character + ellipsis;
-    if (estimatedTextWidth(candidate, fontSize) > maximumWidth) break;
-    result += character;
-  }
-  return result.trimEnd() + ellipsis;
 }
 
 function estimatedTextWidth(text, fontSize) {

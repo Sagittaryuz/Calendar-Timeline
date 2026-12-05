@@ -682,3 +682,8 @@ Restaurada a escala dos astros da 0.3.62; temperaturas fitadas e centralizadas p
 ## Scripting 0.3.65
 
 Discos do Sol, da Lua e dos eclipses agora têm o mesmo diâmetro, igual ao da Lua da 0.3.64. Cada astro e sua temperatura usam o centro comum entre o topo do painel e a faixa de nuvens, no eixo de seu horário. Os traços de horizonte do nascer e do pôr do sol foram retirados; ficam apenas os raios simétricos. Linha solar, chuva, nuvens e charts preservados.
+
+## Scripting 0.3.66
+
+Textos de charts completos, centralizados e contidos na sua área. Quando uma linha fica estreita, o rótulo pode usar até três linhas e encolher proporcionalmente, sem reticências nem perda de caracteres. Em blocos extremamente finos, o texto pode ficar pequeno. Aniversários seguem a mesma regra; faixa do clima e limite de cinco charts mantidos.
+A grade de charts agora termina logo acima da legenda de horas, reaproveitando a área anteriormente reservada à curva térmica, sem sobreposição à régua.
