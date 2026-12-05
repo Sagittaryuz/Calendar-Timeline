@@ -78,9 +78,12 @@ export class DrawContext {
   strokeEllipse(rect){this.op('strokeEllipse',{rect});}
   fillPath(){this.op('fillPath',{path:this.path});this.path=[];}
   strokePath(){this.op('strokePath',{path:this.path});this.path=[];}
-  drawAstroTemperature(text,point,radius,outline){
-    this.op('astroTemperature',{text,point,radius,outline});
+  drawAstroTemperature(text,point,radius,outline,font){
+    this.op('astroTemperature',{text,point,radius,outline,font});
   }
+  drawBirthdayIcon(point,size){this.op('birthdayIcon',{point,size});}
+  drawBirthdayTitle(text,point,font,maxWidth){this.op('birthdayTitle',{text,point,font,maxWidth});}
+  drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
@@ -104,7 +107,9 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       fill=stroke=lineWidth=undefined;
     }
     if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
-    else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
+    else if(op.type==='astroTemperature'||op.type==='birthdayTitle')replayCenteredWidgetText(ctx,op);
+    else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
+    else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
     else if(op.type==='fillRect'||op.type==='strokeRect')ctx[op.type](r.x,r.y,r.width,r.height);
     else if(op.type==='fillEllipse'||op.type==='strokeEllipse'){
       ctx.beginPath();ctx.ellipse(r.x+r.width/2,r.y+r.height/2,r.width/2,r.height/2,0,0,Math.PI*2,false);
@@ -276,54 +281,71 @@ export function headerInkBounds(ctx,op,cache){
   return {...box,top:op.point.y+baselineOffset-ascent,bottom:op.point.y+baselineOffset+descent,metricMode:anchorRelative?'anchor-relative':ascent===0?'uikit-top-box':'uikit-baseline'};
 }
 
-// These rounded strokes have known ink bounds on every Canvas host.
-// The iPhone widget's text baseline differs from desktop font measurement.
-const astroDigits={
-  0:[[[1.4,0],[4.2,0],[5.6,1.5],[5.6,7.5],[4.2,9],[1.4,9],[0,7.5],[0,1.5],[1.4,0]]],
-  1:[[[0.6,1.7],[2.7,0],[2.7,9]],[[0.6,9],[4.8,9]]],
-  2:[[[0,1.5],[1.5,0],[4.0,0],[5.6,1.3],[5.6,2.9],[0,8.3],[0,9],[5.6,9]]],
-  3:[[[0,0],[4.0,0],[5.6,1.4],[5.6,3.2],[4.3,4.4],[2.2,4.4]],[[4.3,4.4],[5.6,5.6],[5.6,7.5],[4.1,9],[0,9]]],
-  4:[[[4.4,9],[4.4,0],[0,5.7],[0,6.3],[5.6,6.3]]],
-  5:[[[5.6,0],[0.3,0],[0.3,4.0],[4.1,4.0],[5.6,5.5],[5.6,7.5],[4.1,9],[0,9]]],
-  6:[[[5.0,0],[2.1,0],[0,2.1],[0,7.5],[1.5,9],[4.2,9],[5.6,7.6],[5.6,5.5],[4.1,4.1],[1.5,4.1],[0,5.5]]],
-  7:[[[0,0],[5.6,0],[5.6,0.6],[2.2,9]]],
-  8:[[[1.4,4.4],[0,2.9],[0,1.4],[1.4,0],[4.2,0],[5.6,1.4],[5.6,2.9],[4.2,4.4],[1.4,4.4],[0,5.8],[0,7.5],[1.4,9],[4.2,9],[5.6,7.5],[5.6,5.8],[4.2,4.4]]],
-  9:[[[0.6,9],[3.6,9],[5.6,7.1],[5.6,1.5],[4.2,0],[1.4,0],[0,1.4],[0,3.6],[1.5,5],[4.2,5],[5.6,3.6]]],
-  '-':[[[0,4.5],[3.6,4.5]]],
-  '°':[[[0.6,0],[2.1,0],[2.7,0.6],[2.7,2.1],[2.1,2.7],[0.6,2.7],[0,2.1],[0,0.6],[0.6,0]]],
-};
-function replayAstroTemperature(ctx,op){
-  const strokes=[];
-  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,offset=0;
-  for(const digit of op.text){
-    const glyph=astroDigits[digit];
-    if(!glyph)return;
-    let width=0;
-    for(const line of glyph){
-      strokes.push(line.map(([u,y])=>{
-        const x=offset+u;width=Math.max(width,u);
-        left=Math.min(left,x);right=Math.max(right,x);
-        top=Math.min(top,y);bottom=Math.max(bottom,y);return [x,y];
-      }));
-    }
-    offset+=width+3.1;
-  }
-  if(!strokes.length)return;
-  const weight=1.72,halo=op.outline?0.43:0;
-  const scale=Math.min(op.radius*0.070,op.radius*0.92/(Math.hypot(right-left,bottom-top)/2+weight/2+halo));
+// Match the hour legend's actual face and point size. Center measured
+// ink using the middle anchor instead of the host-dependent top baseline.
+function replayCenteredWidgetText(ctx,op){
   ctx.save();
-  ctx.translate(op.point.x,op.point.y);ctx.scale(scale,scale);ctx.translate(-(left+right)/2,-(top+bottom)/2);
-  const paint=(color,r)=>{
-    ctx.strokeStyle=color;ctx.lineWidth=2*r;ctx.beginPath();
-    for(const line of strokes)for(let i=1;i<line.length;i++){ctx.moveTo(...line[i-1]);ctx.lineTo(...line[i]);}
-    ctx.stroke();
-    ctx.fillStyle=color;ctx.beginPath();
-    for(const line of strokes)for(const [x,y] of line){ctx.moveTo(x+r,y);ctx.ellipse(x,y,r,r,0,0,Math.PI*2,false);}
-    ctx.fill();
-  };
-  if(halo)paint('#14131B',weight/2+halo);
-  paint(op.outline?'#FFF9F3':'#23170F',weight/2);
+  ctx.font=canvasFont(op.font);ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  const alphabetic=ctx.measureText(op.text);
+  ctx.textBaseline='middle';const middle=ctx.measureText(op.text);
+  const m=middle??alphabetic;
+  const left=Number(m.actualBoundingBoxLeft),right=Number(m.actualBoundingBoxRight);
+  const width=Number.isFinite(m.width)?m.width:op.font.size * 0.60 * [...op.text].length;
+  const hasInkWidth=Number.isFinite(left)&&Number.isFinite(right)&&right+left>0;
+  const x=op.type==='birthdayTitle'?op.point.x+(hasInkWidth?left:0):op.point.x-(hasInkWidth?(right-left)/2:width/2);
+  const ascent=Number(m.actualBoundingBoxAscent),descent=Number(m.actualBoundingBoxDescent);
+  let centerOffset=0;
+  if(Number.isFinite(ascent)&&Number.isFinite(descent)&&ascent+descent>0){
+    const anchored=ascent!==Number(alphabetic.actualBoundingBoxAscent)||descent!==Number(alphabetic.actualBoundingBoxDescent);
+    if(anchored)centerOffset=(descent-ascent)/2;
+    else {
+      const fontAscent=Number(alphabetic.fontBoundingBoxAscent),fontDescent=Number(alphabetic.fontBoundingBoxDescent);
+      if(Number.isFinite(fontAscent)&&Number.isFinite(fontDescent))centerOffset=(fontAscent-fontDescent+descent-ascent)/2;
+    }
+  }
+  const y=op.point.y-centerOffset;
+  if(op.outline){
+    ctx.fillStyle='#14131B';
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(op.text,x+dx,y+dy);
+  }
+  if(op.type==='birthdayTitle'){
+    ctx.beginPath();ctx.rect(op.point.x,op.point.y-op.font.size,op.maxWidth,2*op.font.size);ctx.clip();
+  }
+  ctx.fillStyle=op.outline?'#FFF9F3':op.type==='birthdayTitle'?'#222033':'#23170F';ctx.fillText(op.text,x,y);
   ctx.restore();
+}
+
+function replayBirthdayCake(ctx,op){
+  ctx.save();ctx.translate(op.point.x,op.point.y);ctx.scale(op.size/24,op.size/24);
+  ctx.fillStyle='#F49A46';ctx.beginPath();ctx.moveTo(0,-10);ctx.bezierCurveTo(2.7,-7.4,2.5,-5.8,0,-5.5);
+  ctx.bezierCurveTo(-2.4,-5.8,-2.3,-7.7,0,-10);ctx.fill();
+  ctx.fillStyle='#AC62EA';ctx.fillRect(-0.9,-5,1.8,5);
+  ctx.fillStyle='#DD5B87';ctx.fillRect(-8.5,1,17,7);
+  ctx.fillStyle='#FFB9D0';ctx.beginPath();ctx.ellipse(0,1,8.5,2.5,0,0,Math.PI*2,false);ctx.fill();
+  ctx.fillStyle='#FFF2B2';ctx.fillRect(-8.5,4.3,17,1.45);
+  ctx.fillStyle='#53468C';ctx.fillRect(-10,8,20,1.8);ctx.restore();
+}
+
+const birthdayRainbow=[[255,65,96],[255,149,50],[246,203,56],[62,198,122],[62,167,245],[145,93,246],[239,78,183]];
+function rainbowRoundedPath(ctx,x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));
+  const k=r*0.5522847498;
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);
+  ctx.bezierCurveTo(x+w-r+k,y,x+w,y+r-k,x+w,y+r);ctx.lineTo(x+w,y+h-r);
+  ctx.bezierCurveTo(x+w,y+h-r+k,x+w-r+k,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);
+  ctx.bezierCurveTo(x+r-k,y+h,x,y+h-r+k,x,y+h-r);ctx.lineTo(x,y+r);
+  ctx.bezierCurveTo(x,y+r-k,x+r-k,y,x+r,y);ctx.closePath();
+}
+function replayRainbowFrame(ctx,op){
+  const {x,y,width:w,height:h}=op.rect,r=op.radius,b=Math.min(op.border,w/3,h/3);
+  ctx.save();rainbowRoundedPath(ctx,x,y,w,h,r);ctx.clip();
+  const n=48;
+  for(let i=0;i<n;i++){
+    const t=i/(n-1)*(birthdayRainbow.length-1),index=Math.min(birthdayRainbow.length-2,Math.floor(t));
+    const rgb=birthdayRainbow[index].map((v,c)=>Math.round(v+(birthdayRainbow[index+1][c]-v)*(t-index)));
+    ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fillRect(x+w*i/n,y,w/n+0.3,h);
+  }
+  rainbowRoundedPath(ctx,x+b,y+b,w-2*b,h-2*b,r-b);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.restore();
 }
 
 function twoRowHeaderPlan(ctx,op){

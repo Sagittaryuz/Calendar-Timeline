@@ -50,7 +50,9 @@ function assertFullHeight(model) {
   const across=await render(host,options(now,[...tomorrow,...today,birthday]));
   assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow.slice(0,3)].map(i=>i.identifier));
   assertFullHeight(across);
-  assert(across.selected.some(i=>i.isBirthdayGroup),'The separate birthday strip is preserved');
+  assert(!across.selected.some(i=>i.isBirthdayGroup),'A birthday does not displace an already visible agenda item');
+  const withRoom=await render(host,options(now,[...today,tomorrow[0],birthday]));
+  assert(withRoom.selected.some(i=>i.isBirthdayGroup&&Number.isInteger(i.gridRow)),'A birthday uses a regular chart row when the window has space');
   assert.equal(across.selected.find(i=>i.isOverflow)?.title,'+2');
   const carry=Array.from({length:5},(_,i)=>({
     kind:'reminder',identifier:'carry-'+i,title:'PENDÊNCIA '+i,

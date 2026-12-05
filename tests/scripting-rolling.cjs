@@ -44,7 +44,7 @@ async function main(){
    const headers=flatten(model.image).filter(o=>o.type==='header'),expectedHeaders=model.header.filter(card=>(card.x+card.width>4&&card.x<1088)||card.selected).length;assert.equal(headers.length,expectedHeaders,'The full 16-date range is modeled; only visible cards and today’s offscreen anchor are drawn');
    const ops=flatten(model.image);assert(!ops.some(o=>o.type==='fillRect'&&o.state.fill?.hex==='30D158'&&o.rect.height>300));
    assert(!model.test.blur,'Empty future remains sharp');
-   if(h>0)assert(ops.some(o=>o.type==='text'&&o.text===['DOM','SEG','TER','QUA','QUI','SEX','SAB'][(now.getDay()+1)%7]),'Midnight weekday circle label restored');
+   assert(!ops.some(o=>o.type==='text'&&/^(DOM|SEG|TER|QUA|QUI|SEX|SAB)$/.test(o.text)),'No weekday circle at midnight');
    const b=model.temporal.rightBridge;
    if(!b.outerEdge){const stroke=ops.find(o=>o.type==='strokePath'&&o.state.stroke?.hex==='FFFFFF'&&o.state.stroke.alpha===0.96);const points=stroke.path.filter(p=>p.length===3);const bridgeY=model.test.bridgeY,target=b.edge+b.direction*b.radius;if(target>=4-1e-6&&target<=1088+1e-6)assert(points.some(p=>Math.abs(p[1]-target)<1e-6&&Math.abs(p[2]-bridgeY)<1e-6),'Visible contour endpoint follows the shrinking/inverted right bridge');else assert(points.every(p=>p[1]>=4-1e-6&&p[1]<=1088+1e-6),'Off-canvas bridge endpoints are clipped to the widget contour');}
    assert(b.radius>=0&&b.radius<=55);if(!b.outerEdge&&Math.abs(b.boundary-b.edge)>1e-6)assert.equal(b.direction,Math.sign(b.boundary-b.edge));

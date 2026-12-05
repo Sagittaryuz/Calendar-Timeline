@@ -442,31 +442,8 @@ const TIMELINE_CORNER_PROFILE = {
 };
 const DAY_CHANGE_CIRCLE_DIAMETER = scaleVertical(52);
 // Dimensão única dos astros, reduzida junto com a faixa superior.
-const WEATHER_ICON_SIZE_24H = scaleVertical(44);
-// A primeira redução subiu a borda inferior em 2,51 px renderizados.
-// O centro dos astros ficou 2,35 unidades da escala legada acima do
-// centro geométrico da faixa reduzida.
-const ASTRO_STRIP_BASE_HEIGHT_LEGACY = 60;
-const ASTRO_STRIP_REDUCTION_LEGACY = 2.7;
-const ASTRO_TOTAL_VERTICAL_LIFT_LEGACY = 2.7;
-const ASTRO_CENTER_OFFSET_LEGACY =
-  1 +
-  (ASTRO_TOTAL_VERTICAL_LIFT_LEGACY -
-    ASTRO_STRIP_REDUCTION_LEGACY / 2);
-// Reduzir a borda inferior em duas vezes essa diferença faz o novo
-// centro geométrico coincidir com o centro absoluto já usado pelos astros.
-const ASTRO_AREA_CENTERING_REDUCTION_LEGACY =
-  ASTRO_CENTER_OFFSET_LEGACY * 2;
-const WEATHER_ASTRO_STRIP_HEIGHT_24H = scaleVertical(
-  ASTRO_STRIP_BASE_HEIGHT_LEGACY -
-    ASTRO_STRIP_REDUCTION_LEGACY -
-    ASTRO_AREA_CENTERING_REDUCTION_LEGACY
-);
-const ASTRO_CENTER_TARGET_24H = scaleVertical(
-  (ASTRO_STRIP_BASE_HEIGHT_LEGACY -
-    ASTRO_STRIP_REDUCTION_LEGACY) / 2 -
-  ASTRO_CENTER_OFFSET_LEGACY
-);
+const WEATHER_ICON_SIZE_24H = scaleVertical(66);
+const WEATHER_ASTRO_STRIP_HEIGHT_24H = scaleVertical(77);
 
 const CANVAS = {
   width: 1092,
@@ -3110,12 +3087,14 @@ function groupBirthdayItems(items) {
   }
 
   for (const group of grouped.values()) {
+    group.color = "#FFFFFF";
     group.birthdayItems.sort((first, second) =>
       String(first.title ?? "").localeCompare(
         String(second.title ?? ""),
         "pt-BR"
       )
     );
+    group.title = birthdayChartTitle(group);
   }
 
   return output;
@@ -3168,10 +3147,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       item.start < windowEnd
   );
   const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
-  // Birthday names live in the thermal band, outside the chart-row allocator.
-  // Keeping them separate prevents a full agenda from suppressing a birthday.
-  const birthdayGroups = groupedRelevant.filter(isBirthdayGroup);
-
+  const birthdays = groupedRelevant.filter(isBirthdayGroup);
   const byTime = (a, b) =>
     a.start.getTime() - b.start.getTime() ||
     a.end.getTime() - b.end.getTime();
@@ -3190,6 +3166,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
   // meia-noite continua reservando sua linha enquanto estiver ativo.
   const byDay = new Map(Object.keys(rowCounts ?? {}).map(key => [key, []]));
   for (const item of groupedRelevant) {
+    if (isBirthdayGroup(item)) continue;
     const key = displayDayKey(item);
     if (!byDay.has(key)) byDay.set(key, []);
     byDay.get(key).push({...item, layoutRows: rowCounts?.[key] ?? limit});
@@ -3208,7 +3185,6 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     const isBottomItem = (item) =>
       item.kind === "event" &&
       item.isAllDay &&
-      !isBirthdayGroup(item) &&
       !isHolidayItem(item);
 
     const bottomItems = [...dayItems]
@@ -3459,7 +3435,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
 
     // Prioridade menor não reserva linhas: primeiro feriados (ordem anterior
     // entre os demais tipos), depois eventos de dia inteiro. Aniversários
-    // ficam separados da grade de charts.
+    // são encaixados após preservar a agenda normal na janela inteira.
     // Não use uma lacuna acima de um compromisso com horário, inclusive
     // quando a continuação da véspera ocupa uma linha intermediária.
     const lowerRows = Array.from({ length: dayLimit }, (_, row) => row)
@@ -3594,14 +3570,21 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     }
   }
 
-  return [
-    ...placed,
-    ...overflowMarkers,
-    ...birthdayGroups.map((item) => ({
-      ...item,
-      layoutRows: rowCounts?.[dateKey(item.start)] ?? limit,
-    })),
-  ];
+  // Birthdays use the same charts without displacing an existing event or
+  // reminder in either visible day. Keep any previous overflow anchor intact.
+  for (const item of birthdays.sort(byTime)) {
+    if (placed.length >= SETTINGS.maxCharts) break;
+    const layoutRows = rowCounts?.[dateKey(item.start)] ?? limit;
+    const row = Array.from({length: layoutRows}, (_, i) => layoutRows - 1 - i).find(i =>
+      ![...placed, ...overflowMarkers].some(other => {
+        if (!itemsOverlap(item, other)) return false;
+        const otherRows = other.layoutRows ?? limit;
+        return other.gridRow / otherRows < (i + 1) / layoutRows &&
+          (other.gridRow + 1) / otherRows > i / layoutRows;
+      }));
+    if (row !== undefined) placed.push({...item, layoutRows, gridRow: row});
+  }
+  return [...placed, ...overflowMarkers];
 }
 
 function isCompactMode() {
@@ -3948,15 +3931,7 @@ async function renderWidget(items, loadError) {
   // no mesmo Path, em primeiro plano.
   drawCurrentDayFrameOverlay(contentCtx, items);
 
-  // A restauração dos cantos e a moldura podem cobrir a borda inferior
-  // do círculo quando ele encosta na linha branca. Recompõe somente o
-  // círculo da virada depois da moldura, usando o mesmo centro da legenda.
-  if(rollingToday)drawCurrentDayBoundaryVerticalOverlay(contentCtx,items);
-  drawCurrentDayBoundaryBadgeOnForeground(contentCtx);
-
-  // A borda da Lua é redesenhada após o contorno externo da timeline.
-  // A borda superior da timeline não pode cobrir seu aro branco.
-  drawDayBoundaryMoonBordersOnForeground(contentCtx);
+  if (rollingToday) drawCurrentDayBoundaryVerticalOverlay(contentCtx);
 
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -4173,52 +4148,6 @@ function cropTransparentCanvasImage(image, x, y, width, height) {
 
 function softenTimelineImage(image, width, height) {
   return {...image, blurRadius: 1 / Math.max(0.12, Number(SETTINGS.futureTimelineBlurDownsampleFactor) || 0.24)};
-}
-
-function currentDayBoundaryBadgeCenterY() {
-  // Ajuste visual solicitado: somente este círculo desce mais 1 px
-  // em relação ao eixo do traço inferior, sem mover a régua de horas.
-  return currentDayFrameMetrics().bottomLineCenterY - DAY_CHANGE_CIRCLE_DIAMETER / 2 + 1;
-}
-
-function drawCurrentDayBoundaryBadgeOnForeground(ctx) {
-  if(!rollingToday)return;
-  const metrics = futureTimelineBlurMetrics();
-  if (metrics.width <= 0) return;
-
-  const boundaryDate = addDays(startOfDay(windowStart), 1);
-  const localX = timelineLegendCenterX(boundaryDate);
-  if (
-    localX < 0 ||
-    localX > timelineWidth()
-  ) {
-    return;
-  }
-
-  const centerX = CANVAS.plotLeft + localX;
-  const centerY = currentDayBoundaryBadgeCenterY();
-  const style = dayBadgeStyle(
-    boundaryDate,
-    loadResult.holidayDates
-  );
-  const badge = dayLegendCircleRect(centerX, centerY);
-  const fontSize = scaleFontSize(20);
-  const textWidth = DAY_CHANGE_CIRCLE_DIAMETER - scaleVertical(4);
-
-  ctx.setFillColor(style.background);
-  ctx.fillEllipse(badge);
-  ctx.setFont(Font.blackRoundedSystemFont(fontSize));
-  ctx.setTextColor(style.text);
-  ctx.setTextAlignedCenter();
-  ctx.drawTextInRect(
-    shortWeekday(boundaryDate),
-    centeredDayLegendTextRect(
-      centerX,
-      centerY,
-      textWidth,
-      fontSize
-    )
-  );
 }
 
 function restoreRoundedSideCorners(
@@ -5431,22 +5360,15 @@ function chartsCrossingDayBoundaryVerticalSpans(items, boundaryDate) {
     }, []);
 }
 
-function drawCurrentDayBoundaryVerticalOverlay(ctx, items = []) {
+function drawCurrentDayBoundaryVerticalOverlay(ctx) {
   const {
     boundaryX,
     lineColor,
   } = currentDayFrameMetrics();
   const lineWidth = dayBoundaryLineWidth();
 
-  // A divisão vertical começa depois da borda inferior do astro e
-  // termina no topo do círculo da legenda. O círculo continua sendo
-  // desenhado sem ser coberto pela linha.
-  const lineTop =
-    CANVAS.timelineTop +
-    weatherIconCenterY() +
-    dayBoundaryAstroOuterRadius();
-  const lineBottom =
-    currentDayBoundaryBadgeCenterY() - DAY_CHANGE_CIRCLE_DIAMETER / 2;
+  const lineTop = CANVAS.timelineTop + weatherAstroBaseY();
+  const lineBottom = currentDayFrameMetrics().bottomLineCenterY;
   const rasterWidth = Math.max(1, Math.round(lineWidth));
   const rasterLeftX = Math.round(boundaryX - rasterWidth / 2);
   // O traço contínuo fica acima de qualquer chart, inclusive os que
@@ -6000,7 +5922,7 @@ function weatherAstroBaseY() {
 
 function timelineRainScaleTopY() {
   // Preserve the prior volume-to-height mapping even though the origin moved.
-  return weatherStripBottomY() + TITLE_TIMELINE_GAP_ADJUSTMENT;
+  return scaleVertical(52.6);
 }
 
 function drawThermalRainBars(ctx, sourceHours, graphTop, graphBottom, downwardOrigin = null,
@@ -6881,25 +6803,22 @@ function weatherIconSize() {
 }
 
 function weatherIconCenterY() {
-  // O painel desce para abrir o vão; o centro absoluto dos astros não muda.
-  return ASTRO_CENTER_TARGET_24H -
-    TITLE_TIMELINE_GAP_ADJUSTMENT;
+  return weatherStripBottomY() / 2;
 }
 
 function dayBoundaryMoonBorderTopY() {
-  // Coordenada global do centro do stroke superior da Lua de mudança de dia.
+  // Coordenada global do topo do disco lunar, sem aro.
   return (
     CANVAS.timelineTop +
     weatherIconCenterY() -
-    weatherIconSize() / 2 -
-    dayBoundaryLineWidth() / 2
+    weatherIconSize() / 2
   );
 }
 
 function dayBoundaryAstroOuterRadius() {
   // A borda é desenhada para fora do disco e o stroke também se
   // estende metade da própria espessura para cada lado.
-  return weatherIconSize() / 2 + dayBoundaryLineWidth();
+  return weatherIconSize() / 2;
 }
 
 function weatherIconIntersectsTimeline(centerX, halfWidth) {
@@ -6913,8 +6832,7 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
 
 // Preserve the divider and the origin/scale of the falling raindrops.
 function solarLineY() {
-  return weatherAstroBaseY() + scaleVertical(1) +
-    (hourLegendFontSize() + scaleVertical(2)) / 2;
+  return weatherStripBottomY() + scaleVertical(7.5);
 }
 
 function solarLineThickness() {
@@ -6986,7 +6904,7 @@ function timelineChartBottom() {
     Math.min(
       scaleVertical(5),
       THERMAL_LABEL_GAP_MAX_HEIGHT
-    ) + weatherChartInset;
+    ) + weatherChartInset + scaleVertical(77 - 52.6);
 }
 
 function timelineRowHeight(date = null, rowCount = null) {
@@ -7059,6 +6977,12 @@ function hourLegendFontSize() {
   return scaleFontSize(24);
 }
 
+function hourLegendFontForTick(tick, size = hourLegendFontSize()) {
+  return isSecondaryNightLegendHour(tick.getHours())
+    ? Font.regularMonospacedSystemFont(size)
+    : Font.blackMonospacedSystemFont(size);
+}
+
 function drawBottomHourLegend(ctx) {
   const centerY = dayChangeLegendCenterY();
   const hourTextHeight = Math.max(
@@ -7080,9 +7004,7 @@ function drawBottomHourLegend(ctx) {
     const isSecondaryNightHour =
       isSecondaryNightLegendHour(hour);
 
-    const labelFont = isSecondaryNightHour
-      ? Font.regularMonospacedSystemFont(hourFontSize)
-      : Font.blackMonospacedSystemFont(hourFontSize);
+    const labelFont = hourLegendFontForTick(tick, hourFontSize);
     const labelColor = isSecondaryNightHour
       ? secondaryNightLegendColor()
       : isDaylightHour
@@ -7712,7 +7634,7 @@ function drawWeatherEclipseIcon(
       rect.x,
       rect.y,
       size,
-      date,
+      palette ? null : date,
       palette
     );
 
@@ -7824,12 +7746,12 @@ function timelineAstroPalette(temperature, moon) {
   };
 }
 
-function timelineSunRadius(size) { return size * 0.38; }
+function timelineSunRadius(size) { return size * 0.45; }
 
 function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
   const radius = timelineSunRadius(size);
   if (!horizon) {
-    drawSunBurst(ctx, x, y, radius, palette.core, palette.rays, 1.30);
+    drawSunBurst(ctx, x, y, radius, palette.core, palette.rays, 1.17);
     return;
   }
   // Start/end-of-day glyphs use the same disk and text anchor. The
@@ -7838,7 +7760,7 @@ function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
     const angle = Math.PI * (1 + (i + 1) / 6);
     drawWeatherPathSegment(ctx,
       x + Math.cos(angle) * radius * 1.11, y + Math.sin(angle) * radius * 1.11,
-      x + Math.cos(angle) * radius * 1.31, y + Math.sin(angle) * radius * 1.31,
+      x + Math.cos(angle) * radius * 1.18, y + Math.sin(angle) * radius * 1.18,
       palette.rays, scaleVertical(1.5));
   }
   ctx.setFillColor(new Color(palette.core, 1));
@@ -7866,16 +7788,15 @@ function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
     drawWeatherEclipseIcon(ctx, centerX, centerY, size, eclipse, tick, palette);
   } else if (moon) {
     drawMoonPhase(ctx, predominantMoonPhaseForNight(tick), centerX - size / 2,
-      centerY - size / 2, size, tick, palette);
+      centerY - size / 2, size, null, palette);
   } else {
     drawTimelineSun(ctx, centerX, centerY, size, palette, horizon);
   }
 
   if (temperature != null) {
     ctx.drawAstroTemperature(Math.round(temperature) + "°", new Point(centerX, centerY),
-      moon ? size / 2 : timelineSunRadius(size), moon || showEclipse);
+      moon ? size / 2 : timelineSunRadius(size), moon || showEclipse, hourLegendFontForTick(tick));
   }
-  if (boundaryMoon) drawDayBoundaryMoonBorder(ctx, centerX, centerY, size, tick);
 }
 
 function drawWeatherAlongDivider(ctx, weather, ticks) {
@@ -7903,7 +7824,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
     const state = weatherOverlayState(forecast);
     const storm = state.storm || stormTimes.some(time => time >= +tick - halfStep && time < +tick + halfStep);
     if (state.cloud || storm) {
-      const scale = size / 118 * (state.denseCloud || storm ? 1 : 0.88);
+      const scale = size / 128 * (state.denseCloud || storm ? 1 : 0.88);
       // The visible cloud spans y=0..32 in its 34-unit icon box.
       drawStripCloud(ctx, x + 1.5 * scale, cloudY + scale, scale, state.rain || storm);
       if (storm) drawTimelineLightning(ctx, x, cloudY + 15 * scale);
@@ -8183,13 +8104,6 @@ function eclipseForDate(date) {
 }
 
 function drawWeatherConditionStrip(ctx, weather, ticks = weatherConditionTicks(weather)) {
-  const lineStart =
-    weatherIconCenterY() + dayBoundaryAstroOuterRadius();
-  // Fundo transparente: o gradiente original do widget permanece visível
-  // atrás das luas, dos sóis, das legendas e do grid.
-  // A linha fica atrás do astro até ultrapassar sua borda externa.
-  drawDayBoundaryOriginsBehindMoon(ctx, lineStart);
-
   // O sol central fixo foi removido. Cada horário recebe seu próprio ícone.
   const sources = timelineRainSourceHours(weather);
   for (const {tick, eclipse} of ticks) {
@@ -8298,115 +8212,6 @@ function timelineMoonPointIsVisible(x, y) {
   const inset = widgetContourInsetAtY(y, WIDGET_CONTOUR.strokeInset);
   return y >= 0 && y <= CANVAS.height &&
     x >= inset && x <= CANVAS.width - inset;
-}
-
-function drawClippedDayBoundaryMoonBorder(
-  ctx,
-  centerX,
-  centerY,
-  size,
-  borderDate
-) {
-  const isDayBoundary =
-    borderDate instanceof Date &&
-    borderDate.getHours() === 0 &&
-    borderDate.getMinutes() === 0;
-  if (!isDayBoundary) return;
-
-  const lineWidth = dayBoundaryMoonLineWidth();
-  const ringRadius = size / 2 + dayBoundaryLineWidth() / 2;
-  const sampleCount = 720;
-  const path = new Path();
-  let previousVisible = false;
-  let hasVisibleSegment = false;
-
-  for (let index = 0; index <= sampleCount; index++) {
-    const angle =
-      -Math.PI / 2 +
-      (index * Math.PI * 2) / sampleCount;
-    const point = new Point(
-      centerX + Math.cos(angle) * ringRadius,
-      centerY + Math.sin(angle) * ringRadius
-    );
-    const visible = timelineMoonPointIsVisible(
-      point.x,
-      point.y
-    );
-
-    if (visible) {
-      if (previousVisible) path.addLine(point);
-      else path.move(point);
-      hasVisibleSegment = true;
-    }
-    previousVisible = visible;
-  }
-
-  if (!hasVisibleSegment) return;
-
-  ctx.setStrokeColor(
-    dayBoundaryLineColor(
-      borderDate,
-      loadResult.holidayDates
-    )
-  );
-  ctx.setLineWidth(lineWidth);
-  ctx.addPath(path);
-  ctx.strokePath();
-}
-
-function drawDayBoundaryMoonBordersOnForeground(ctx) {
-  const moonSize = weatherIconSize();
-  const moonCenterY = weatherIconCenterY();
-  let nightDay = addDays(startOfDay(windowStart), -1);
-  const finalDay = addDays(startOfDay(windowEnd), 1);
-
-  while (nightDay <= finalDay) {
-    const start = dateAtHour(nightDay, SETTINGS.nightStartHour);
-    const end = dateAtHour(addDays(nightDay, 1), SETTINGS.nightEndHour);
-
-    if (intervalIsVisible(start, end)) {
-      const centerTime = (start.getTime() + end.getTime()) / 2;
-      const moonDate = new Date(centerTime);
-      const moonCenterX = timeToX(moonDate);
-
-      if (
-        moonDate.getHours() === 0 &&
-        weatherIconIntersectsTimeline(moonCenterX, moonSize)
-      ) {
-        // O aro é recolocado depois da composição, mas agora
-        // segue a mesma geometria arredondada da timeline.
-        drawClippedDayBoundaryMoonBorder(
-          ctx,
-          CANVAS.plotLeft + moonCenterX,
-          CANVAS.timelineTop + moonCenterY,
-          moonSize,
-          moonDate
-        );
-      }
-    }
-
-    nightDay = addDays(nightDay, 1);
-  }
-}
-
-function drawDayBoundaryOriginsBehindMoon(ctx, stripBottom) {
-  const moonCenterY = weatherIconCenterY();
-  const lineWidth = dayBoundaryLineWidth();
-
-  for (const tick of hourTicks()) {
-    if (tick.getHours() !== 0) continue;
-
-    const x = timelineLegendCenterX(tick);
-    ctx.setFillColor(hourGridLineColor(tick));
-    ctx.fillRect(
-      new Rect(
-        x - lineWidth / 2,
-        moonCenterY,
-        lineWidth,
-        Math.max(1, stripBottom - moonCenterY)
-      )
-    );
-  }
 }
 
 function drawSunBurst(
@@ -8799,17 +8604,19 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
   drawTimelineRainOverlay(ctx, hourlyWeather);
   drawWeatherAlongDivider(ctx, hourlyWeather, astroTicks);
-  // Os nomes ficam à frente das barras, mantendo o centro térmico e o blur
-  // aplicado aos aniversários do dia seguinte.
-  drawTimelineBirthdayLabelsAfterRain(ctx, items);
   if (!loadError) {
     // As linhas de início mantêm sua ordem sobre os charts e a chuva.
     drawEventStartLines(ctx, timelineItemsStartingToday(items));
   }
+  if (!loadError) {
+    for (const item of items.filter(isBirthdayItem)) {
+      const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
+      drawTimelineItem(ctx, item, timelineChartTop() + item.gridRow * rowHeight, rowHeight);
+    }
+  }
   // Divisões de dia prevalecem sobre todos os charts, inclusive os de
   // amanhã e as continuações de hoje. Astros e círculos cobrem as pontas.
   drawTimelineDayBoundariesOnTop(ctx);
-  drawWeekdayBadgesOnTop(ctx);
   drawDayBoundaryMoonsOnTop(ctx, hourlyWeather);
   drawCurrentTimeMarker(ctx);
   const panel = ctx.getImage();
@@ -8835,7 +8642,7 @@ function timelineItemsStartingTomorrow(items) {
 }
 
 function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items) {
-  const chartItems = items.filter((item) => !isBirthdayItem(item));
+  const chartItems = items.filter(item => !isBirthdayItem(item));
   if (arrivalGuideDay) {
     drawEventArrivalGuides(
       ctx,
@@ -8854,79 +8661,6 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
     drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight);
   }
 }
-
-function drawTimelineBirthdayLayer(ctx, items, guideItems = items, opacity = 1) {
-  const birthdayItems = (Array.isArray(items) ? items : [])
-    .filter(isBirthdayItem);
-  const thermalTop = thermalBandTopY();
-  const thermalHeight = thermalBandBottomY() - thermalTop;
-  const birthdayPositions = birthdayGroupLabelPositions(
-    guideItems,
-    thermalTop,
-    thermalHeight
-  );
-  for (const item of birthdayItems) {
-    const group = isBirthdayGroup(item)
-      ? item
-      : { ...item, isBirthdayGroup: true, birthdayItems: [item] };
-    drawBirthdayGroupLabel(
-      ctx,
-      group,
-      thermalTop,
-      thermalHeight,
-      birthdayPositions.get(item),
-      opacity
-    );
-  }
-}
-
-function drawTimelineBirthdayLabelsAfterRain(ctx, items) {
-  const sourceItems = Array.isArray(items) ? items : [];
-  const todayBirthdays = timelineItemsStartingToday(sourceItems)
-    .filter(isBirthdayItem);
-  if (todayBirthdays.length) {
-    drawTimelineBirthdayLayer(ctx, todayBirthdays, sourceItems);
-  }
-
-  const tomorrowBirthdays = timelineItemsStartingTomorrow(sourceItems)
-    .filter(isBirthdayItem);
-  if (!tomorrowBirthdays.length) return;
-
-  const metrics = futureTimelineBlurMetrics();
-  if (!shouldBlurFutureTimeline() || metrics.width <= 0) {
-    drawTimelineBirthdayLayer(ctx, tomorrowBirthdays, sourceItems);
-    return;
-  }
-
-  // Recompose only tomorrow's labels in a transparent layer, then reuse the
-  // same blur radius and future crop. The existing future tint is represented
-  // in the label opacity so it is not applied a second time to the panel.
-  const birthdayCtx = new DrawContext();
-  birthdayCtx.size = new Size(timelineWidth(), timelineHeight());
-  birthdayCtx.opaque = false;
-  birthdayCtx.respectScreenScale = false;
-  const tintOpacity = Math.max(0, Math.min(1,
-    Number(SETTINGS.futureTimelineBlurTintOpacity) || 0));
-  drawTimelineBirthdayLayer(
-    birthdayCtx,
-    tomorrowBirthdays,
-    sourceItems,
-    1 - tintOpacity
-  );
-  const cropped = cropTransparentCanvasImage(
-    birthdayCtx.getImage(),
-    metrics.startX,
-    0,
-    metrics.width,
-    metrics.height
-  );
-  const softened = softenTimelineImage(cropped, metrics.width, metrics.height);
-  ctx.drawImageInRect(
-    softened,
-    new Rect(metrics.startX, 0, metrics.width, metrics.height)
-  );
-}
-
 
 function diagonalWeekdayLabelColor(_) {
   return "#FFFFFF";
@@ -9359,7 +9093,7 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   // Começa somente depois da borda externa do astro.
   const lineTop =
     weatherIconCenterY() + dayBoundaryAstroOuterRadius();
-  const lineBottom = dayChangeLegendCenterY();
+  const lineBottom = CANVAS.height - WIDGET_CONTOUR.strokeInset - CANVAS.timelineTop;
   const lineWidth = dayBoundaryLineWidth();
 
   for (const tick of hourTicks()) {
@@ -9383,47 +9117,6 @@ function drawTimelineDayBoundariesOnTop(ctx) {
     );
   }
 }
-
-function drawWeekdayBadgesOnTop(ctx) {
-  if(!rollingToday)return;
-  // A legenda foi reduzida para caber com folga dentro do círculo de 44 px.
-  const fontSize = scaleFontSize(20);
-  const centerY = dayChangeLegendCenterY();
-  const textWidth =
-    DAY_CHANGE_CIRCLE_DIAMETER - scaleVertical(4);
-
-  for (const tick of hourTicks()) {
-    if (tick.getHours() !== 0) continue;
-
-    // A virada imediatamente seguinte é recomposta no canvas principal,
-    // depois da moldura, para que o círculo encoste nela sem ser mascarado.
-    if (
-      dateKey(tick) ===
-      dateKey(addDays(startOfDay(windowStart), 1))
-    ) {
-      continue;
-    }
-
-    const x = timelineLegendCenterX(tick);
-    const style = dayBadgeStyle(tick, loadResult.holidayDates);
-    const badge = dayLegendCircleRect(x, centerY);
-    ctx.setFillColor(style.background);
-    ctx.fillEllipse(badge);
-    ctx.setFont(Font.blackRoundedSystemFont(fontSize));
-    ctx.setTextColor(style.text);
-    ctx.setTextAlignedCenter();
-    ctx.drawTextInRect(
-      shortWeekday(tick),
-      centeredDayLegendTextRect(
-        x,
-        centerY,
-        textWidth,
-        fontSize
-      )
-    );
-  }
-}
-
 
 function drawFixedDaylightGlow(ctx, weather) {
   const lineY = solarLineY();
@@ -11988,15 +11681,8 @@ function drawTimelineItem(ctx, item, y, rowHeight) {
     return;
   }
 
-  // Fallback para chamadas diretas antigas: o caminho normal agora desenha
-  // grupos na faixa térmica antes de eventos e lembretes.
-  if (isBirthdayGroup(item)) {
-    drawBirthdayGroupLabel(ctx, item, y, rowHeight);
-    return;
-  }
-
   if (isBirthdayItem(item)) {
-    drawBirthdayLabel(ctx, item, y, rowHeight);
+    drawBirthdayChart(ctx, item, barY, barHeight);
     return;
   }
 
@@ -12301,146 +11987,36 @@ function drawOutlinedTimelineTextInRect(
   ctx.drawTextInRect(text, rect);
 }
 
-function drawBirthdayLabel(ctx, item, y, rowHeight) {
-  drawBirthdayGroupLabel(
-    ctx,
-    {
-      ...item,
-      isBirthdayGroup: true,
-      birthdayItems: [item],
-      color: SETTINGS.birthdayChartColor,
-    },
-    y,
-    rowHeight
-  );
+function birthdayChartTitle(item) {
+  const names = (item.birthdayItems ?? [item]).map(birthday =>
+    cleanTitle(birthday?.title, "").replace(/^\s*🎂\s*/u, "").trim()).filter(Boolean);
+  return names.join("  •  ") || "Aniversário";
 }
 
-function birthdayGroupLabels(item) {
-  return (
-    Array.isArray(item.birthdayItems)
-      ? item.birthdayItems
-      : [item]
-  )
-    .map((birthday) => cleanTitle(birthday?.title, "🎂 Aniversário"))
-    .filter(Boolean);
-}
-
-function birthdayGroupFontSize(item) {
-  return isCompactMode()
-    ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
-    : scaleFontSize(item.layoutRows === 5 ? 28 : 26);
-}
-
-function birthdayGroupLabelPositions(items, y, rowHeight) {
-  const bounds = timelineVisibleContentBounds(y, rowHeight, 4);
-  const groups = (Array.isArray(items) ? items : [])
-    .filter(isBirthdayItem)
-    .sort((first, second) => first.start - second.start);
-  const labelGap = scaleVertical(
-    Math.max(0, Number(SETTINGS.birthdayLabelGap) || 0)
-  );
-  const positions = new Map();
-  let nextTextX = bounds.left + 7;
-
-  for (const group of groups) {
-    const labels = birthdayGroupLabels(group);
-    if (!labels.length) continue;
-    const startX = timeToX(
-      new Date(Math.max(windowStart.getTime(), group.start.getTime()))
-    );
-    const textX = Math.max(bounds.left + 7, startX + 7, nextTextX);
-    positions.set(group, textX - 7);
-
-    const fontSize = birthdayGroupFontSize(group);
-    const contentWidth = labels.reduce(
-      (total, label) => total + birthdayLabelWidth(label, fontSize),
-      0
-    );
-    // Keep adjacent day groups separate even when the current day has only
-    // a minute left in view; text remains clipped by the widget bounds.
-    nextTextX = Math.min(
-      bounds.right,
-      textX + contentWidth + labelGap * labels.length
-    );
+function drawBirthdayChart(ctx, item, y, height) {
+  const bounds = timelineVisibleContentBounds(y, height, 2);
+  const dayEndX = timeToX(item.end);
+  const font = Font.blackRoundedSystemFont(scaleFontSize(item.layoutRows === 5 ? 28 : 26));
+  const title = birthdayChartTitle(item).toLocaleUpperCase("pt-BR");
+  for (const segment of timelineItemBarSegmentsForDisplay(item)) {
+    const left = Math.max(bounds.left, segment.x);
+    const right = Math.min(bounds.right, segment.x + segment.width, dayEndX);
+    const width = right - left;
+    if (width < 3) continue;
+    const rect = new Rect(left, y, width, height);
+    ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), height / 2, width / 2),
+      Math.min(scaleVertical(3), width / 4), "birthday-chart");
+    const cakeSize = Math.min(scaleVertical(35), height - scaleVertical(8), width - scaleVertical(12));
+    if (cakeSize < scaleVertical(14)) continue;
+    const cake = new Rect(left + scaleVertical(6), y + (height - cakeSize) / 2, cakeSize, cakeSize);
+    ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
+    ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);
+    const textLeft = cake.x + cake.width + scaleVertical(7);
+    const available = right - textLeft - scaleVertical(6);
+    if (available <= 0) continue;
+    const label = truncateTitle(title, available, font.size);
+    if (label) ctx.drawBirthdayTitle(label, new Point(textLeft, y + height / 2), font, available);
   }
-  return positions;
-}
-
-function drawBirthdayGroupLabel(
-  ctx,
-  item,
-  y,
-  rowHeight,
-  positionedLeft = null,
-  opacity = 1
-) {
-  const startX = timeToX(
-    new Date(Math.max(windowStart.getTime(), item.start.getTime()))
-  );
-  const bounds = timelineVisibleContentBounds(y, rowHeight, 4);
-  const visibleLeft = Math.max(
-    bounds.left,
-    startX,
-    Number.isFinite(positionedLeft) ? positionedLeft : bounds.left
-  );
-  // The all-day interval may occupy only a few pixels near 23:59. The label
-  // intentionally extends from its date origin, so do not drop it merely
-  // because that tiny interval falls inside the widget's rounded inset.
-  if (item.end.getTime() <= windowStart.getTime() ||
-      item.start.getTime() >= windowEnd.getTime()) return;
-  // O intervalo do aniversário define sua origem, não o fim do texto.
-  // O grupo continua além da meia-noite até o limite visível do widget.
-  const visibleRight = bounds.right;
-
-  const centerY = y + rowHeight / 2;
-
-  const fontSize = birthdayGroupFontSize(item);
-  // Center the top-aligned box, then correct the measured upward ink bias:
-  // the 28 px font needs 2 logical px, the 26 px font 1 px. Native iOS glyph
-  // metrics can still differ from the local Canvas substitute.
-  const textHeight = fontSize * 1.2;
-  const inkCorrection = scaleVertical(item.layoutRows === 5 ? 2 : 1);
-  const textY = centerY - textHeight / 2 + inkCorrection;
-  const labels = birthdayGroupLabels(item);
-  if (labels.length === 0) return;
-
-  const labelGap = scaleVertical(
-    Math.max(0, Number(SETTINGS.birthdayLabelGap) || 0)
-  );
-  let cursorX = visibleLeft + 7;
-  ctx.setTextAlignedLeft();
-  ctx.setFont(Font.blackRoundedSystemFont(fontSize));
-
-  for (const label of labels) {
-    // O contorno evita que a palavra desapareça sobre a faixa escura,
-    // mantendo a mesma leitura forte dos títulos dos charts normais.
-    const labelWidth = visibleRight - cursorX - 2;
-    if (labelWidth <= 0) break;
-    ctx.setTextColor(new Color("#000000", opacity));
-    for (const [offsetX, offsetY] of [
-      [-1, -1], [0, -1], [1, -1],
-      [-1, 0],             [1, 0],
-      [-1, 1],  [0, 1],  [1, 1],
-    ]) {
-      ctx.drawTextInRect(label,
-        new Rect(cursorX + offsetX, textY + offsetY, labelWidth, textHeight));
-    }
-
-    ctx.setTextColor(new Color(SETTINGS.birthdayTextColor, opacity));
-    ctx.drawTextInRect(label, new Rect(cursorX, textY, labelWidth, textHeight));
-    cursorX += birthdayLabelWidth(label, fontSize) + labelGap;
-  }
-}
-
-function birthdayLabelWidth(label, fontSize) {
-  return Array.from(String(label ?? "")).reduce(
-    (total, character) => {
-      if (character === "🎂") return total + fontSize * 0.95;
-      if (/\s/.test(character)) return total + fontSize * 0.33;
-      return total + Math.max(1, estimatedTextWidth(character, fontSize));
-    },
-    0
-  );
 }
 
 function drawReminderMarker(ctx, centerX, centerY, diameter) {

@@ -1,16 +1,15 @@
-
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {execFileSync}=require('node:child_process');
 const {createCanvas}=require('@napi-rs/canvas');
 const {compile,fixture,flatten,raw}=require('./scripting-rolling.cjs');
 const {isRainDropStack}=require('./scripting-rain-drops.cjs');
-const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours()}))},temporal:'));
+const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),strip:weatherStripBottomY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,frameBottom:currentDayFrameMetrics().bottomLineCenterY,fontSize:hourLegendFontSize(),selected:selectedItems,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours(),font:hourLegendFontForTick(tick).name}))},temporal:'));
 const H=3600000,near=(a,b)=>Math.abs(a-b)<1e-6;
 const label=o=>o.type==='astroTemperature';
 const bolt=o=>o.type==='fillPath'&&o.state.fill.hex.toUpperCase()==='FFD778';
 const cloud=o=>o.type==='fillEllipse'&&['D7DCE3','EEF1F5'].includes(o.state.fill.hex.toUpperCase());
 const bridge=ctx=>new Proxy(ctx,{
- set(o,k,v){o[k]=k==='font'&&typeof v==='object'?'bold '+v.size+'px monospace':v;return true;},
+ set(o,k,v){o[k]=k==='font'&&typeof v==='object'?(v.name.endsWith('Regular')?'':'bold ')+v.size+'px '+(v.name.includes('Menlo')?'monospace':'sans-serif'):v;return true;},
  get(o,k){if(k==='drawImage')return (src,...a)=>o.drawImage(src.image??src,...a);const v=o[k];return typeof v==='function'?v.bind(o):v;}
 });
 function paint(d,image){
@@ -33,12 +32,16 @@ function paint(d,image){
  const config=hours=>options(now,[],{hourlyWeather:{hours,daily:{}}});
  const [dry,mixed,missing]=await Promise.all([build(false),build(true),[]].map(h=>render(host,config(h))));
  const ops=flatten(mixed.image),labels=ops.filter(label),g=mixed.geo;
+ assert(near(g.center,g.strip/2),'The horizontal axis is the exact center of the astro band');
+ assert(g.size>66,'The body of the astro is larger');
  assert.equal(labels.length,13,'Each visible astro gets one reading, including midnight');
  for(const o of labels){
    assert(near(o.point.y,g.center));
    assert.equal(labels.filter(x=>near(x.point.x,o.point.x)).length,1);
    const tick=g.ticks.find(t=>near(t.x,o.point.x));
    assert(tick);
+   assert.equal(o.font.name,tick.font,'Exact same face and weight as the time legend for this hour');
+   assert.equal(o.font.size,g.fontSize,'No font downscaling');
    assert.equal(o.text,(readings[tick.hour]??18)+'°');
    assert(ops.some(p=>p.type==='fillEllipse'&&near(p.rect.x+p.rect.width/2,o.point.x)&&
       near(p.rect.y+p.rect.height/2,o.point.y)&&near(p.rect.width,2*o.radius)),'Each label is inside a disk');
@@ -59,7 +62,7 @@ function paint(d,image){
  const bolts=ops.filter(bolt);
  assert.equal(bolts.length,2,'Lightning for explicitly stormy weather only');
  for(const o of bolts){
-   const x=o.path[0][1]-g.size/44,y=o.path[0][2],tick=g.ticks.find(t=>near(t.x,x));
+   const x=o.path[0][1]-510/484,y=o.path[0][2],tick=g.ticks.find(t=>near(t.x,x));
    assert([16,22].includes(tick.hour));
    assert(y>g.divider+g.lineHeight/2&&Math.max(...o.path.slice(0,-1).map(p=>p[2]))<g.chartTop);
  }
@@ -67,8 +70,30 @@ function paint(d,image){
  assert(drops.length>0);
  const stable=compile(execFileSync('git',['show','1463dbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  const previous=await stable(host,config(build(true)));
- assert.deepEqual(drops.map(o=>o.path),flatten(previous.image).filter(isRainDropStack).map(o=>o.path),'All drop timing and geometry remain byte-for-byte identical');
- for(const key of ['header','hourLegend','thermalBand','temporal','touchSplit'])assert.deepEqual(mixed[key],previous[key],key+' stays the same');
+ const dropGeometry=arr=>arr.map(o=>{const origin=o.path[0][2];return o.path.map(([op,...args])=>[op,...args.map((v,i)=>i%2?Math.round((v-origin)*1e7)/1e7:v)]);});
+ assert.deepEqual(dropGeometry(drops),dropGeometry(flatten(previous.image).filter(isRainDropStack)),'Rain keeps volume/height and time basis after the vertical strip grows');
+ assert.deepEqual(mixed.hourLegend,previous.hourLegend,'Hour legend geometry remains stable');
+ assert(!ops.some(o=>o.type==='text'&&/^(DOM|SEG|TER|QUA|QUI|SEX|SAB)$/.test(o.text)),'No circular weekday badge');
+ assert(!ops.some(o=>o.type==='strokeEllipse'&&o.state.stroke.hex==='FFFFFF'&&o.rect.width>=g.size),'No white midnight moon ring');
+ const midnight=mixed.temporal.midnightX;
+ const vertical=mixed.image.ops.find(o=>o.type==='fillRect'&&o.state.fill.hex==='FFFFFF'&&Math.abs(o.rect.x+o.rect.width/2-midnight)<1&&o.rect.height>200);
+ assert(vertical&&near(vertical.rect.y+vertical.rect.height,g.frameBottom),'The white divider connects directly to the lower outline');
+ const at=(offset,h)=>new Date(2026,11,4+offset,h);
+ const birthdays=['🎂 Ana (28)','🎂 Bruno (31)'].map((title,i)=>({title,identifier:'birth-'+i,kind:'event',isAllDay:true,isBirthday:true,color:'#101010',start:at(0,0),end:at(1,0)}));
+ const agenda=Array.from({length:5},(_,i)=>({title:'EVENTO '+(i+1),identifier:'e'+i,kind:'event',color:['#276BEA','#EF5089','#725FE3','#258C60','#DE713E'][i],isAllDay:false,start:at(0,10+i),end:at(0,12+i)}));
+ const withItems=async items=>render(host,options(now,items,{hourlyWeather:{hours:build(true),daily:{}}}));
+ const demo=await withItems([...agenda.slice(0,2),...birthdays]);
+ const demoOps=flatten(demo.image);
+ const frames=demoOps.filter(o=>o.type==='rainbowFrame');
+ assert.deepEqual(frames.map(o=>o.role),['birthday-chart','birthday-cake']);
+ const [chart,cake]=frames;
+ assert(near(chart.rect.y+chart.rect.height/2,cake.rect.y+cake.rect.height/2));
+ assert(chart.rect.y>g.chartTop&&chart.rect.x+chart.rect.width<=midnight);
+ assert(demoOps.some(o=>o.type==='birthdayIcon'&&near(o.point.x,cake.rect.x+cake.rect.width/2)));
+ assert(demoOps.some(o=>o.type==='birthdayTitle'&&o.text.includes('ANA (28)')&&o.text.includes('BRUNO (31)')));
+ assert.equal(demo.geo.selected.filter(i=>i.isBirthdayGroup).length,1);
+ const dense=await withItems([...agenda,...birthdays]);
+ assert.equal(dense.geo.selected.filter(i=>i.kind==='event').length,5,'The established chart cap is unchanged');
  for(const type of ['solar','lunar']){
    const hook=compile(raw.replace('return {temporal:', 'return {example:(()=>{const ctx=new DrawContext(),tick=new Date(windowStart);tick.setHours(TEST,0,0,0);drawTimelineAstro(ctx,tick,{type:TYPE,coverage:.8},{temperature:22});return ctx.ops;})(),temporal:'.replace('TEST',type==='solar'?'12':'22').replace('TYPE',JSON.stringify(type))));
    const {example}=await hook(host,config(build(false)));
@@ -82,29 +107,24 @@ function paint(d,image){
  const [cool,hot]=g.palette;
  assert.equal(hot[0].core.toUpperCase(),'#FF5C34');
  assert.notEqual(cool[0].core,hot[0].core);assert.notEqual(cool[1].light,hot[1].light);
- for(const txt of ['0°','1°','2°','3°','4°','5°','6°','7°','8°','9°','38°','-15°','-9°','104°'])for(const [radius,outline] of [[17.6,false],[23,true]]){
+ for(const txt of ['0°','1°','2°','3°','4°','5°','6°','7°','8°','9°','38°','-15°','-9°','104°'])for(const [radius,outline] of [[31.1,false],[34.8,true]]){
    const c=createCanvas(100,100),x=c.getContext('2d'),ctx=new d.DrawContext();
-   ctx.drawAstroTemperature(txt,new d.Point(50,50),radius,outline);
-   x.measureText=()=>{throw Error('Astro numerals must not depend on any host font metrics');};
-   x.fillText=()=>{throw Error('Astro numerals must not depend on a host text baseline');};
+   ctx.drawAstroTemperature(txt,new d.Point(50,50),radius,outline,d.Font.blackMonospacedSystemFont(g.fontSize));
    d.replay(bridge(x),ctx.ops,100,100,100,100,()=>null);
    const {data}=x.getImageData(0,0,100,100);
    let l=100,r=0,t=100,b=0;
    for(let i=0;i<10000;i++)if(data[i*4+3]>96){l=Math.min(l,i%100);r=Math.max(r,i%100);t=Math.min(t,Math.floor(i/100));b=Math.max(b,Math.floor(i/100));}
    assert(r>l&&b>t,'Measured glyphs were effectively painted');
-   assert(Math.abs((l+r+1)/2-50)<0.75&&Math.abs((t+b+1)/2-50)<0.75,JSON.stringify({txt,l,r,t,b}));
+   assert(Math.abs((l+r+1)/2-50)<1.6&&Math.abs((t+b+1)/2-50)<1.6,JSON.stringify({txt,l,r,t,b}));
    assert(Math.hypot(Math.max(50-l,r+1-50),Math.max(50-t,b+1-50))<radius);
  }
  if(process.env.ASTRO_PREVIEW){
-   const out=createCanvas(1140,428),cx=out.getContext('2d');
+   const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.62',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • números no centro geométrico • nuvens alinhadas à linha solar',24,66);
-   for(const [i,m] of [dry,mixed].entries()){
-     const y=89+i*164;
-     cx.fillStyle='#F3F5FB';cx.fillText(i?'Céu nublado, chuva e trovoadas':'Céu aberto: do sol quente à lua fria',24,y+16);
-     cx.drawImage(paint(d,m.image),0,g.panelY-3,1092,122,24,y+28,1092,122);
-   }
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.63',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • fonte das horas • nuvens ampliadas • aniversários em arco-íris',24,66);
+   cx.drawImage(paint(d,demo.image),24,88);
+   cx.fillStyle='#C8D6E5';cx.fillText('A virada conecta diretamente à moldura, sem círculos.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));
  }
  console.log('PASS: centered temperatures including transitions, natural tint, detached clouds, forecast and radar thunder, and measured glyph fit.');

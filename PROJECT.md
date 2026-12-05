@@ -175,3 +175,7 @@ Nuvens ficam junto à divisória, separadas dos astros. Raio aparece sob a nuvem
 ## Scripting 0.3.62
 
 Alinhamento após ver a captura no iPhone: nuvens centradas no traço da linha solar; raios continuam abaixo. A temperatura usa formas vetoriais com limites conhecidos, sem depender da linha de base da fonte de cada aparelho. O centro do desenho dos números coincide com o centro circular do astro. Gotas e agenda mantêm a geometria anterior.
+
+## Scripting 0.3.63
+
+Virada sem o círculo inferior de dia da semana e sem aro lunar, com divisória até a moldura inferior. A faixa dos astros cresceu: centro comum e temperaturas na mesma fonte, peso e tamanho da legenda horária. Nuvens maiores mantêm o centro da linha solar. Aniversários agrupados por data são charts de dia inteiro na mesma grade, com fundo branco, contorno arco-íris e bolo vetorial com aro arco-íris. O teto de cinco charts e a prioridade de agenda permanecem. Gotas preservam horários e alturas, com origem deslocada junto à linha solar.
