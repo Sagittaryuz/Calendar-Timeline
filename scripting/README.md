@@ -719,3 +719,7 @@ Validação local: `node tests/scripting-reminders-bridge.cjs`. O pareamento, a 
 Após a ativação da ponte, cada atualização real do widget tenta sincronizar os Lembretes por até 4,2s, em paralelo com a preparação local. Um toque também solicita recarga e tenta sincronizar, por até 2,3s no total: Weathergraph acima da linha solar e Calendário de hoje abaixo. Se a rede falhar, a navegação e o desenho continuam. O iOS define a frequência; nenhuma garantia de sincronização instantânea com a tela bloqueada.
 
 Para uma consulta única sem a janela de duas semanas do serviço, abra o projeto e use **Copiar todos os lembretes pendentes**. A lista inclui pendentes sem data, vencidos e futuros e os dados de recorrência disponíveis; não expande ocorrências e não copia notas, calendários de eventos ou concluídos. Cole só na conversa privada onde pediu a consulta. Se houver várias partes, o botão informa quantas.
+
+## 0.3.73
+
+Compatibilidade com a reserva de comandos no serviço existente: envelopes antigos podem não incluir data de criação. O servidor real expira comandos após 24 horas antes de reservar. A execução exige tipo Lembrete, token e reserva válida de curta duração. Quando há data de criação, comandos anteriores à restauração ainda são recusados. O widget dispõe de até 6s em paralelo para a rodada; o toque mantém seu limite curto.

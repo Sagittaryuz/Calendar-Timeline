@@ -20,8 +20,9 @@ function bundle(file,extra={}){
  const c={id:'new',kind:'reminder',action:'create',calendarId:list.identifier,createdAt:created,leaseUntil:new Date(Date.now()+60000).toISOString(),leaseToken:'lease',payload:{title:'Fixture',due:'2026-12-07'}}
  const old={...c,id:'old',createdAt:'2026-10-28T09:31:27Z'}
  const event={...c,id:'event',kind:'event'}
- const unknown={...c,id:'unknown',createdAt:undefined}
- assert(allowed(c));assert(!allowed(old));assert(!allowed(event));assert(!allowed(unknown))
+ const unknown={...c,id:'unknown',createdAt:undefined,leaseToken:''}
+ const oldEnvelope={...c,id:'envelope',createdAt:undefined}
+ assert(allowed(c));assert(!allowed(old));assert(!allowed(event));assert(!allowed(unknown));assert(allowed(oldEnvelope));assert(!allowed({...oldEnvelope,leaseUntil:new Date(Date.now()+61*60*1000).toISOString()}))
  const sent=[]
  const first=await syncQueue(async body=>{sent.push(body);return body.op==='real-sync'?{commands:[old,event,unknown,c],pendingCount:4}:{}},()=>15000,'one')
  assert.equal(first.applied,1);assert.equal(first.skipped,3);assert.equal(trace.length,1);assert.equal(sent[0].state.calendars.length,1);assert(sent[0].state.calendars.every(x=>x.kind==='reminder'));assert.equal(sent[1].item.due,'2026-12-07')

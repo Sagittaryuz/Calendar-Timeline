@@ -16,14 +16,24 @@ export function configure(raw:string){
 export const isEnabled=()=>Storage.get<boolean>(enabledKey)===true
 export const setEnabled=(v:boolean)=>write(enabledKey,v)
 export function allowed(command:any){
- const created=Date.parse(command?.createdAt)
- return command?.kind==='reminder'&&Number.isFinite(created)&&created>=cutoff&&created<=Date.now()+300000
+ // The authenticated device API expires real commands older than 24 h before claiming.
+ // Older server envelopes can omit createdAt: require a live, bounded lease in that case.
+ if(command?.kind!=='reminder')return false
+ const now=Date.now(),expiry=Date.parse(command.leaseUntil)
+ if(!Number.isFinite(expiry)||expiry<=now||expiry>now+10*60*1000||typeof command.leaseToken!=='string'||!command.leaseToken)return false
+ if(command.createdAt==null)return now>=cutoff&&typeof command.id==='string'
+ const created=Date.parse(command.createdAt)
+ return Number.isFinite(created)&&created>=cutoff&&created<=now+300000
 }
 export async function syncQueue(send:(body:any)=>Promise<any>, left:()=>number, deviceId:string){
  const previous=Storage.get<any>(outboxKey)
  if(previous){
   const {command,device,...ack}=previous
-  if(device!==deviceId||!allowed(command))throw Error('Confirmação anterior pertence a outra conexão ou não pode ser verificada.')
+  if(device!==deviceId)throw Error('Confirmação anterior pertence a outra conexão.')
+  if(!allowed(command)){
+   // An expired lease must not block the inbox; recovery still uses the native journal/marker.
+   write('ct-reminders-expired-outbox-v1',previous);Storage.remove(outboxKey)
+  }else{
   if(ack.status==='applied'&&command.action!=='read'){
    const n=await readReal(command,ack.item.id),i=n?projectReal('reminder',n,command.detailsProtocol===1):null
    if(!i||writeRevision(i)!==writeRevision(ack.item)||i.detailsRevision!==ack.item.detailsRevision){
@@ -31,6 +41,7 @@ export async function syncQueue(send:(body:any)=>Promise<any>, left:()=>number, 
    }
   }
   await send(ack);Storage.remove(outboxKey)
+  }
  }
  const state=await realCapabilities(VERSION)
  const first=await send({op:'real-sync',state,claim:left()>1150})
