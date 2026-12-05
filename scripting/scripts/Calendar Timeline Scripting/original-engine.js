@@ -2875,6 +2875,7 @@ function limitReminderChartToDay(item, referenceDate) {
   const dayEnd = addDays(chartDay, 1);
   if (item.end > dayEnd) item.end = dayEnd;
   delete item.isPendingDayCarryover;
+  delete item.pendingDayCarryoverOriginalEnd;
   return item;
 }
 
@@ -2940,6 +2941,7 @@ function applyPendingDayCarryover(item, referenceDate) {
     !(item.end instanceof Date) ||
     item.end.getTime() < targetEnd.getTime()
   ) {
+    item.pendingDayCarryoverOriginalEnd = item.end.getTime();
     item.end = targetEnd;
   }
   item.isPendingDayCarryover = true;
@@ -3196,6 +3198,14 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
 
 
   const placed = [];
+  const syntheticContinuation = (item, dayStart) =>
+    item?.isPendingDayCarryover === true && item.start < dayStart &&
+    Number.isFinite(item.pendingDayCarryoverOriginalEnd) &&
+    item.pendingDayCarryoverOriginalEnd <= +dayStart;
+  const stopCarryoverAt = (item, dayStart) => {
+    item.end = new Date(dayStart);
+    item.carryoverClipRight = timeToX(dayStart) - timelineDayBoundaryGap();
+  };
   const hidden = [];
   const overflowMarkers = [];
   const orderedDayGroups = [...byDay.entries()]
@@ -3266,9 +3276,10 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       if (row < 0 || row >= dayLimit) return false;
 
       const relevantExisting = rows[row].filter((existing) =>
-        displayDayKey(existing) === dayKey ||
-        itemsOverlap(item, existing) ||
-        existing.isTimelineTitleReservation === true
+        !syntheticContinuation(existing.continuationSource, dayStart) &&
+        (displayDayKey(existing) === dayKey ||
+          itemsOverlap(item, existing) ||
+          existing.isTimelineTitleReservation === true)
       );
 
       // Eventos de dia inteiro nunca compartilham linha.
@@ -3339,41 +3350,28 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       const eligible = [...new Set(rowOrder)].filter((row) =>
         rowCanAccept(item, row)
       );
-      // Preenche as cinco faixas antes de compartilhar uma por horário.
-      // A prioridade de entrada e as restrições de cada tipo não mudam.
-      let availableRow = eligible
-        .filter((row) => !placed.some((other) => other.gridRow === row))
+      // Fill unused rows within this civil day before sharing a row.
+      const availableRow = eligible
+        .filter(row => !rows[row].some(entry => !entry.continuationSource))
         .sort((a, b) => a - b)[0] ?? eligible[0];
-      // A extensão visual de uma pendência não pode esconder o evento de
-      // dia inteiro de amanhã. Libere somente uma faixa de carryover
-      // artificial, nunca um evento real ou lembrete do próprio dia.
-      if (availableRow === undefined && isBottomItem(item)) {
-        const reclaimable = [...new Set(rowOrder)].reverse().find(row =>
-          rows[row].length > 0 && rows[row].every(entry => {
-            const source = entry.continuationSource;
-            return source?.kind === "reminder" &&
-              source.isPendingDayCarryover === true &&
-              source.start < dayStart && source.end > dayStart;
-          }));
-        if (reclaimable !== undefined) {
-          const sources = new Set(rows[reclaimable].map(entry => entry.continuationSource));
-          for (const source of sources) {
-            // São cópias de desenho; os registros e vencimentos não mudam.
-            source.end = new Date(dayStart);
-            source.carryoverClipRight = timeToX(dayStart) - timelineDayBoundaryGap();
-          }
-          for (let row = 0; row < rows.length; row++) {
-            rows[row] = rows[row].filter(entry => !sources.has(entry.continuationSource));
-          }
-          availableRow = reclaimable;
-        }
-      }
 
       if (availableRow === undefined) {
         hidden.push(item);
         return null;
       }
 
+      // A visual extension of yesterday's pending reminder must not displace
+      // today's charts. Only truncate extensions that overlap this chart.
+      const reclaimed = new Set(rows[availableRow].filter(entry =>
+        syntheticContinuation(entry.continuationSource, dayStart) &&
+        (itemsOverlap(item, entry) || entry.isTimelineTitleReservation)
+      ).map(entry => entry.continuationSource));
+      for (const source of reclaimed) stopCarryoverAt(source, dayStart);
+      if (reclaimed.size) {
+        for (let row = 0; row < rows.length; row++) {
+          rows[row] = rows[row].filter(entry => !reclaimed.has(entry.continuationSource));
+        }
+      }
       const positioned = { ...item, gridRow: availableRow };
       rows[availableRow].push(positioned);
       placed.push(positioned);
@@ -3597,14 +3595,21 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
   for (const item of birthdays.sort(byTime)) {
     if (placed.length >= SETTINGS.maxCharts) break;
     const layoutRows = rowCounts?.[dateKey(item.start)] ?? limit;
-    const row = Array.from({length: layoutRows}, (_, i) => layoutRows - 1 - i).find(i =>
-      ![...placed, ...overflowMarkers].some(other => {
-        if (!itemsOverlap(item, other)) return false;
-        const otherRows = other.layoutRows ?? limit;
-        return other.gridRow / otherRows < (i + 1) / layoutRows &&
-          (other.gridRow + 1) / otherRows > i / layoutRows;
-      }));
-    if (row !== undefined) placed.push({...item, layoutRows, gridRow: row});
+    const dayStart = startOfDay(item.start);
+    const conflicts = (other, row) => {
+      const otherRows = other.layoutRows ?? limit;
+      return itemsOverlap(item, other) && other.gridRow / otherRows < (row + 1) / layoutRows &&
+        (other.gridRow + 1) / otherRows > row / layoutRows;
+    };
+    const row = Array.from({length: layoutRows}, (_, i) => i).find(i =>
+      ![...placed, ...overflowMarkers].some(other =>
+        !syntheticContinuation(other, dayStart) && conflicts(other, i)));
+    if (row !== undefined) {
+      for (const other of placed) {
+        if (syntheticContinuation(other, dayStart) && conflicts(other, row)) stopCarryoverAt(other, dayStart);
+      }
+      placed.push({...item, layoutRows, gridRow: row});
+    }
   }
   return [...placed, ...overflowMarkers];
 }
@@ -11788,7 +11793,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
     labelCtx.drawChartText(metadataText,textRect(right,metadataWidth),Font.blackRoundedSystemFont(metadataFontSize),
       emphasizedEventText?inkStyle:{color:"#FFCDD1"});
   if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
-    const titleSpace=right>left?textRect(left,right-left):textRect(visibleLeft,visibleRight-visibleLeft);
+    const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.blackRoundedSystemFont(titleFontSize),
       {...inkStyle,priorityPrefix,overflowRight:true});
   }

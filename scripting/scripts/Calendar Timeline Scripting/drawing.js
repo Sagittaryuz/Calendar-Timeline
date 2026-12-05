@@ -83,11 +83,12 @@ export class DrawContext {
   }
   drawBirthdayIcon(point,size){this.op('birthdayIcon',{point,size});}
   drawChartText(text,rect,font,ink){
-    this.setFont(font);this.setTextColor(new Color(ink.color));this.setTextAlignedCenter();
-    this.op('text',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),ink});
+    this.setFont(font);this.setTextColor(new Color(ink.color));
+    if(ink.overflowRight)this.setTextAlignedLeft();else this.setTextAlignedCenter();
+    this.op('text',{text,rect,point:new Point(rect.x+(ink.overflowRight?0:rect.width/2),rect.y+rect.height/2),ink});
   }
   drawBirthdayTitle(text,rect,font){
-    this.op('birthdayTitle',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),font,ink:{color:'#222033',overflowRight:true,overflowOutline:'#FFFFFF'}});
+    this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,ink:{color:'#222033',overflowRight:true,overflowOutline:'#FFFFFF'}});
   }
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
@@ -352,7 +353,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
   const left=measured?-bl:0,right=measured?br:(Number.isFinite(m.width)?m.width:size*0.60*[...full].length);
   const spills=right-left>rect.width-2*pad;
-  const x=spills?rect.x+pad-left:op.point.x-(left+right)/2;
+  const x=rect.x+pad-left;
   ctx.textBaseline="alphabetic";const baseline=ctx.measureText(full);ctx.textBaseline="middle";
   const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&

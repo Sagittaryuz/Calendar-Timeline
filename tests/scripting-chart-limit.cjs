@@ -10,7 +10,7 @@ const charts = model => model.selected.filter(item => !item.isOverflow && !item.
 const near = (a,b) => assert(Math.abs(a-b)<1e-6,`${a} ≈ ${b}`);
 function assertFullHeight(model) {
   const rows = charts(model).map(item=>item.gridRow).sort();
-  assert.deepEqual(rows,[0,1,2,3,4],'Five charts fill five distinct lanes, even across midnight');
+  assert.deepEqual(rows,[0,1,2,3,4],'Five charts of one day fill five distinct lanes');
   assert(charts(model).every(item=>item.layoutRows===5),'No sixth lane');
   const {top,bottom,gap}=model.band;
   near(bottom,model.band.legendTop-model.band.legendGap);
@@ -50,7 +50,7 @@ function assertFullHeight(model) {
   const birthday=event('birthday',at(2),at(3),{isAllDay:true,isBirthday:true});
   const across=await render(host,options(now,[...tomorrow,...today,birthday]));
   assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow.slice(0,3)].map(i=>i.identifier));
-  assertFullHeight(across);
+  assert.deepEqual(charts(across).map(i=>i.gridRow),[0,1,0,1,2],'The second day starts at the top without changing the five-chart cap');
   assert(!across.selected.some(i=>i.isBirthdayGroup),'A birthday does not displace an already visible agenda item');
   const withRoom=await render(host,options(now,[...today,tomorrow[0],birthday]));
   assert(withRoom.selected.some(i=>i.isBirthdayGroup&&Number.isInteger(i.gridRow)),'A birthday uses a regular chart row when the window has space');
@@ -68,5 +68,5 @@ function assertFullHeight(model) {
     assert(pending.band.panelY+centerY-height/2-decor>=pending.band.top);
     assert(pending.band.panelY+centerY+height/2+decor<=pending.band.bottom);
   }
-  console.log('PASS: 14 widget chart-limit scenarios; five full-height lanes, including spaced and cross-day charts, with priority and overflow preserved.');
+  console.log('PASS: 14 widget chart-limit scenarios; five full-height lanes, with spaced charts and independently ordered days, with priority and overflow preserved.');
 })().catch(error=>{console.error(error);process.exitCode=1});

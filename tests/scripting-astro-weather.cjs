@@ -155,10 +155,10 @@ function paint(d,image){
  assert.deepEqual(frames.map(o=>o.role),['birthday-chart','birthday-cake']);
  const [chart,cake]=frames;
  const birthdayTitle=demoOps.find(o=>o.type==='birthdayTitle');
- assert.equal(birthdayTitle.point.x,birthdayTitle.rect.x+birthdayTitle.rect.width/2);
- assert.equal(birthdayTitle.point.y,chart.rect.y+chart.rect.height/2);
+ assert.equal(birthdayTitle.point.x,birthdayTitle.rect.x);
+ assert(near(birthdayTitle.point.y,chart.rect.y+chart.rect.height/2));
  for(const o of demoOps.filter(o=>o.ink)){
-  assert.equal(o.point.x,o.rect.x+o.rect.width/2);assert.equal(o.point.y,o.rect.y+o.rect.height/2);
+  assert.equal(o.point.x,o.rect.x+(o.ink.overflowRight?0:o.rect.width/2));assert.equal(o.point.y,o.rect.y+o.rect.height/2);
  }
  assert(near(chart.rect.y+chart.rect.height/2,cake.rect.y+cake.rect.height/2));
  assert(chart.rect.y>g.chartTop&&chart.rect.x+chart.rect.width<=midnight);
@@ -219,7 +219,8 @@ function paint(d,image){
    assert(r>l&&b>=t,JSON.stringify({str,l,r,t,b}));
    assert(l>=rect.x&&t>=rect.y&&b<rect.y+rect.height,"Titles never leave their own row or start left of the chart");
    if(spill)assert(r>=rect.x+rect.width+4,"Visible glyphs flow beyond the right edge of the chart");
-   else assert(r<rect.x+rect.width&&Math.abs((l+r+1)/2-(rect.x+rect.width/2))<1.8,"A fitting title stays centered in its chart");
+   else if(["event","reminder","birthday"].includes(mode))assert(r<rect.x+rect.width&&l-rect.x<4,"Fitting titles use the same left inset");
+   else assert(r<rect.x+rect.width&&Math.abs((l+r+1)/2-(rect.x+rect.width/2))<1.8,"Badges and metadata retain their separate alignment");
    assert(Math.abs((t+b+1)/2-53)<1.8,JSON.stringify({str,l,r,t,b}));
  }
  if(process.env.ASTRO_PREVIEW){

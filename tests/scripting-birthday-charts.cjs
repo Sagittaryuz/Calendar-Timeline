@@ -23,10 +23,10 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  assert.equal(ops.filter(o=>o.type==='birthdayIcon').length,2);
  const titles=ops.filter(o=>o.type==='birthdayTitle');
  assert.deepEqual(titles.map(o=>o.text),['ANA (29)  •  BETO (37)','CARLA (42)']);
- for(let i=0;i<titles.length;i++)assert.equal(titles[i].point.y,frames[i].rect.y+frames[i].rect.height/2);
+ for(let i=0;i<titles.length;i++)assert(Math.abs(titles[i].point.y-(frames[i].rect.y+frames[i].rect.height/2))<1e-6);
  const dense=[...Array.from({length:5},(_,i)=>event(i,5,13+i)),...names];
  const full=await engine(host,options(at(5,12),dense));
  assert.equal(full.items.filter(i=>!i.isOverflow).length,5);
  assert(!full.items.some(i=>i.isBirthdayGroup),'Each birthday uses an actual chart slot, without evicting commitments');
- console.log('PASS: one rainbow birthday chart per civil day, cake ring and centered labels, midnight clipping, no eviction and unchanged cap.');
+ console.log('PASS: one rainbow birthday chart per civil day, cake ring and left-aligned labels centered vertically, midnight clipping, no eviction and unchanged cap.');
 })().catch(e=>{console.error(e);process.exitCode=1});
