@@ -2,6 +2,7 @@ import { Navigation, NavigationStack, ScrollView, VStack, Text, Script, Widget, 
 import { refreshFromWidget } from './widget-refresh'
 import { loadModel } from './model'
 import { VERSION, failureDetails } from './diagnostics'
+import { RemindersBridge } from './bridge-panel'
 
 async function main(){
   try{
@@ -40,7 +41,8 @@ function Screen(){
   },[])
   return <NavigationStack><ScrollView><VStack spacing={12} padding={16} navigationTitle="Calendar Timeline">
       <Text>{error||(!model?'Consultando agenda e preparando os dados…':'Dados locais preparados.')}</Text>
-      <Text>Eventos e lembretes são lidos no iPhone para exibição local. A integração Calendar Timeline Bridge foi retirada; esta versão não envia a agenda nem processa comandos remotos.</Text>
+      <Text>O calendário continua local no widget e usa a integração oficial no ChatGPT. Só os Lembretes são compartilhados pela ponte privada quando ativada.</Text>
+      <RemindersBridge/>
       <Text>Versão de teste para Scripting · {VERSION}</Text>
       <Text>Preparação local: {Storage.get<any>('render-diagnostic')?.elapsedMS??'—'} ms. Isso não mede o desenho final na Tela de Início.</Text>
       <Text>Motor original: {model?.version??'—'}. Dia: {model?.focusDate??'—'}.</Text>

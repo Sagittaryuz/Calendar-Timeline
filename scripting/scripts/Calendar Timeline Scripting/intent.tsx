@@ -1,4 +1,9 @@
-import { Script } from 'scripting'
-// Compatibility entry for existing shortcuts: never claim/replay remote work.
-// Stored credentials, journals, outboxes and native records remain untouched.
-Script.exit({ok:false,disabled:true,reason:'Calendar Timeline Bridge foi retirada. O widget continua lendo a agenda e os lembretes localmente.'})
+import { Script, Widget } from 'scripting'
+import { isEnabled, synchronize } from './bridge-client'
+async function run(){
+ if(!isEnabled()){Script.exit({ok:false,disabled:true,reason:'Ative a ponte de Lembretes no Calendar Timeline.'});return}
+ let result:any
+ try{result=await synchronize('intent');Widget.reloadAll()}catch(e:any){result={ok:false,error:String(e?.message??e)}}
+ Script.exit(result)
+}
+run()

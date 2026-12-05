@@ -705,3 +705,11 @@ A grade horária começa na linha solar. A divisória contínua da meia-noite un
 ## 0.3.70 — temperaturas em negrito e toques na linha solar
 
 A renderização vetorial das temperaturas usa traço em negrito, preservando centro, diâmetro, contraste e legenda de horas. Acima do centro da faixa solar abre Weathergraph; na linha e abaixo abre Calendário, com a data do toque e abertura simples se o iOS rejeitar o link datado. O recarregamento local limitado permanece. Testes com agenda sintética, escala de iPhone/iPad e Canvas de desktop; abertura em iPhone físico pendente.
+
+## 0.3.71 — Ponte privada somente para os Lembretes
+
+Atualize o mesmo projeto pelo Git no app Scripting. Abra Calendar Timeline Scripting e toque em **Ativar ponte de Lembretes**; o pareamento existente é preservado. Use **Sincronizar Lembretes** ou o Intent do projeto no Atalhos para atualizar. O iOS não executa a fila imediatamente por demanda do chat.
+
+O widget e os toques continuam locais, sem rede da ponte. O snapshot envia somente os lembretes datados da semana atual e seguinte, sem notas na listagem. Não envia eventos, não executa comandos de calendário, nem retoma filas legadas. Uma consulta sem captura recente não significa que a lista está vazia. Alterações só ficam confirmadas após a releitura no iPhone. A opção **Pausar ponte** não remove dados nativos nem o pareamento.
+
+Validação local: `node tests/scripting-reminders-bridge.cjs`. O pareamento, a fila do servidor e a aplicação física precisam ser conferidos no iPhone.
