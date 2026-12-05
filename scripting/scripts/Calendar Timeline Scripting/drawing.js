@@ -276,24 +276,53 @@ export function headerInkBounds(ctx,op,cache){
   return {...box,top:op.point.y+baselineOffset-ascent,bottom:op.point.y+baselineOffset+descent,metricMode:anchorRelative?'anchor-relative':ascent===0?'uikit-top-box':'uikit-baseline'};
 }
 
+// These rounded strokes have known ink bounds on every Canvas host.
+// The iPhone widget's text baseline differs from desktop font measurement.
+const astroDigits={
+  0:[[[1.4,0],[4.2,0],[5.6,1.5],[5.6,7.5],[4.2,9],[1.4,9],[0,7.5],[0,1.5],[1.4,0]]],
+  1:[[[0.6,1.7],[2.7,0],[2.7,9]],[[0.6,9],[4.8,9]]],
+  2:[[[0,1.5],[1.5,0],[4.0,0],[5.6,1.3],[5.6,2.9],[0,8.3],[0,9],[5.6,9]]],
+  3:[[[0,0],[4.0,0],[5.6,1.4],[5.6,3.2],[4.3,4.4],[2.2,4.4]],[[4.3,4.4],[5.6,5.6],[5.6,7.5],[4.1,9],[0,9]]],
+  4:[[[4.4,9],[4.4,0],[0,5.7],[0,6.3],[5.6,6.3]]],
+  5:[[[5.6,0],[0.3,0],[0.3,4.0],[4.1,4.0],[5.6,5.5],[5.6,7.5],[4.1,9],[0,9]]],
+  6:[[[5.0,0],[2.1,0],[0,2.1],[0,7.5],[1.5,9],[4.2,9],[5.6,7.6],[5.6,5.5],[4.1,4.1],[1.5,4.1],[0,5.5]]],
+  7:[[[0,0],[5.6,0],[5.6,0.6],[2.2,9]]],
+  8:[[[1.4,4.4],[0,2.9],[0,1.4],[1.4,0],[4.2,0],[5.6,1.4],[5.6,2.9],[4.2,4.4],[1.4,4.4],[0,5.8],[0,7.5],[1.4,9],[4.2,9],[5.6,7.5],[5.6,5.8],[4.2,4.4]]],
+  9:[[[0.6,9],[3.6,9],[5.6,7.1],[5.6,1.5],[4.2,0],[1.4,0],[0,1.4],[0,3.6],[1.5,5],[4.2,5],[5.6,3.6]]],
+  '-':[[[0,4.5],[3.6,4.5]]],
+  '°':[[[0.6,0],[2.1,0],[2.7,0.6],[2.7,2.1],[2.1,2.7],[0.6,2.7],[0,2.1],[0,0.6],[0.6,0]]],
+};
 function replayAstroTemperature(ctx,op){
+  const strokes=[];
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,offset=0;
+  for(const digit of op.text){
+    const glyph=astroDigits[digit];
+    if(!glyph)return;
+    let width=0;
+    for(const line of glyph){
+      strokes.push(line.map(([u,y])=>{
+        const x=offset+u;width=Math.max(width,u);
+        left=Math.min(left,x);right=Math.max(right,x);
+        top=Math.min(top,y);bottom=Math.max(bottom,y);return [x,y];
+      }));
+    }
+    offset+=width+3.1;
+  }
+  if(!strokes.length)return;
+  const weight=1.72,halo=op.outline?0.43:0;
+  const scale=Math.min(op.radius*0.070,op.radius*0.92/(Math.hypot(right-left,bottom-top)/2+weight/2+halo));
   ctx.save();
-  const point={x:0,y:0}, state={align:'left',font:Font.blackMonospacedSystemFont(Math.min(21,op.radius*1.21))};
-  const label={text:op.text,point,state};
-  let box=headerInkBounds(ctx,label);
-  // Fit the measured glyphs inside the disk, including negative readings.
-  const limit=op.radius*1.74;
-  if(box.right-box.left>limit){
-    state.font.size*=limit/(box.right-box.left);
-    box=headerInkBounds(ctx,label);
-  }
-  const x=op.point.x-(box.left+box.right)/2,y=op.point.y-(box.top+box.bottom)/2;
-  if(op.outline){
-    ctx.fillStyle='#14131B';
-    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(op.text,x+dx,y+dy);
-  }
-  ctx.fillStyle=op.outline?'#FFF9F3':'#23170F';
-  ctx.fillText(op.text,x,y);
+  ctx.translate(op.point.x,op.point.y);ctx.scale(scale,scale);ctx.translate(-(left+right)/2,-(top+bottom)/2);
+  const paint=(color,r)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=2*r;ctx.beginPath();
+    for(const line of strokes)for(let i=1;i<line.length;i++){ctx.moveTo(...line[i-1]);ctx.lineTo(...line[i]);}
+    ctx.stroke();
+    ctx.fillStyle=color;ctx.beginPath();
+    for(const line of strokes)for(const [x,y] of line){ctx.moveTo(x+r,y);ctx.ellipse(x,y,r,r,0,0,Math.PI*2,false);}
+    ctx.fill();
+  };
+  if(halo)paint('#14131B',weight/2+halo);
+  paint(op.outline?'#FFF9F3':'#23170F',weight/2);
   ctx.restore();
 }
 

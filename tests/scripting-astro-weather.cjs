@@ -4,7 +4,7 @@ const {execFileSync}=require('node:child_process');
 const {createCanvas}=require('@napi-rs/canvas');
 const {compile,fixture,flatten,raw}=require('./scripting-rolling.cjs');
 const {isRainDropStack}=require('./scripting-rain-drops.cjs');
-const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),size:weatherIconSize(),divider:solarLineY(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours()}))},temporal:'));
+const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours()}))},temporal:'));
 const H=3600000,near=(a,b)=>Math.abs(a-b)<1e-6;
 const label=o=>o.type==='astroTemperature';
 const bolt=o=>o.type==='fillPath'&&o.state.fill.hex.toUpperCase()==='FFD778';
@@ -51,13 +51,17 @@ function paint(d,image){
  assert(!flatten(dry.image).some(cloud)&&!flatten(dry.image).some(bolt));
  const clouds=ops.filter(cloud);
  assert(clouds.length>=12);
- assert(clouds.every(o=>o.rect.y>g.center+g.size/2&&o.rect.y+o.rect.height<g.divider),'Clouds clear the astro and sit at the divider');
+ for(let i=0;i<clouds.length;i+=3){
+   const group=clouds.slice(i,i+3),top=Math.min(...group.map(o=>o.rect.y)),bottom=Math.max(...group.map(o=>o.rect.y+o.rect.height));
+   assert(top>g.center+g.size/2,'Clouds stay separate from the actual astro');
+   assert(near((top+bottom)/2,g.divider+g.lineHeight/2),'Visible cloud center equals the painted solar centerline');
+ }
  const bolts=ops.filter(bolt);
  assert.equal(bolts.length,2,'Lightning for explicitly stormy weather only');
  for(const o of bolts){
    const x=o.path[0][1]-g.size/44,y=o.path[0][2],tick=g.ticks.find(t=>near(t.x,x));
    assert([16,22].includes(tick.hour));
-   assert(y>=g.divider-4&&Math.max(...o.path.slice(0,-1).map(p=>p[2]))<g.chartTop);
+   assert(y>g.divider+g.lineHeight/2&&Math.max(...o.path.slice(0,-1).map(p=>p[2]))<g.chartTop);
  }
  const drops=ops.filter(isRainDropStack);
  assert(drops.length>0);
@@ -78,22 +82,24 @@ function paint(d,image){
  const [cool,hot]=g.palette;
  assert.equal(hot[0].core.toUpperCase(),'#FF5C34');
  assert.notEqual(cool[0].core,hot[0].core);assert.notEqual(cool[1].light,hot[1].light);
- for(const [txt,radius,outline] of [['6°',17.6,false],['38°',17.6,false],['-15°',17.6,false],['-9°',23,true]]){
+ for(const txt of ['0°','1°','2°','3°','4°','5°','6°','7°','8°','9°','38°','-15°','-9°','104°'])for(const [radius,outline] of [[17.6,false],[23,true]]){
    const c=createCanvas(100,100),x=c.getContext('2d'),ctx=new d.DrawContext();
    ctx.drawAstroTemperature(txt,new d.Point(50,50),radius,outline);
+   x.measureText=()=>{throw Error('Astro numerals must not depend on any host font metrics');};
+   x.fillText=()=>{throw Error('Astro numerals must not depend on a host text baseline');};
    d.replay(bridge(x),ctx.ops,100,100,100,100,()=>null);
    const {data}=x.getImageData(0,0,100,100);
    let l=100,r=0,t=100,b=0;
-   for(let i=0;i<10000;i++)if(data[i*4+3]>220){l=Math.min(l,i%100);r=Math.max(r,i%100);t=Math.min(t,Math.floor(i/100));b=Math.max(b,Math.floor(i/100));}
+   for(let i=0;i<10000;i++)if(data[i*4+3]>96){l=Math.min(l,i%100);r=Math.max(r,i%100);t=Math.min(t,Math.floor(i/100));b=Math.max(b,Math.floor(i/100));}
    assert(r>l&&b>t,'Measured glyphs were effectively painted');
-   assert(Math.abs((l+r+1)/2-50)<1.7&&Math.abs((t+b+1)/2-50)<1.7,JSON.stringify({txt,l,r,t,b}));
+   assert(Math.abs((l+r+1)/2-50)<0.75&&Math.abs((t+b+1)/2-50)<0.75,JSON.stringify({txt,l,r,t,b}));
    assert(Math.hypot(Math.max(50-l,r+1-50),Math.max(50-t,b+1-50))<radius);
  }
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,428),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.61',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia com dados simulados • temperaturas no centro • nuvens e raios em camada separada',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.62',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • números no centro geométrico • nuvens alinhadas à linha solar',24,66);
    for(const [i,m] of [dry,mixed].entries()){
      const y=89+i*164;
      cx.fillStyle='#F3F5FB';cx.fillText(i?'Céu nublado, chuva e trovoadas':'Céu aberto: do sol quente à lua fria',24,y+16);

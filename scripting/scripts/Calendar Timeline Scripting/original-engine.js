@@ -7895,7 +7895,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
 
   const stormTimes = [...storms];
   // This layer is aligned to the timeline, not attached to a sun/moon.
-  const cloudY = solarLineY() - scaleVertical(7);
+  const cloudY = solarLineY() + solarLineThickness() / 2;
   const size = weatherIconSize();
   for (const {tick, forecast} of ticks) {
     const x = timeToX(tick);
@@ -7904,8 +7904,9 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
     const storm = state.storm || stormTimes.some(time => time >= +tick - halfStep && time < +tick + halfStep);
     if (state.cloud || storm) {
       const scale = size / 118 * (state.denseCloud || storm ? 1 : 0.88);
-      drawStripCloud(ctx, x, cloudY, scale, state.rain || storm);
-      if (storm) drawTimelineLightning(ctx, x, cloudY + 13 * scale);
+      // The visible cloud spans y=0..32 in its 34-unit icon box.
+      drawStripCloud(ctx, x + 1.5 * scale, cloudY + scale, scale, state.rain || storm);
+      if (storm) drawTimelineLightning(ctx, x, cloudY + 15 * scale);
     }
     if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), size * 0.12, "#64D2FF");
     if (state.fog) drawWeatherFog(ctx, x, cloudY, size * 0.40);
@@ -7915,8 +7916,10 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
 
 function drawTimelineLightning(ctx, x, y) {
   const path = new Path();
+  const heightScale = Math.min(scaleVertical(1), Math.max(0, (timelineChartTop() - y - 1) / 15));
+  if (!heightScale) return;
   for (const [i, [dx, dy]] of [[1,0],[-4,8],[0,8],[-2,15],[6,5],[2,5],[4,0]].entries()) {
-    const point = new Point(x + scaleVertical(dx), y + scaleVertical(dy));
+    const point = new Point(x + scaleVertical(dx), y + dy * heightScale);
     if (!i) path.move(point); else path.addLine(point);
   }
   path.closeSubpath();

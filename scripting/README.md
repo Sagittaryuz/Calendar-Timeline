@@ -666,3 +666,7 @@ A cápsula de temperatura sobre a divisória da meia-noite fica sempre nítida. 
 O widget desenha a temperatura no centro de cada astro, inclusive ao nascer, ao pôr do sol, à meia-noite e nos eclipses. Não há faixa numérica separada. Sol do amarelo quente ao laranja avermelhado; Lua do cinza azulado ao cinza ameno, sem alterar as fases. Sem leitura, permanece só o astro.
 
 Nuvens ficam junto à divisória, separadas dos astros. Raio aparece sob a nuvem somente com sinal de trovoada no horário ou no radar. A geometria das gotas, a agenda de até cinco charts, o cabeçalho e o canal de atualização Git foram preservados. Teste local com dados fictícios e fontes substitutas; iPhone físico não verificado.
+
+## Scripting 0.3.62
+
+Alinhamento após ver a captura no iPhone: nuvens centradas no traço da linha solar; raios continuam abaixo. A temperatura usa formas vetoriais com limites conhecidos, sem depender da linha de base da fonte de cada aparelho. O centro do desenho dos números coincide com o centro circular do astro. Gotas e agenda mantêm a geometria anterior.
