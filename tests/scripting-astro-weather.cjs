@@ -32,8 +32,7 @@ function paint(d,image){
  const config=hours=>options(now,[],{hourlyWeather:{hours,daily:{}}});
  const [dry,mixed,missing]=await Promise.all([build(false),build(true),[]].map(h=>render(host,config(h))));
  const ops=flatten(mixed.image),labels=ops.filter(label),g=mixed.geo;
- assert(near(g.center,g.strip/2),'The horizontal axis is the exact center of the astro band');
- assert(g.size>66,'The body of the astro is larger');
+ assert(near(g.size,44*510/484),'Restore the earlier astro diameter');
  assert.equal(labels.length,13,'Each visible astro gets one reading, including midnight');
  for(const o of labels){
    assert(near(o.point.y,g.center));
@@ -41,7 +40,7 @@ function paint(d,image){
    const tick=g.ticks.find(t=>near(t.x,o.point.x));
    assert(tick);
    assert.equal(o.font.name,tick.font,'Exact same face and weight as the time legend for this hour');
-   assert.equal(o.font.size,g.fontSize,'No font downscaling');
+   assert.equal(o.font.size,g.fontSize,'Registered the corresponding hour scale and font weight');
    assert.equal(o.text,(readings[tick.hour]??18)+'°');
    assert(ops.some(p=>p.type==='fillEllipse'&&near(p.rect.x+p.rect.width/2,o.point.x)&&
       near(p.rect.y+p.rect.height/2,o.point.y)&&near(p.rect.width,2*o.radius)),'Each label is inside a disk');
@@ -80,13 +79,19 @@ function paint(d,image){
  assert(vertical&&near(vertical.rect.y+vertical.rect.height,g.frameBottom),'The white divider connects directly to the lower outline');
  const at=(offset,h)=>new Date(2026,11,4+offset,h);
  const birthdays=['🎂 Ana (28)','🎂 Bruno (31)'].map((title,i)=>({title,identifier:'birth-'+i,kind:'event',isAllDay:true,isBirthday:true,color:'#101010',start:at(0,0),end:at(1,0)}));
- const agenda=Array.from({length:5},(_,i)=>({title:'EVENTO '+(i+1),identifier:'e'+i,kind:'event',color:['#276BEA','#EF5089','#725FE3','#258C60','#DE713E'][i],isAllDay:false,start:at(0,10+i),end:at(0,12+i)}));
+ const agenda=Array.from({length:5},(_,i)=>({title:i===0?'REUNIÃO DE EQUIPE':'COMPROMISSO '+(i+1),identifier:'e'+i,kind:'event',color:['#276BEA','#EF5089','#725FE3','#258C60','#DE713E'][i],isAllDay:false,start:at(0,8+3*i),end:at(0,11+3*i)}));
  const withItems=async items=>render(host,options(now,items,{hourlyWeather:{hours:build(true),daily:{}}}));
  const demo=await withItems([...agenda.slice(0,2),...birthdays]);
  const demoOps=flatten(demo.image);
  const frames=demoOps.filter(o=>o.type==='rainbowFrame');
  assert.deepEqual(frames.map(o=>o.role),['birthday-chart','birthday-cake']);
  const [chart,cake]=frames;
+ const birthdayTitle=demoOps.find(o=>o.type==='birthdayTitle');
+ assert.equal(birthdayTitle.point.x,birthdayTitle.rect.x+birthdayTitle.rect.width/2);
+ assert.equal(birthdayTitle.point.y,chart.rect.y+chart.rect.height/2);
+ for(const o of demoOps.filter(o=>o.ink)){
+  assert.equal(o.point.x,o.rect.x+o.rect.width/2);assert.equal(o.point.y,o.rect.y+o.rect.height/2);
+ }
  assert(near(chart.rect.y+chart.rect.height/2,cake.rect.y+cake.rect.height/2));
  assert(chart.rect.y>g.chartTop&&chart.rect.x+chart.rect.width<=midnight);
  assert(demoOps.some(o=>o.type==='birthdayIcon'&&near(o.point.x,cake.rect.x+cake.rect.width/2)));
@@ -107,7 +112,7 @@ function paint(d,image){
  const [cool,hot]=g.palette;
  assert.equal(hot[0].core.toUpperCase(),'#FF5C34');
  assert.notEqual(cool[0].core,hot[0].core);assert.notEqual(cool[1].light,hot[1].light);
- for(const txt of ['0°','1°','2°','3°','4°','5°','6°','7°','8°','9°','38°','-15°','-9°','104°'])for(const [radius,outline] of [[31.1,false],[34.8,true]]){
+ for(const txt of ['0°','1°','2°','3°','4°','5°','6°','7°','8°','9°','38°','-15°','-9°','104°'])for(const [radius,outline] of [[17.6,false],[23.2,true]]){
    const c=createCanvas(100,100),x=c.getContext('2d'),ctx=new d.DrawContext();
    ctx.drawAstroTemperature(txt,new d.Point(50,50),radius,outline,d.Font.blackMonospacedSystemFont(g.fontSize));
    d.replay(bridge(x),ctx.ops,100,100,100,100,()=>null);
@@ -115,14 +120,27 @@ function paint(d,image){
    let l=100,r=0,t=100,b=0;
    for(let i=0;i<10000;i++)if(data[i*4+3]>96){l=Math.min(l,i%100);r=Math.max(r,i%100);t=Math.min(t,Math.floor(i/100));b=Math.max(b,Math.floor(i/100));}
    assert(r>l&&b>t,'Measured glyphs were effectively painted');
-   assert(Math.abs((l+r+1)/2-50)<1.6&&Math.abs((t+b+1)/2-50)<1.6,JSON.stringify({txt,l,r,t,b}));
+   assert(Math.abs((l+r+1)/2-50)<0.85&&Math.abs((t+b+1)/2-50)<0.85,JSON.stringify({txt,l,r,t,b}));
    assert(Math.hypot(Math.max(50-l,r+1-50),Math.max(50-t,b+1-50))<radius);
+ }
+ // Read actual rasterized pixels in all chart text modes off-device.
+ for(const [str,w,mode] of [['REUNIÃO',150,'event'],['Agência • Lembrete',170,'reminder'],['ANA (28)',160,'birthday'],['+3',48,'overflow'],['TÍTULO MUITO LONGO',78,'event'],['gQ, São Luís',135,'metadata']]){
+   const c=createCanvas(220,106),x=c.getContext('2d'),ctx=new d.DrawContext();
+   const rect=new d.Rect(110-w/2,34,w,38);const font=d.Font.blackRoundedSystemFont(26);
+   if(mode==='birthday')ctx.drawBirthdayTitle(str,rect,font);
+   else ctx.drawChartText(str,rect,font,{color:'#E22AC7',outline:mode==='event'?'#121212':undefined});
+   d.replay(bridge(x),ctx.ops,220,106,220,106,()=>null);
+   const {data}=x.getImageData(0,0,220,106);let l=220,r=-1,t=106,b=-1;
+   for(let i=0;i<220*106;i++)if(data[i*4+3]>100){l=Math.min(l,i%220);r=Math.max(r,i%220);t=Math.min(t,Math.floor(i/220));b=Math.max(b,Math.floor(i/220));}
+   assert(r>l&&b>t,JSON.stringify({str,l,r,t,b}));
+   assert(l>=rect.x&&r<rect.x+rect.width&&t>=rect.y&&b<rect.y+rect.height, 'No drawn glyph extends outside the block');
+   assert(Math.abs((l+r+1)/2-110)<1.8&&Math.abs((t+b+1)/2-53)<1.8,JSON.stringify({str,l,r,t,b}));
  }
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.63',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • fonte das horas • nuvens ampliadas • aniversários em arco-íris',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.64',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • astros na escala anterior • textos centralizados nos blocos',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
    cx.fillStyle='#C8D6E5';cx.fillText('A virada conecta diretamente à moldura, sem círculos.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));

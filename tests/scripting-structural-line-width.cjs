@@ -42,7 +42,7 @@ function pathPoints(path){
       'All seven header card positions and dimensions are unchanged');
     for(const key of ['hourLegend','thermalBand','windowStart','windowEnd'])
       assert.deepEqual(model[key],before[key],`${key} layout remains unchanged`);
-    assert.deepEqual(model.touchSplit,{...before.touchSplit,y:before.touchSplit.y+32+(77-52.6)*510/484},
+    assert.deepEqual(model.touchSplit,{...before.touchSplit,y:before.touchSplit.y+32},
       'Touch boundary follows the enlarged astro band and full-height charts');
     const headerLayout=image=>flatten(image).filter(o=>o.type==='header').map(o=>({
       slotIndex:o.slotIndex,isToday:o.isToday,rect:o.rect,frame:o.frame,

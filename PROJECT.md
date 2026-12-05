@@ -179,3 +179,7 @@ Alinhamento após ver a captura no iPhone: nuvens centradas no traço da linha s
 ## Scripting 0.3.63
 
 Virada sem o círculo inferior de dia da semana e sem aro lunar, com divisória até a moldura inferior. A faixa dos astros cresceu: centro comum e temperaturas na mesma fonte, peso e tamanho da legenda horária. Nuvens maiores mantêm o centro da linha solar. Aniversários agrupados por data são charts de dia inteiro na mesma grade, com fundo branco, contorno arco-íris e bolo vetorial com aro arco-íris. O teto de cinco charts e a prioridade de agenda permanecem. Gotas preservam horários e alturas, com origem deslocada junto à linha solar.
+
+## Scripting 0.3.64
+
+Restaurada a escala dos astros da 0.3.62; temperaturas fitadas e centralizadas por geometria vetorial no disco, evitando o deslocamento visto no iPhone. Nuvens ficam no tamanho maior da 0.3.63. Títulos, indicadores e aniversários são centralizados no espaço interno de seus charts; rótulos longos se ajustam e são abreviados somente quando necessário. A virada sem círculos, a altura e o teto de cinco charts permanecem.

@@ -82,7 +82,13 @@ export class DrawContext {
     this.op('astroTemperature',{text,point,radius,outline,font});
   }
   drawBirthdayIcon(point,size){this.op('birthdayIcon',{point,size});}
-  drawBirthdayTitle(text,point,font,maxWidth){this.op('birthdayTitle',{text,point,font,maxWidth});}
+  drawChartText(text,rect,font,ink){
+    this.setFont(font);this.setTextColor(new Color(ink.color));this.setTextAlignedCenter();
+    this.op('text',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),ink});
+  }
+  drawBirthdayTitle(text,rect,font){
+    this.op('birthdayTitle',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),font,ink:{color:'#222033'}});
+  }
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
@@ -107,7 +113,8 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       fill=stroke=lineWidth=undefined;
     }
     if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
-    else if(op.type==='astroTemperature'||op.type==='birthdayTitle')replayCenteredWidgetText(ctx,op);
+    else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
+    else if(op.ink)replayChartText(ctx,op);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
     else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
     else if(op.type==='fillRect'||op.type==='strokeRect')ctx[op.type](r.x,r.y,r.width,r.height);
@@ -281,37 +288,99 @@ export function headerInkBounds(ctx,op,cache){
   return {...box,top:op.point.y+baselineOffset-ascent,bottom:op.point.y+baselineOffset+descent,metricMode:anchorRelative?'anchor-relative':ascent===0?'uikit-top-box':'uikit-baseline'};
 }
 
-// Match the hour legend's actual face and point size. Center measured
-// ink using the middle anchor instead of the host-dependent top baseline.
-function replayCenteredWidgetText(ctx,op){
-  ctx.save();
-  ctx.font=canvasFont(op.font);ctx.textAlign='left';ctx.textBaseline='alphabetic';
-  const alphabetic=ctx.measureText(op.text);
-  ctx.textBaseline='middle';const middle=ctx.measureText(op.text);
-  const m=middle??alphabetic;
-  const left=Number(m.actualBoundingBoxLeft),right=Number(m.actualBoundingBoxRight);
-  const width=Number.isFinite(m.width)?m.width:op.font.size * 0.60 * [...op.text].length;
-  const hasInkWidth=Number.isFinite(left)&&Number.isFinite(right)&&right+left>0;
-  const x=op.type==='birthdayTitle'?op.point.x+(hasInkWidth?left:0):op.point.x-(hasInkWidth?(right-left)/2:width/2);
-  const ascent=Number(m.actualBoundingBoxAscent),descent=Number(m.actualBoundingBoxDescent);
-  let centerOffset=0;
-  if(Number.isFinite(ascent)&&Number.isFinite(descent)&&ascent+descent>0){
-    const anchored=ascent!==Number(alphabetic.actualBoundingBoxAscent)||descent!==Number(alphabetic.actualBoundingBoxDescent);
-    if(anchored)centerOffset=(descent-ascent)/2;
-    else {
-      const fontAscent=Number(alphabetic.fontBoundingBoxAscent),fontDescent=Number(alphabetic.fontBoundingBoxDescent);
-      if(Number.isFinite(fontAscent)&&Number.isFinite(fontDescent))centerOffset=(fontAscent-fontDescent+descent-ascent)/2;
+// These rounded strokes have known ink bounds on every Canvas host.
+// The iPhone widget's text baseline differs from desktop font measurement.
+const astroDigits={
+  0:[[[1.4,0],[4.2,0],[5.6,1.5],[5.6,7.5],[4.2,9],[1.4,9],[0,7.5],[0,1.5],[1.4,0]]],
+  1:[[[0.6,1.7],[2.7,0],[2.7,9]],[[0.6,9],[4.8,9]]],
+  2:[[[0,1.5],[1.5,0],[4.0,0],[5.6,1.3],[5.6,2.9],[0,8.3],[0,9],[5.6,9]]],
+  3:[[[0,0],[4.0,0],[5.6,1.4],[5.6,3.2],[4.3,4.4],[2.2,4.4]],[[4.3,4.4],[5.6,5.6],[5.6,7.5],[4.1,9],[0,9]]],
+  4:[[[4.4,9],[4.4,0],[0,5.7],[0,6.3],[5.6,6.3]]],
+  5:[[[5.6,0],[0.3,0],[0.3,4.0],[4.1,4.0],[5.6,5.5],[5.6,7.5],[4.1,9],[0,9]]],
+  6:[[[5.0,0],[2.1,0],[0,2.1],[0,7.5],[1.5,9],[4.2,9],[5.6,7.6],[5.6,5.5],[4.1,4.1],[1.5,4.1],[0,5.5]]],
+  7:[[[0,0],[5.6,0],[5.6,0.6],[2.2,9]]],
+  8:[[[1.4,4.4],[0,2.9],[0,1.4],[1.4,0],[4.2,0],[5.6,1.4],[5.6,2.9],[4.2,4.4],[1.4,4.4],[0,5.8],[0,7.5],[1.4,9],[4.2,9],[5.6,7.5],[5.6,5.8],[4.2,4.4]]],
+  9:[[[0.6,9],[3.6,9],[5.6,7.1],[5.6,1.5],[4.2,0],[1.4,0],[0,1.4],[0,3.6],[1.5,5],[4.2,5],[5.6,3.6]]],
+  '-':[[[0,4.5],[3.6,4.5]]],
+  '°':[[[0.6,0],[2.1,0],[2.7,0.6],[2.7,2.1],[2.1,2.7],[0.6,2.7],[0,2.1],[0,0.6],[0.6,0]]],
+};
+function replayAstroTemperature(ctx,op){
+  const strokes=[];
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,offset=0;
+  for(const digit of op.text){
+    const glyph=astroDigits[digit];
+    if(!glyph)return;
+    let width=0;
+    for(const line of glyph){
+      strokes.push(line.map(([u,y])=>{
+        const x=offset+u;width=Math.max(width,u);
+        left=Math.min(left,x);right=Math.max(right,x);
+        top=Math.min(top,y);bottom=Math.max(bottom,y);return [x,y];
+      }));
     }
+    offset+=width+3.1;
   }
-  const y=op.point.y-centerOffset;
-  if(op.outline){
-    ctx.fillStyle='#14131B';
-    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(op.text,x+dx,y+dy);
+  if(!strokes.length)return;
+  const weight=op.font?.name==='SFMono-Regular'?1.45:1.72,halo=op.outline?0.43:0;
+  const scale=Math.min(op.radius*0.070,op.radius*0.92/(Math.hypot(right-left,bottom-top)/2+weight/2+halo));
+  ctx.save();
+  ctx.translate(op.point.x,op.point.y);ctx.scale(scale,scale);ctx.translate(-(left+right)/2,-(top+bottom)/2);
+  const paint=(color,r)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=2*r;ctx.beginPath();
+    for(const line of strokes)for(let i=1;i<line.length;i++){ctx.moveTo(...line[i-1]);ctx.lineTo(...line[i]);}
+    ctx.stroke();
+    ctx.fillStyle=color;ctx.beginPath();
+    for(const line of strokes)for(const [x,y] of line){ctx.moveTo(x+r,y);ctx.ellipse(x,y,r,r,0,0,Math.PI*2,false);}
+    ctx.fill();
+  };
+  if(halo)paint('#14131B',weight/2+halo);
+  paint(op.outline?'#FFF9F3':'#23170F',weight/2);
+  ctx.restore();
+}
+
+// Fit ink inside the visible chart. Use a middle anchor on both UIKit/SwiftUI
+// and Web Canvas; only use a reported ink offset when it is anchor-relative.
+function replayChartText(ctx,op){
+  const {rect,ink}=op, nominal=op.font??op.state.font;
+  if(rect.width<=2||rect.height<=2)return;
+  ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,rect.width,rect.height);ctx.clip();
+  const pad=ink.outline?1.5:0.5,maxWidth=rect.width-2*pad,maxHeight=rect.height-2*pad;
+  const setFont=size=>{ctx.font=canvasFont({...nominal,size});};
+  ctx.textBaseline='middle';ctx.textAlign='left';
+  let size=Math.min(nominal.size,maxHeight),text=op.text;
+  const measure=label=>ctx.measureText(label);
+  const inkWidth=m=>m.actualBoundingBoxLeft+m.actualBoundingBoxRight>0
+    ?m.actualBoundingBoxLeft+m.actualBoundingBoxRight:m.width;
+  setFont(size);let m=measure(text);
+  const minSize=Math.min(size,Math.max(12,nominal.size*0.60));
+  if(inkWidth(m)>maxWidth){
+    size=Math.max(minSize,size*maxWidth/inkWidth(m));setFont(size);m=measure(text);
   }
-  if(op.type==='birthdayTitle'){
-    ctx.beginPath();ctx.rect(op.point.x,op.point.y-op.font.size,op.maxWidth,2*op.font.size);ctx.clip();
+  if(inkWidth(m)>maxWidth){
+    const characters=[...text];let left=0,right=characters.length;
+    while(left<right){
+      const middle=Math.ceil((left+right)/2);
+      if(inkWidth(measure(characters.slice(0,middle).join("")+"…"))<=maxWidth)left=middle;
+      else right=middle-1;
+    }
+    text=characters.slice(0,left).join("").trimEnd()+"…";m=measure(text);
+    if(inkWidth(m)>maxWidth){ctx.restore();return;}
   }
-  ctx.fillStyle=op.outline?'#FFF9F3':op.type==='birthdayTitle'?'#222033':'#23170F';ctx.fillText(op.text,x,y);
+  const left=Number(m.actualBoundingBoxLeft),right=Number(m.actualBoundingBoxRight);
+  const hasInk=Number.isFinite(left)&&Number.isFinite(right)&&right+left>0;
+  const x=op.point.x-(hasInk?(right-left)/2:m.width/2);
+  ctx.textBaseline='alphabetic';const baseline=measure(text);ctx.textBaseline='middle';
+  const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
+  const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
+    (asc!==Number(baseline.actualBoundingBoxAscent)||desc!==Number(baseline.actualBoundingBoxDescent));
+  const y=op.point.y-(relative?(desc-asc)/2:0);
+  if(ink.outline){
+    ctx.fillStyle=ink.outline;
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(text,x+dx,y+dy);
+  }
+  ctx.fillStyle=ink.color;ctx.fillText(text,x,y);
+  const prefix=ink.priorityPrefix?.trim();
+  if(prefix&&text.startsWith(prefix)){ctx.fillStyle="#FF453A";ctx.fillText(prefix,x,y);}
   ctx.restore();
 }
 

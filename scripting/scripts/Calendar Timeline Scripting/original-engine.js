@@ -442,8 +442,31 @@ const TIMELINE_CORNER_PROFILE = {
 };
 const DAY_CHANGE_CIRCLE_DIAMETER = scaleVertical(52);
 // Dimensão única dos astros, reduzida junto com a faixa superior.
-const WEATHER_ICON_SIZE_24H = scaleVertical(66);
-const WEATHER_ASTRO_STRIP_HEIGHT_24H = scaleVertical(77);
+const WEATHER_ICON_SIZE_24H = scaleVertical(44);
+// A primeira redução subiu a borda inferior em 2,51 px renderizados.
+// O centro dos astros ficou 2,35 unidades da escala legada acima do
+// centro geométrico da faixa reduzida.
+const ASTRO_STRIP_BASE_HEIGHT_LEGACY = 60;
+const ASTRO_STRIP_REDUCTION_LEGACY = 2.7;
+const ASTRO_TOTAL_VERTICAL_LIFT_LEGACY = 2.7;
+const ASTRO_CENTER_OFFSET_LEGACY =
+  1 +
+  (ASTRO_TOTAL_VERTICAL_LIFT_LEGACY -
+    ASTRO_STRIP_REDUCTION_LEGACY / 2);
+// Reduzir a borda inferior em duas vezes essa diferença faz o novo
+// centro geométrico coincidir com o centro absoluto já usado pelos astros.
+const ASTRO_AREA_CENTERING_REDUCTION_LEGACY =
+  ASTRO_CENTER_OFFSET_LEGACY * 2;
+const WEATHER_ASTRO_STRIP_HEIGHT_24H = scaleVertical(
+  ASTRO_STRIP_BASE_HEIGHT_LEGACY -
+    ASTRO_STRIP_REDUCTION_LEGACY -
+    ASTRO_AREA_CENTERING_REDUCTION_LEGACY
+);
+const ASTRO_CENTER_TARGET_24H = scaleVertical(
+  (ASTRO_STRIP_BASE_HEIGHT_LEGACY -
+    ASTRO_STRIP_REDUCTION_LEGACY) / 2 -
+  ASTRO_CENTER_OFFSET_LEGACY
+);
 
 const CANVAS = {
   width: 1092,
@@ -6803,7 +6826,7 @@ function weatherIconSize() {
 }
 
 function weatherIconCenterY() {
-  return weatherStripBottomY() / 2;
+  return ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT;
 }
 
 function dayBoundaryMoonBorderTopY() {
@@ -6832,7 +6855,7 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
 
 // Preserve the divider and the origin/scale of the falling raindrops.
 function solarLineY() {
-  return weatherStripBottomY() + scaleVertical(7.5);
+  return weatherAstroBaseY() + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
 }
 
 function solarLineThickness() {
@@ -6904,7 +6927,7 @@ function timelineChartBottom() {
     Math.min(
       scaleVertical(5),
       THERMAL_LABEL_GAP_MAX_HEIGHT
-    ) + weatherChartInset + scaleVertical(77 - 52.6);
+    ) + weatherChartInset;
 }
 
 function timelineRowHeight(date = null, rowCount = null) {
@@ -7746,12 +7769,12 @@ function timelineAstroPalette(temperature, moon) {
   };
 }
 
-function timelineSunRadius(size) { return size * 0.45; }
+function timelineSunRadius(size) { return size * 0.38; }
 
 function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
   const radius = timelineSunRadius(size);
   if (!horizon) {
-    drawSunBurst(ctx, x, y, radius, palette.core, palette.rays, 1.17);
+    drawSunBurst(ctx, x, y, radius, palette.core, palette.rays, 1.30);
     return;
   }
   // Start/end-of-day glyphs use the same disk and text anchor. The
@@ -7760,7 +7783,7 @@ function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
     const angle = Math.PI * (1 + (i + 1) / 6);
     drawWeatherPathSegment(ctx,
       x + Math.cos(angle) * radius * 1.11, y + Math.sin(angle) * radius * 1.11,
-      x + Math.cos(angle) * radius * 1.18, y + Math.sin(angle) * radius * 1.18,
+      x + Math.cos(angle) * radius * 1.31, y + Math.sin(angle) * radius * 1.31,
       palette.rays, scaleVertical(1.5));
   }
   ctx.setFillColor(new Color(palette.core, 1));
@@ -7817,7 +7840,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
   const stormTimes = [...storms];
   // This layer is aligned to the timeline, not attached to a sun/moon.
   const cloudY = solarLineY() + solarLineThickness() / 2;
-  const size = weatherIconSize();
+  const size = scaleVertical(66); // Keep the enlarged cloud independent of astro size.
   for (const {tick, forecast} of ticks) {
     const x = timeToX(tick);
     if (!weatherIconIntersectsTimeline(x, size / 2)) continue;
@@ -11662,22 +11685,8 @@ function drawTimelineItem(ctx, item, y, rowHeight) {
       item
     );
 
-    ctx.setTextAlignedCenter();
-    ctx.setFont(
-      Font.blackRoundedSystemFont(
-        isCompactMode() ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20) : scaleFontSize(item.layoutRows === 5 ? 25 : 23)
-      )
-    );
-    ctx.setTextColor(Color.white());
-    ctx.drawTextInRect(
-      item.title,
-      new Rect(
-        markerX,
-        barY + scaleVertical(3),
-        markerWidth,
-        barHeight - scaleVertical(3)
-      )
-    );
+    const font = Font.blackRoundedSystemFont(scaleFontSize(item.layoutRows === 5 ? 25 : 23));
+    ctx.drawChartText(item.title, new Rect(markerX + 3, barY + 2, markerWidth - 6, barHeight - 4), font, {color:"#FFFFFF"});
     return;
   }
 
@@ -11771,220 +11780,31 @@ function drawTimelineItem(ctx, item, y, rowHeight) {
     ? "#FFFFFF"
     : "#000000";
 
-  const titleTextY =
-    barY +
-    Math.max(
-      0,
-      (barHeight - titleFontSize) / 2 - scaleVertical(4)
-    );
-  const reminderMarkerDiameter =
-    item.kind === "reminder"
-      ? isCompactMode()
-        ? Math.max(9, compactTimelineScale() * scaleVertical(10))
-        : scaleVertical(12)
-      : 0;
-  const reminderMarkerGap = item.kind === "reminder" ? 5 : 0;
-  const badgeRight = Number(item.overflowBadgeRight);
-  const contentLeft = item.kind !== "reminder" && Number.isFinite(badgeRight)
-    ? Math.max(visibleLeft, badgeRight + scaleVertical(4))
-    : visibleLeft;
-  const badgeLeft = Number(item.overflowBadgeLeft);
-  // O indicador é reposicionado pelo mesmo contorno no seu renderer.
-  // Reserve aqui a posição final, inclusive nas curvas da borda direita.
-  const badgeBounds = timelineVisibleContentBounds(barY, barHeight);
-  const visibleBadgeLeft = Number.isFinite(badgeLeft)
-    ? Math.max(badgeBounds.left, Math.min(badgeBounds.right - 62, badgeLeft))
-    : null;
-  const reminderTextRight = item.kind === "reminder"
-    ? Math.min(badgeBounds.right, Number.isFinite(item.carryoverClipRight) ? item.carryoverClipRight : badgeBounds.right, visibleBadgeLeft !== null
-      ? visibleBadgeLeft - scaleVertical(4) : badgeBounds.right)
-    : null;
-  const textPoint = new Point(
-    contentLeft + 7 + reminderMarkerDiameter + reminderMarkerGap,
-    titleTextY
-  );
-  if (item.kind === "reminder" && textPoint.x < reminderTextRight) {
-    // O círculo fica no mesmo eixo horizontal do centro do chart.
-    drawReminderMarker(
-      ctx,
-      contentLeft + 8 + reminderMarkerDiameter / 2,
-      centerY,
-      reminderMarkerDiameter,
-    );
+  const pad = scaleVertical(5);
+  const markerDiameter = item.kind === "reminder" ? scaleVertical(11) : 0;
+  const badgeLeft = Number(item.overflowBadgeLeft),badgeRight = Number(item.overflowBadgeRight);
+  const innerLeft = Math.max(visibleLeft + pad, item.kind !== "reminder" && Number.isFinite(badgeRight) ? badgeRight + pad : 0);
+  const innerRight = Math.min(visibleRight - pad, Number.isFinite(badgeLeft) ? badgeLeft - pad : visibleRight,
+    Number.isFinite(item.carryoverClipRight) ? item.carryoverClipRight : visibleRight);
+  const right = innerRight - statusWidth - metadataWidth;
+  let left=innerLeft;
+  if (markerDiameter && right-left >= markerDiameter+pad*3) {
+    drawReminderMarker(ctx,left + markerDiameter/2,centerY,markerDiameter);
+    left+=markerDiameter+pad;
   }
-
-  // drawText preserva a linha inteira, sem truncamento do layout de texto.
-  // A barra respeita seu fim temporal. O título pode avançar pelo espaço
-  // livre até a margem da timeline; +N continua sendo uma área reservada.
-  if (visibleTitle && (reminderTextRight === null || textPoint.x < reminderTextRight)) {
-    drawTimelineTitleClipped(ctx, visibleTitle, textPoint, titleFontSize, {
-      emphasized: emphasizedEventText,
-      fillColor: emphasizedTextColor,
-      outlineColor: emphasizedOutlineColor,
-      priorityPrefix,
-      ...(reminderTextRight === null ? {} : {
-        clipLeft: contentLeft + 7,
-        clipRight: reminderTextRight,
-      }),
-    });
+  const textRect=(x,width)=>new Rect(x,barY+scaleVertical(2),width,barHeight-scaleVertical(4));
+  const inkStyle=emphasizedEventText
+    ? {color:emphasizedTextColor,outline:emphasizedOutlineColor}
+    : {color:"#FFFFFF",outline:"#101016"};
+  if (visibleTitle && right-left>scaleVertical(7)) {
+    ctx.drawChartText(visibleTitle,textRect(left,right-left),Font.blackRoundedSystemFont(titleFontSize),
+      {...inkStyle,priorityPrefix});
   }
-
-  if (statusWidth > 0) {
-    const statusRect = new Rect(
-      visibleRight - statusWidth,
-      barY + scaleVertical(6),
-      statusWidth,
-      barHeight - scaleVertical(6)
-    );
-    if (emphasizedEventText) {
-      drawOutlinedTimelineTextInRect(
-        ctx,
-        statusText,
-        statusRect,
-        statusFontSize,
-        emphasizedTextColor,
-        emphasizedOutlineColor
-      );
-    } else {
-      ctx.setTextAlignedCenter();
-      ctx.setFont(Font.blackRoundedSystemFont(statusFontSize));
-      ctx.setTextColor(Color.white());
-      ctx.drawTextInRect(statusText, statusRect);
-    }
-  }
-
-  if (metadataWidth > 0) {
-    const metadataRect = new Rect(
-      visibleRight - statusWidth - metadataWidth,
-      barY + scaleVertical(6),
-      metadataWidth,
-      barHeight - scaleVertical(6)
-    );
-    if (emphasizedEventText) {
-      drawOutlinedTimelineTextInRect(
-        ctx,
-        metadataText,
-        metadataRect,
-        metadataFontSize,
-        emphasizedTextColor,
-        emphasizedOutlineColor
-      );
-    } else {
-      ctx.setTextAlignedCenter();
-      ctx.setFont(Font.blackRoundedSystemFont(metadataFontSize));
-      ctx.setTextColor(new Color("#FF453A"));
-      ctx.drawTextInRect(metadataText, metadataRect);
-    }
-  }
-}
-
-function drawTimelineTitleClipped(ctx, text, point, fontSize, style) {
-  const margin = Math.max(2, Math.ceil(scaleVertical(1)));
-  const top = Math.floor(point.y - margin);
-  const height = Math.ceil(point.y - top + fontSize * 1.5 + margin);
-  const width = Math.ceil(timelineWidth());
-  const layer = new DrawContext();
-  layer.size = new Size(width, height);
-  layer.opaque = false;
-  layer.respectScreenScale = false;
-  const localPoint = new Point(point.x, point.y - top);
-
-  if (style.emphasized) {
-    drawOutlinedTimelineText(layer, text, localPoint, fontSize,
-      style.fillColor, style.outlineColor);
-  } else {
-    layer.setTextAlignedLeft();
-    layer.setFont(Font.blackRoundedSystemFont(fontSize));
-    layer.setTextColor(new Color("#000000", 0.85));
-    layer.drawText(text, new Point(localPoint.x + 2, localPoint.y + 2));
-    layer.setTextColor(Color.white());
-    layer.drawText(text, localPoint);
-  }
-  if (style.priorityPrefix && text.startsWith(style.priorityPrefix.trim())) {
-    layer.setTextColor(new Color("#FF453A"));
-    layer.drawText(style.priorityPrefix.trim(), localPoint);
-  }
-
-  // Recorte por linha de pixels: uma letra que cruza a curva permanece
-  // parcialmente visível. Eventos preservam títulos além do chart;
-  // os limites opcionais dos lembretes evitam invadir o chart seguinte.
-  const bands = [];
-  for (let y = Math.max(0, top); y < Math.min(top + height, timelineHeight()); y++) {
-    const inset = widgetContourInsetAtY(
-      CANVAS.timelineTop + y + 0.5, WIDGET_CONTOUR.strokeInset
-    );
-    const left = Math.max(0, Math.floor(inset - CANVAS.plotLeft),
-      Number.isFinite(style.clipLeft) ? Math.ceil(style.clipLeft) : 0);
-    const right = Math.min(width, Math.ceil(CANVAS.width - inset - CANVAS.plotLeft),
-      Number.isFinite(style.clipRight) ? Math.floor(style.clipRight) : width);
-    if (right <= left) continue;
-    const previous = bands[bands.length - 1];
-    if (previous && previous.y + previous.height === y &&
-        previous.left === left && previous.right === right) {
-      previous.height++;
-    } else {
-      bands.push({y, left, right, height: 1});
-    }
-  }
-  const image = layer.getImage();
-  for (const band of bands) {
-    ctx.drawImageAtPoint(
-      cropTransparentCanvasImage(image, band.left, band.y - top,
-        band.right - band.left, band.height),
-      new Point(band.left, band.y)
-    );
-  }
-}
-
-function drawOutlinedTimelineText(
-  ctx,
-  text,
-  point,
-  fontSize,
-  fillColor,
-  outlineColor
-) {
-  const offset = Math.max(1, scaleVertical(1));
-  ctx.setTextAlignedLeft();
-  ctx.setFont(Font.blackRoundedSystemFont(fontSize));
-  ctx.setTextColor(new Color(outlineColor, 1.0));
-  for (const [dx, dy] of [
-    [-offset, -offset], [0, -offset], [offset, -offset],
-    [-offset, 0],                        [offset, 0],
-    [-offset, offset],  [0, offset],  [offset, offset],
-  ]) {
-    ctx.drawText(text, new Point(point.x + dx, point.y + dy));
-  }
-  ctx.setTextColor(new Color(fillColor, 1.0));
-  ctx.drawText(text, point);
-}
-
-function drawOutlinedTimelineTextInRect(
-  ctx,
-  text,
-  rect,
-  fontSize,
-  fillColor,
-  outlineColor,
-  alignLeft = false
-) {
-  const offset = Math.max(1, scaleVertical(1));
-  if (alignLeft) ctx.setTextAlignedLeft();
-  else ctx.setTextAlignedCenter();
-  ctx.setFont(Font.blackRoundedSystemFont(fontSize));
-  ctx.setTextColor(new Color(outlineColor, 1.0));
-  for (const [dx, dy] of [
-    [-offset, -offset], [0, -offset], [offset, -offset],
-    [-offset, 0],                        [offset, 0],
-    [-offset, offset],  [0, offset],  [offset, offset],
-  ]) {
-    ctx.drawTextInRect(
-      text,
-      new Rect(rect.x + dx, rect.y + dy, rect.width, rect.height)
-    );
-  }
-  ctx.setTextColor(new Color(fillColor, 1.0));
-  ctx.drawTextInRect(text, rect);
+  if (statusWidth>0 && innerRight-statusWidth>=innerLeft)
+    ctx.drawChartText(statusText,textRect(innerRight-statusWidth,statusWidth),Font.blackRoundedSystemFont(statusFontSize),inkStyle);
+  if (metadataWidth>0 && right>=innerLeft)
+    ctx.drawChartText(metadataText,textRect(right,metadataWidth),Font.blackRoundedSystemFont(metadataFontSize),
+      emphasizedEventText?inkStyle:{color:"#FFCDD1"});
 }
 
 function birthdayChartTitle(item) {
@@ -12014,8 +11834,7 @@ function drawBirthdayChart(ctx, item, y, height) {
     const textLeft = cake.x + cake.width + scaleVertical(7);
     const available = right - textLeft - scaleVertical(6);
     if (available <= 0) continue;
-    const label = truncateTitle(title, available, font.size);
-    if (label) ctx.drawBirthdayTitle(label, new Point(textLeft, y + height / 2), font, available);
+    ctx.drawBirthdayTitle(title, new Rect(textLeft, y + scaleVertical(3), available, height - scaleVertical(6)), font);
   }
 }
 
