@@ -87,7 +87,7 @@ export class DrawContext {
     this.op('text',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),ink});
   }
   drawBirthdayTitle(text,rect,font){
-    this.op('birthdayTitle',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),font,ink:{color:'#222033'}});
+    this.op('birthdayTitle',{text,rect,point:new Point(rect.x+rect.width/2,rect.y+rect.height/2),font,ink:{color:'#222033',overflowRight:true,overflowOutline:'#FFFFFF'}});
   }
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
@@ -114,7 +114,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     }
     if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
-    else if(op.ink)replayChartText(ctx,op);
+    else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
     else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
     else if(op.type==='fillRect'||op.type==='strokeRect')ctx[op.type](r.x,r.y,r.width,r.height);
@@ -340,7 +340,38 @@ function replayAstroTemperature(ctx,op){
 
 // Measure at readable nominal sizes, then scale the whole ink block if needed.
 // This avoids requesting sub-point fonts from the native Canvas bridge.
-function replayChartText(ctx,op){
+// Actual painted titles may overflow the chart, never the widget viewport.
+// Font size, title spelling, and row-center stay unchanged when this happens.
+function replayOverflowChartTitle(ctx,op,canvasWidth){
+  const {rect,ink}=op,nominal=op.font??op.state.font;
+  const pad=Math.min(1.5,rect.width/8),size=Math.min(nominal.size,rect.height-2);
+  if(!(size>0)||!op.text)return;
+  ctx.save();ctx.font=canvasFont({...nominal,size});ctx.textAlign="left";ctx.textBaseline="middle";
+  const full=String(op.text),m=ctx.measureText(full);
+  const bl=Number(m.actualBoundingBoxLeft),br=Number(m.actualBoundingBoxRight);
+  const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
+  const left=measured?-bl:0,right=measured?br:(Number.isFinite(m.width)?m.width:size*0.60*[...full].length);
+  const spills=right-left>rect.width-2*pad;
+  const x=spills?rect.x+pad-left:op.point.x-(left+right)/2;
+  ctx.textBaseline="alphabetic";const baseline=ctx.measureText(full);ctx.textBaseline="middle";
+  const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
+  const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
+    (asc!==Number(baseline.actualBoundingBoxAscent)||desc!==Number(baseline.actualBoundingBoxDescent));
+  const y=op.point.y-(relative?(desc-asc)/2:0);
+  ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,(spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
+  const outline=spills?(ink.overflowOutline??ink.outline):ink.outline;
+  if(outline){
+    ctx.fillStyle=outline;
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(full,x+dx,y+dy);
+  }
+  ctx.fillStyle=ink.color;ctx.fillText(full,x,y);
+  const prefix=ink.priorityPrefix?.trim();
+  if(prefix&&full.startsWith(prefix)){ctx.fillStyle="#FF453A";ctx.fillText(prefix,x,y);}
+  ctx.restore();
+}
+
+function replayChartText(ctx,op,canvasWidth){
+  if(op.ink.overflowRight)return replayOverflowChartTitle(ctx,op,canvasWidth);
   const {rect,ink}=op,nominal=op.font??op.state.font;
   if(rect.width<=0||rect.height<=0||!op.text)return;
   ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,rect.width,rect.height);ctx.clip();

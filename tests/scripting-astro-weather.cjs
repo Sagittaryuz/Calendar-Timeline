@@ -73,6 +73,13 @@ function paint(d,image){
  }
  const drops=ops.filter(isRainDropStack);
  assert(drops.length>0);
+ const stripes=ops.filter(o=>o.type==="fillRect"&&o.state.fill.hex.toUpperCase()==="FFD000"&&near(o.rect.y,g.divider)&&near(o.rect.height,g.lineHeight));
+ assert(stripes.length>0);
+ const candidates=drops.filter(o=>stripes.some(p=>o.path[0][1]>=p.rect.x&&o.path[0][1]<=p.rect.x+p.rect.width));
+ assert(candidates.length>0,"Fixture contains real overlaps of falling drops and solar line");
+ for(const o of candidates)for(const p of stripes.filter(p=>o.path[0][1]>=p.rect.x&&o.path[0][1]<=p.rect.x+p.rect.width))
+   assert(ops.indexOf(o)<ops.indexOf(p),"Paint the solar stripe in front of the drop");
+ assert(Math.min(...bolts.map(o=>ops.indexOf(o)))>Math.max(...stripes.map(o=>ops.indexOf(o))),"Lightning stays in the independent front cloud layer");
  const stable=compile(execFileSync('git',['show','1463dbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  const previous=await stable(host,config(build(true)));
  const dropGeometry=arr=>arr.map(o=>{const origin=o.path[0][2];return o.path.map(([op,...args])=>[op,...args.map((v,i)=>i%2?Math.round((v-origin)*1e7)/1e7:v)]);});
@@ -133,38 +140,41 @@ function paint(d,image){
    assert(Math.abs((l+r+1)/2-50)<0.85&&Math.abs((t+b+1)/2-50)<0.85,JSON.stringify({txt,l,r,t,b}));
    assert(Math.hypot(Math.max(50-l,r+1-50),Math.max(50-t,b+1-50))<radius);
  }
- // Read actual rasterized pixels in all chart text modes off-device.
- for(const [str,w,mode] of [['REUNIÃO',150,'event'],['Agência • Lembrete',170,'reminder'],['ANA (28)',160,'birthday'],['+3',48,'overflow'],['TÍTULO MUITO LONGO',78,'event'],['PlanejamentoExtraordinário e reunião final',100,'event'],['MMMMMMMMMMMMMMMMMMMMMMMMMMMMWWWWW',20,'event'],['ANA E BRUNO E CARLOS E DÉBORA E ÉRICA (35)',65,'birthday'],['gQ, São Luís',135,'metadata']]){
-   const c=createCanvas(220,106),x=c.getContext('2d'),ctx=new d.DrawContext();
-   const rect=new d.Rect(110-w/2,34,w,38);const font=d.Font.blackRoundedSystemFont(26);
-   if(mode==='birthday')ctx.drawBirthdayTitle(str,rect,font);
-   else ctx.drawChartText(str,rect,font,{color:'#E22AC7',outline:mode==='event'?'#121212':undefined});
+ // Compare actual marked pixels and individual draws with the chart boundary.
+ for(const [str,w,mode,spill] of [
+   ["REUNIÃO",160,"event",false],["Agência • Lembrete",58,"reminder",true],
+   ["ANA (28)",160,"birthday",false],["+3",48,"overflow",false],
+   ["TÍTULO MUITO LONGO",78,"event",true],["PlanejamentoExtraordinário e reunião final",100,"event",true],
+   ["ANA E BRUNO E CARLOS E DÉBORA E ÉRICA (35)",65,"birthday",true],["gQ, São Luís",180,"metadata",false],
+ ]){
+   const c=createCanvas(1200,106),x=c.getContext("2d"),ctx=new d.DrawContext();
+   const rect=new d.Rect(90,34,w,38),font=d.Font.blackRoundedSystemFont(26),color="#e22ac7";
+   if(mode==="birthday")ctx.drawBirthdayTitle(str,rect,font);
+   else ctx.drawChartText(str,rect,font,{color,overflowRight:mode==="event"||mode==="reminder",outline:mode==="event"?"#121212":undefined});
    const traced=bridge(x),drawn=[];
    const instrumented=new Proxy(traced,{get(o,k){
-     if(k==='fillText')return (text,...args)=>{
-       const m=o.measureText(text),tr=x.getTransform();
-       if(mode==='birthday'||x.fillStyle!=='#121212')drawn.push(text);
-       if(Number.isFinite(m.actualBoundingBoxLeft)&&Number.isFinite(m.actualBoundingBoxRight)){
-         const l=(args[0]-m.actualBoundingBoxLeft)*tr.a+tr.e,r=(args[0]+m.actualBoundingBoxRight)*tr.a+tr.e;
-         assert(l>=rect.x-0.01&&r<=rect.x+rect.width+0.01,'No ink clipped at either side');
-       }
+     if(k==="fillText")return (text,...args)=>{
+       if(x.fillStyle.toLowerCase()===(mode==="birthday"?"#222033":color))drawn.push({text,font:x.font});
        o.fillText(text,...args);
      };
      return o[k];
    }});
-   d.replay(instrumented,ctx.ops,220,106,220,106,()=>null);
-   assert.equal(drawn.join('').replace(/\s+/g,''),str.replace(/\s+/g,''),'Every glyph of the title is drawn, in order');
-   const {data}=x.getImageData(0,0,220,106);let l=220,r=-1,t=106,b=-1;
-   for(let i=0;i<220*106;i++)if(data[i*4+3]>100){l=Math.min(l,i%220);r=Math.max(r,i%220);t=Math.min(t,Math.floor(i/220));b=Math.max(b,Math.floor(i/220));}
+   d.replay(instrumented,ctx.ops,1200,106,1200,106,()=>null);
+   assert.deepEqual(drawn.map(o=>o.text),[str],"The full text is drawn once on one line");
+   if(spill)assert(drawn[0].font.includes("26px"),"A narrow chart never reduces title font size");
+   const {data}=x.getImageData(0,0,1200,106);let l=1200,r=-1,t=106,b=-1;
+   for(let i=0;i<1200*106;i++)if(data[i*4+3]>100){l=Math.min(l,i%1200);r=Math.max(r,i%1200);t=Math.min(t,Math.floor(i/1200));b=Math.max(b,Math.floor(i/1200));}
    assert(r>l&&b>=t,JSON.stringify({str,l,r,t,b}));
-   assert(l>=rect.x&&r<rect.x+rect.width&&t>=rect.y&&b<rect.y+rect.height, 'No drawn glyph extends outside the block');
-   assert(Math.abs((l+r+1)/2-110)<1.8&&Math.abs((t+b+1)/2-53)<1.8,JSON.stringify({str,l,r,t,b}));
+   assert(l>=rect.x&&t>=rect.y&&b<rect.y+rect.height,"Titles never leave their own row or start left of the chart");
+   if(spill)assert(r>=rect.x+rect.width+4,"Visible glyphs flow beyond the right edge of the chart");
+   else assert(r<rect.x+rect.width&&Math.abs((l+r+1)/2-(rect.x+rect.width/2))<1.8,"A fitting title stays centered in its chart");
+   assert(Math.abs((t+b+1)/2-53)<1.8,JSON.stringify({str,l,r,t,b}));
  }
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.66',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • títulos completos e centralizados, também em charts estreitos',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.67',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • títulos inteiros em uma linha, seguindo à direita do gráfico',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
    cx.fillStyle='#C8D6E5';cx.fillText('Os gráficos ocupam a faixa até logo acima da legenda das horas.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));

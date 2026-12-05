@@ -8555,6 +8555,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
   // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
   drawTimelineRainOverlay(ctx, hourlyWeather);
+  // A linha passa à frente das gotas. Nuvens e raios mantêm sua camada e posição.
+  if (SETTINGS.showSolarGlow) drawSolarStripe(ctx);
   drawWeatherAlongDivider(ctx, hourlyWeather, astroTicks);
   if (!loadError) {
     // As linhas de início mantêm sua ordem sobre os charts e a chuva.
@@ -9112,27 +9114,6 @@ function drawFixedDaylightGlow(ctx, weather) {
         );
       }
 
-      // Linha solar única sobre a borda do grid. Ela fica exatamente em
-      // lineY; o preenchimento abaixo continua sem faixas adicionais.
-      ctx.setFillColor(
-        new Color(
-          "#FFD000",
-          Math.min(
-            1,
-            (0.22 + 0.77 * slice.daylightStrength) *
-              SETTINGS.solarGlowIntensity
-          )
-        )
-      );
-      ctx.fillRect(
-        new Rect(
-          slice.x - 1,
-          lineY,
-          slice.width + 3,
-          solarLineThickness()
-        )
-      );
-
       // O gradiente contínuo fornece a intensidade abaixo da linha, sem
       // retângulos sobrepostos com bordas rígidas.
     }
@@ -9163,6 +9144,35 @@ function drawFixedDaylightGlow(ctx, weather) {
           )
         );
       }
+    }
+  }
+}
+
+function drawSolarStripe(ctx) {
+  const lineY = solarLineY();
+  for (const interval of visibleDaylightIntervals()) {
+    for (const slice of daylightSlices(interval)) {
+      // Linha solar única sobre a borda do grid. Ela fica exatamente em
+      // lineY; o preenchimento abaixo continua sem faixas adicionais.
+      ctx.setFillColor(
+        new Color(
+          "#FFD000",
+          Math.min(
+            1,
+            (0.22 + 0.77 * slice.daylightStrength) *
+              SETTINGS.solarGlowIntensity
+          )
+        )
+      );
+      ctx.fillRect(
+        new Rect(
+          slice.x - 1,
+          lineY,
+          slice.width + 3,
+          solarLineThickness()
+        )
+      );
+
     }
   }
 }
@@ -11727,16 +11737,16 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   const inkStyle=emphasizedEventText
     ? {color:emphasizedTextColor,outline:emphasizedOutlineColor}
     : {color:"#FFFFFF",outline:"#101016"};
-  if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
-    const titleSpace=right>left?textRect(left,right-left):textRect(visibleLeft,visibleRight-visibleLeft);
-    labelCtx.drawChartText(visibleTitle,titleSpace,Font.blackRoundedSystemFont(titleFontSize),
-      {...inkStyle,priorityPrefix});
-  }
   if (statusWidth>0 && innerRight-statusWidth>=innerLeft)
     labelCtx.drawChartText(statusText,textRect(innerRight-statusWidth,statusWidth),Font.blackRoundedSystemFont(statusFontSize),inkStyle);
   if (metadataWidth>0 && right>=innerLeft)
     labelCtx.drawChartText(metadataText,textRect(right,metadataWidth),Font.blackRoundedSystemFont(metadataFontSize),
       emphasizedEventText?inkStyle:{color:"#FFCDD1"});
+  if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
+    const titleSpace=right>left?textRect(left,right-left):textRect(visibleLeft,visibleRight-visibleLeft);
+    labelCtx.drawChartText(visibleTitle,titleSpace,Font.blackRoundedSystemFont(titleFontSize),
+      {...inkStyle,priorityPrefix,overflowRight:true});
+  }
 }
 
 function birthdayChartTitle(item) {

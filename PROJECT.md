@@ -192,3 +192,9 @@ Discos do Sol, da Lua e dos eclipses agora têm o mesmo diâmetro, igual ao da L
 
 Textos de charts completos, centralizados e contidos na sua área. Quando uma linha fica estreita, o rótulo pode usar até três linhas e encolher proporcionalmente, sem reticências nem perda de caracteres. Em blocos extremamente finos, o texto pode ficar pequeno. Aniversários seguem a mesma regra; faixa do clima e limite de cinco charts mantidos.
 A grade de charts agora termina logo acima da legenda de horas, reaproveitando a área anteriormente reservada à curva térmica, sem sobreposição à régua.
+
+## Scripting 0.3.67
+
+Títulos de eventos, lembretes e aniversários ficam inteiros em uma linha. Permanecem centrados no bloco quando cabem; quando não cabem, começam no bloco e seguem à direita, mantendo tamanho e centro vertical. Só a borda física do widget limita o que aparece na tela. Mantidos horários, altura máxima dos cinco charts e alinhamento dos astros.
+
+A linha solar é pintada sobre as gotas de chuva, sem alterar horários, intensidade nem a camada separada de raios sob as nuvens.
