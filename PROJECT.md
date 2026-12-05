@@ -183,3 +183,7 @@ Virada sem o círculo inferior de dia da semana e sem aro lunar, com divisória 
 ## Scripting 0.3.64
 
 Restaurada a escala dos astros da 0.3.62; temperaturas fitadas e centralizadas por geometria vetorial no disco, evitando o deslocamento visto no iPhone. Nuvens ficam no tamanho maior da 0.3.63. Títulos, indicadores e aniversários são centralizados no espaço interno de seus charts; rótulos longos se ajustam e são abreviados somente quando necessário. A virada sem círculos, a altura e o teto de cinco charts permanecem.
+
+## Scripting 0.3.65
+
+Discos do Sol, da Lua e dos eclipses agora têm o mesmo diâmetro, igual ao da Lua da 0.3.64. Cada astro e sua temperatura usam o centro comum entre o topo do painel e a faixa de nuvens, no eixo de seu horário. Os traços de horizonte do nascer e do pôr do sol foram retirados; ficam apenas os raios simétricos. Linha solar, chuva, nuvens e charts preservados.

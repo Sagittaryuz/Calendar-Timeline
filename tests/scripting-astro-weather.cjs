@@ -3,7 +3,7 @@ const {execFileSync}=require('node:child_process');
 const {createCanvas}=require('@napi-rs/canvas');
 const {compile,fixture,flatten,raw}=require('./scripting-rolling.cjs');
 const {isRainDropStack}=require('./scripting-rain-drops.cjs');
-const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),strip:weatherStripBottomY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,frameBottom:currentDayFrameMetrics().bottomLineCenterY,fontSize:hourLegendFontSize(),selected:selectedItems,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours(),font:hourLegendFontForTick(tick).name}))},temporal:'));
+const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),strip:timelineAstroSlotY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,frameBottom:currentDayFrameMetrics().bottomLineCenterY,fontSize:hourLegendFontSize(),selected:selectedItems,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours(),font:hourLegendFontForTick(tick).name}))},temporal:'));
 const H=3600000,near=(a,b)=>Math.abs(a-b)<1e-6;
 const label=o=>o.type==='astroTemperature';
 const bolt=o=>o.type==='fillPath'&&o.state.fill.hex.toUpperCase()==='FFD778';
@@ -32,13 +32,19 @@ function paint(d,image){
  const config=hours=>options(now,[],{hourlyWeather:{hours,daily:{}}});
  const [dry,mixed,missing]=await Promise.all([build(false),build(true),[]].map(h=>render(host,config(h))));
  const ops=flatten(mixed.image),labels=ops.filter(label),g=mixed.geo;
- assert(near(g.size,44*510/484),'Restore the earlier astro diameter');
+ assert(near(g.size,44*510/484),'Exactly the previous lunar diameter for every disc');
+ assert(near(g.center,(g.strip.top+g.strip.bottom)/2),'Astros are centered between the inner frame and the actual cloud edge');
+ assert(g.center-g.size/2*1.15>g.strip.top&&g.center+g.size/2*1.15<g.strip.bottom,'Even the solar corona remains clear of both edges');
+ assert(!ops.some(p=>p.type==='strokePath'&&['9ED8ED','E69178'].includes(p.state.stroke.hex.toUpperCase())),'No dawn or dusk horizon strokes');
  assert.equal(labels.length,13,'Each visible astro gets one reading, including midnight');
  for(const o of labels){
    assert(near(o.point.y,g.center));
+   assert(near(o.radius,g.size/2));
    assert.equal(labels.filter(x=>near(x.point.x,o.point.x)).length,1);
    const tick=g.ticks.find(t=>near(t.x,o.point.x));
    assert(tick);
+   const step=g.ticks[1].x-g.ticks[0].x;
+   assert(near(o.point.x,((tick.x-step/2)+(tick.x+step/2))/2),'The icon center matches its civil-time cell');
    assert.equal(o.font.name,tick.font,'Exact same face and weight as the time legend for this hour');
    assert.equal(o.font.size,g.fontSize,'Registered the corresponding hour scale and font weight');
    assert.equal(o.text,(readings[tick.hour]??18)+'°');
@@ -104,6 +110,7 @@ function paint(d,image){
    const {example}=await hook(host,config(build(false)));
    assert.equal(example.filter(label).length,1);
    assert(example.find(label).outline,'Eclipse contrast uses a type outline');
+   assert(near(example.find(label).radius,g.size/2),'Eclipse uses the same disk size');
  }
  const radar=build(false);radar[7].rainIntervals=[{timestamp:+now+7*H,coveredMinutes:15,storm:true,rainMM:0,rainRate:0}];
  assert.equal(flatten((await render(host,config(radar))).image).filter(bolt).length,1,'Radar storm between printed hours is visible once');
@@ -139,8 +146,8 @@ function paint(d,image){
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.64',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • astros na escala anterior • textos centralizados nos blocos',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.65',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • discos iguais e centrados • sem traço sob o sol',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
    cx.fillStyle='#C8D6E5';cx.fillText('A virada conecta diretamente à moldura, sem círculos.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));

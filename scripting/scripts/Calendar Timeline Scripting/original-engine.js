@@ -6825,17 +6825,23 @@ function weatherIconSize() {
   return WEATHER_ICON_SIZE_24H;
 }
 
-function weatherIconCenterY() {
-  return ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT;
+function timelineAstroSlotY() {
+  // Use the inside edge of the white divider, not the canvas origin.
+  const top = dayBoundaryMoonBorderTopY()-CANVAS.timelineTop+todayFrameLineWidth()/2;
+  const bottom = solarLineY()+solarLineThickness()/2-16*dividerCloudScale();
+  return {top,bottom};
 }
 
+function weatherIconCenterY() {
+  const {top,bottom}=timelineAstroSlotY();
+  return (top+bottom)/2;
+}
+
+function dividerCloudScale() { return scaleVertical(66)/128; }
+
 function dayBoundaryMoonBorderTopY() {
-  // Coordenada global do topo do disco lunar, sem aro.
-  return (
-    CANVAS.timelineTop +
-    weatherIconCenterY() -
-    weatherIconSize() / 2
-  );
+  // Keep the header/grid seam at its published coordinate when icons move.
+  return CANVAS.timelineTop + ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT - weatherIconSize()/2;
 }
 
 function dayBoundaryAstroOuterRadius() {
@@ -6855,7 +6861,9 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
 
 // Preserve the divider and the origin/scale of the falling raindrops.
 function solarLineY() {
-  return weatherAstroBaseY() + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
+  // The divider and rain origin are fixed independently of the astro center.
+  const publishedAstroBase = ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT + weatherIconSize()/2;
+  return publishedAstroBase + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
 }
 
 function solarLineThickness() {
@@ -7299,73 +7307,6 @@ function drawWeatherWaveLine(
   ctx.strokePath();
 }
 
-function drawSunriseSunsetGlyph(
-  ctx,
-  centerX,
-  centerY,
-  size,
-  kind
-) {
-  const sunrise = kind === "sunrise";
-  const sunColor = "#FFDE00";
-  const horizonColor = sunrise ? "#64D2FF" : "#FF453A";
-  const radius = weatherSunRadius(size);
-  const sunCenterY = centerY + (sunrise ? size * 0.05 : -size * 0.03);
-
-  if (sunrise) {
-    // Raios amarelos acima do mesmo disco usado pelo Sol principal.
-    for (let index = 0; index < 5; index++) {
-      const angle = Math.PI + Math.PI * (index + 1) / 6;
-      const inner = radius * 1.30;
-      const outer = radius * 1.82;
-      drawWeatherPathSegment(
-        ctx,
-        centerX + Math.cos(angle) * inner,
-        sunCenterY + Math.sin(angle) * inner,
-        centerX + Math.cos(angle) * outer,
-        sunCenterY + Math.sin(angle) * outer,
-        sunColor,
-        Math.max(1.2, size * 0.045)
-      );
-    }
-  }
-
-  // O Sol permanece 90% visível; apenas uma pequena faixa inferior
-  // continua recortada para indicar a transição no horizonte.
-  drawWeatherHalfSun(
-    ctx,
-    centerX,
-    sunCenterY,
-    radius,
-    sunColor,
-    0.90
-  );
-
-  // Duas listras retas abaixo do Sol. Elas representam o horizonte,
-  // sem o efeito ondulado de reflexo da água.
-  const horizonLines = sunrise
-    ? [
-        [0.38, 0.76],
-        [0.52, 0.46],
-      ]
-    : [
-        [0.36, 0.74],
-        [0.50, 0.42],
-      ];
-
-  for (const [offset, width] of horizonLines) {
-    drawWeatherPathSegment(
-      ctx,
-      centerX - size * width / 2,
-      centerY + size * offset,
-      centerX + size * width / 2,
-      centerY + size * offset,
-      horizonColor,
-      Math.max(1.4, size * 0.05)
-    );
-  }
-}
-
 function drawWeatherSnowflake(
   ctx,
   centerX,
@@ -7769,32 +7710,16 @@ function timelineAstroPalette(temperature, moon) {
   };
 }
 
-function timelineSunRadius(size) { return size * 0.38; }
+function timelineSunRadius(size) { return size / 2; }
 
 function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
-  const radius = timelineSunRadius(size);
-  if (!horizon) {
-    drawSunBurst(ctx, x, y, radius, palette.core, palette.rays, 1.30);
-    return;
-  }
-  // Start/end-of-day glyphs use the same disk and text anchor. The
-  // horizon is a separate stroke, outside the temperature/solar disc.
-  for (let i = 0; i < 5; i++) {
-    const angle = Math.PI * (1 + (i + 1) / 6);
-    drawWeatherPathSegment(ctx,
-      x + Math.cos(angle) * radius * 1.11, y + Math.sin(angle) * radius * 1.11,
-      x + Math.cos(angle) * radius * 1.31, y + Math.sin(angle) * radius * 1.31,
-      palette.rays, scaleVertical(1.5));
-  }
-  ctx.setFillColor(new Color(palette.core, 1));
-  ctx.fillEllipse(new Rect(x - radius, y - radius, radius * 2, radius * 2));
-  drawWeatherPathSegment(ctx, x - radius * 1.12, y + radius + scaleVertical(2),
-    x + radius * 1.12, y + radius + scaleVertical(2),
-    horizon === "sunrise" ? "#9ED8ED" : "#E69178", scaleVertical(1.7));
+  // Short, symmetric rays keep even the dawn/dusk silhouette centered;
+  // only the disc and rays are painted, with no horizon stroke.
+  drawSunBurst(ctx,x,y,timelineSunRadius(size),palette.core,palette.rays,horizon?1.10:1.15);
 }
 
 function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
-  const centerX = timeToX(tick), centerY = weatherIconCenterY();
+  const centerX = timelineLegendCenterX(tick), centerY = weatherIconCenterY();
   const size = weatherIconSize();
   if (!weatherIconIntersectsTimeline(centerX, dayBoundaryAstroOuterRadius())) return;
   const hour = tick.getHours();
@@ -7818,7 +7743,7 @@ function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
 
   if (temperature != null) {
     ctx.drawAstroTemperature(Math.round(temperature) + "°", new Point(centerX, centerY),
-      moon ? size / 2 : timelineSunRadius(size), moon || showEclipse, hourLegendFontForTick(tick));
+      size / 2, moon || showEclipse, hourLegendFontForTick(tick));
   }
 }
 
@@ -7840,21 +7765,21 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
   const stormTimes = [...storms];
   // This layer is aligned to the timeline, not attached to a sun/moon.
   const cloudY = solarLineY() + solarLineThickness() / 2;
-  const size = scaleVertical(66); // Keep the enlarged cloud independent of astro size.
+  const maxCloudScale = dividerCloudScale();
   for (const {tick, forecast} of ticks) {
     const x = timeToX(tick);
-    if (!weatherIconIntersectsTimeline(x, size / 2)) continue;
+    if (!weatherIconIntersectsTimeline(x, 41 * maxCloudScale)) continue;
     const state = weatherOverlayState(forecast);
     const storm = state.storm || stormTimes.some(time => time >= +tick - halfStep && time < +tick + halfStep);
     if (state.cloud || storm) {
-      const scale = size / 128 * (state.denseCloud || storm ? 1 : 0.88);
+      const scale = maxCloudScale * (state.denseCloud || storm ? 1 : 0.88);
       // The visible cloud spans y=0..32 in its 34-unit icon box.
       drawStripCloud(ctx, x + 1.5 * scale, cloudY + scale, scale, state.rain || storm);
       if (storm) drawTimelineLightning(ctx, x, cloudY + 15 * scale);
     }
-    if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), size * 0.12, "#64D2FF");
-    if (state.fog) drawWeatherFog(ctx, x, cloudY, size * 0.40);
-    if (state.wind) drawWeatherWind(ctx, x, cloudY, size * 0.40);
+    if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), maxCloudScale * 128 * 0.12, "#64D2FF");
+    if (state.fog) drawWeatherFog(ctx, x, cloudY, maxCloudScale * 128 * 0.40);
+    if (state.wind) drawWeatherWind(ctx, x, cloudY, maxCloudScale * 128 * 0.40);
   }
 }
 
