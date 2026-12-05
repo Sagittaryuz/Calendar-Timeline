@@ -7,6 +7,7 @@ async function main(){
   try{
     if(Script.queryParameters.refresh==='1'){
       await refreshFromWidget({
+        today:new Date(),
         prepare:(isCurrent:()=>boolean)=>loadModel({background:true,prepareOnly:true,shouldPersist:isCurrent}),
         reload:()=>Widget.reloadAll(),open:(url:string)=>Safari.openURL(url),
         failed:()=>Storage.set('widget-tap-diagnostic',{at:Date.now(),state:'refresh-failed-or-timeout'})
@@ -47,7 +48,7 @@ function Screen(){
       <Text>Calendário: {!model?'aguardando consulta':model.sourceStatus.schedule?.event===false?'acesso não confirmado':'consultado'}. Lembretes: {!model?'aguardando consulta':model.sourceStatus.schedule?.reminder===false?'acesso não confirmado':'consultado'}.</Text>
       <Text>A faixa dos dias acompanha a timeline. A timeline acompanha o horário atual em cada atualização permitida pelo iOS. Os quadros não selecionam outro dia.</Text>
       <Text>Eventos e lembretes são consultados novamente a cada execução. A atualização automática é solicitada após 1 minuto, sujeita ao iOS.</Text>
-      <Text>Até a borda inferior do último chart, o toque consulta a agenda e solicita a atualização antes de abrir o Calendário. A região inferior abre o Weathergraph quando instalado. A atualização normal continua sujeita ao iOS.</Text>
+      <Text>Acima da linha solar, o toque abre o Weathergraph quando instalado. Abaixo, atualiza a agenda local e abre o Calendário na data de hoje quando o iOS aceita a navegação por data.</Text>
       <Text>Esta versão ainda exige conferência visual e teste dos toques na Tela de Início.</Text>
       <Text>Último diagnóstico do Canvas: {JSON.stringify(Storage.get('canvas-diagnostic'))??'sem registro'}. A primeira camada concluída não comprova o desenho inteiro.</Text>
       <Text>Último diagnóstico do widget: {Storage.get<any>('widget-diagnostic')?.error??Storage.get<any>('widget-diagnostic')?.phase??'sem registro'}.</Text>

@@ -206,3 +206,7 @@ Adiciona o marcador 0h sobre o eixo da divisória na régua inferior. Usa a mesm
 ## 0.3.69 — grade, moldura e nuvens
 
 A grade horária começa na linha solar. A divisória contínua da meia-noite une o quadro de hoje à moldura inferior, atrás da Lua, sem ocultar a temperatura nem o 0h. Nuvens na linha solar ficam 10% maiores e mais opacas; aparecem com condição de nuvem/precipitação ou cobertura relevante no próprio dia, nunca só por probabilidade isolada. Validação em Canvas simulado; iPhone físico não verificado.
+
+## 0.3.70 — temperaturas em negrito e toques na linha solar
+
+A renderização vetorial das temperaturas usa traço em negrito, preservando centro, diâmetro, contraste e legenda de horas. Acima do centro da faixa solar abre Weathergraph; na linha e abaixo abre Calendário, com a data do toque e abertura simples se o iOS rejeitar o link datado. O recarregamento local limitado permanece. Testes com agenda sintética, escala de iPhone/iPad e Canvas de desktop; abertura em iPhone físico pendente.

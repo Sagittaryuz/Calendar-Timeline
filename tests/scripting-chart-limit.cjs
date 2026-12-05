@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {fixture,compile,flatten,raw} = require('./scripting-rolling.cjs');
 const render = compile(raw.replace('return {temporal:',
-  `return {selected:selectedItems,band:{top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),legendTop:CANVAS.timelineTop+dayChangeLegendCenterY()-bottomHourLegendTextHeight()/2,legendGap:scaleVertical(4),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
+  `return {selected:selectedItems,band:{solarY:CANVAS.timelineTop+solarLineY()+solarLineThickness()/2,top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),legendTop:CANVAS.timelineTop+dayChangeLegendCenterY()-bottomHourLegendTextHeight()/2,legendGap:scaleVertical(4),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
 const at = (day,h=0,m=0) => new Date(2026,11,day,h,m);
 const event = (id,start,end,extra={}) => ({
   kind:'event',identifier:id,title:id,start,end,color:'#2288EE',...extra
@@ -21,7 +21,7 @@ function assertFullHeight(model) {
     assert(model.touchSplit.charts.some(rect=>Math.abs(rect.y-y)<1e-6 &&
       Math.abs(rect.height-(rowHeight-gap))<1e-6),`Lane ${i+1} uses its full height except the gutter`);
   }
-  near(model.touchSplit.y,bottom-gap/2);
+  near(model.touchSplit.y,model.band.solarY);
 }
 
 (async()=>{

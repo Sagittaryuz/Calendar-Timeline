@@ -12,7 +12,7 @@ const instrumented=raw.replace('return {temporal:', `return {strokeProbe:{
   drawFrame:drawCurrentDayFrameOverlay,
   drawDivider:drawCurrentDayBoundaryVerticalOverlay,
   bottom:currentDayFrameMetrics().bottomLineCenterY,
-  chartBottom:CANVAS.timelineTop+timelineChartBottom(),
+  solarCenter:CANVAS.timelineTop+solarLineY()+solarLineThickness()/2,
   framePath:currentDayOutlinePath().commands,
   width:CANVAS.width,
   height:CANVAS.height,
@@ -43,8 +43,8 @@ function pathPoints(path){
       'All seven header card positions and dimensions are unchanged');
     for(const key of ['hourLegend','thermalBand','windowStart','windowEnd'])
       assert.deepEqual(model[key],before[key],`${key} layout remains unchanged`);
-    assert.deepEqual(model.touchSplit,{...before.touchSplit,y:probe.chartBottom},
-      'Touch boundary follows the enlarged astro band and full-height charts');
+    assert.deepEqual(model.touchSplit,{...before.touchSplit,y:probe.solarCenter,source:"solar-line"},
+      'Touch boundary follows the center of the painted solar stripe');
     const headerLayout=image=>flatten(image).filter(o=>o.type==='header').map(o=>({
       slotIndex:o.slotIndex,isToday:o.isToday,rect:o.rect,frame:o.frame,
       titlePoint:o.title.point,wordPoint:o.word.point,numberPoint:o.number.point,

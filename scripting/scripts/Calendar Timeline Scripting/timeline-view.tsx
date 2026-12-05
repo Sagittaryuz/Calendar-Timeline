@@ -11,16 +11,18 @@ export function timelineLayout(modelWidth:number,modelHeight:number,width:number
 }
 export function timelineTouchRegions(model:any){
   const split=Math.max(0,Math.min(model.height,Number(model.touchSplit?.y)))
-  if(!Number.isFinite(split))throw Error('Geometria dos charts ausente para os toques.')
-  return [{target:'calendar',url:'scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1',x:0,y:0,width:model.width,height:split},
-    {target:'weathergraph',url:WEATHERGRAPH_URL,x:0,y:split,width:model.width,height:model.height-split}]
+  if(!Number.isFinite(split))throw Error('Posição da linha solar ausente para os toques.')
+  return [{target:'weathergraph',url:WEATHERGRAPH_URL,x:0,y:0,width:model.width,height:split},
+    {target:'calendar',url:'scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1',x:0,y:split,width:model.width,height:model.height-split}]
 }
 export function TimelineView({model,width,height,extraLarge=false}:{model:any;width:number;height:number;extraLarge?:boolean}){
-  const layout=timelineLayout(model.width,model.height,width,height,extraLarge),{sx,sy}=layout
+  const layout=timelineLayout(model.width,model.height,width,height,extraLarge),{sy}=layout
   return <ZStack alignment="topLeading" frame={{width,height}} clipped widgetBackground="#0A0A0B">
     <ZStack frame={{width:layout.width,height:layout.height}} position={{x:width/2,y:height/2}}><GraphView image={model.image} width={layout.width} height={layout.height}/></ZStack>
     {timelineTouchRegions(model).map(region=>{
-      const frame={width:region.width*sx,height:region.height*sy},position={x:layout.left+(region.x+region.width/2)*sx,y:layout.top+(region.y+region.height/2)*sy}
+      const top=region.y===0?0:layout.top+region.y*sy
+      const end=region.y+region.height===model.height?height:layout.top+(region.y+region.height)*sy
+      const frame={width,height:end-top},position={x:width/2,y:(top+end)/2}
       return region.url?<Link key={region.target} url={region.url} accessibilityLabel={region.target==='calendar'?'Abrir Calendário':'Abrir Weathergraph'} frame={frame} position={position}>
         <Rectangle fill="black" opacity={0.001} frame={frame}/>
       </Link>:null

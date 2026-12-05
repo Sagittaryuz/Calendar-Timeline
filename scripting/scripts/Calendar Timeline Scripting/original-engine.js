@@ -569,10 +569,9 @@ const legendHeight=legendTextHeight()+scaleVertical(8);
 const legendY=Math.max(0,CANVAS.timelineTop+dayChangeLegendCenterY()-legendHeight/2);
 // Keep the reserved lower strip for the existing hit geometry, grid and birthdays.
 const thermalY=CANVAS.timelineTop+thermalTemperatureLabelTopY();
-const chartFallbackBottom=CANVAS.timelineTop+timelineChartBottom();
-const chartBottom=renderedChartRects.length?Math.max(...renderedChartRects.map(r=>r.y+r.height)):chartFallbackBottom;
-const touchSplitY=Math.max(0,Math.min(CANVAS.height,chartBottom));
-return {temporal:{rolling:rollingToday,focusDay:dateKey(focusDay),midnightX:timeToX(addDays(startOfDay(windowStart),1)),rightBridge:currentDayRollingBridge()},touchSplit:{y:touchSplitY,source:renderedChartRects.length?'rendered-charts':'reserved-chart-block',charts:renderedChartRects},hourLegend:{x:CANVAS.plotLeft,y:legendY,width:timelineWidth(),height:Math.min(legendHeight,CANVAS.height-legendY)},
+const solarStripeCenterY=CANVAS.timelineTop+solarLineY()+solarLineThickness()/2;
+const touchSplitY=Math.max(0,Math.min(CANVAS.height,solarStripeCenterY));
+return {temporal:{rolling:rollingToday,focusDay:dateKey(focusDay),midnightX:timeToX(addDays(startOfDay(windowStart),1)),rightBridge:currentDayRollingBridge()},touchSplit:{y:touchSplitY,source:'solar-line',charts:renderedChartRects},hourLegend:{x:CANVAS.plotLeft,y:legendY,width:timelineWidth(),height:Math.min(legendHeight,CANVAS.height-legendY)},
   thermalBand:{x:CANVAS.plotLeft,y:thermalY,width:timelineWidth(),height:CANVAS.timelineTop+thermalBandBottomY()-thermalY},
   panel:{day:dateKey(windowStart),...titleScheduleCountsForDay(windowStart),freshness:loadResult.freshness,rows:selectedItems.slice(0,6).map(item=>({kind:item.kind,title:String(item.title??'').slice(0,120),time:item.isAllDay?'Dia todo':`${String(item.start.getHours()).padStart(2,'0')}:${String(item.start.getMinutes()).padStart(2,'0')}`}))},
   image: widget.backgroundImage, header, width: CANVAS.width, height: CANVAS.height,
@@ -7776,7 +7775,7 @@ function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
 
   if (temperature != null) {
     ctx.drawAstroTemperature(Math.round(temperature) + "°", new Point(centerX, centerY),
-      size / 2, moon || showEclipse, hourLegendFontForTick(tick));
+      size / 2, moon || showEclipse, new Font("SFMono-Bold", hourLegendFontSize()));
   }
 }
 

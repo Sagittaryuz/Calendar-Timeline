@@ -1,5 +1,13 @@
 // Prepare fresh local calendar/reminder data, request a widget reload, then open Calendar.
-export async function openCalendarFromWidget(open:(url:string)=>Promise<boolean>){
+const APPLE_EPOCH_MS=Date.UTC(2001,0,1)
+export function calendarTodayURL(now:Date){
+  return 'calshow:'+Math.floor((now.getTime()-APPLE_EPOCH_MS)/1000)
+}
+export async function openCalendarFromWidget(open:(url:string)=>Promise<boolean>,today?:Date){
+  // The date-specific route is best-effort; keep the generic launch on rejection.
+  if(today&&Number.isFinite(today.getTime())){
+    try{if(await open(calendarTodayURL(today)))return}catch{}
+  }
   if(!await open('calshow://'))throw Error('O iOS não conseguiu abrir o Calendário da Apple.')
 }
 export async function refreshFromWidget(host:any){
@@ -12,5 +20,5 @@ export async function refreshFromWidget(host:any){
   }catch(error){try{host.failed?.(error)}catch{}}
   finally{active=false;if(timer!==undefined)clearTimeout(timer)}
   try{host.reload()}catch(error){try{host.failed?.(error)}catch{}}
-  await openCalendarFromWidget(host.open)
+  await openCalendarFromWidget(host.open,host.today)
 }

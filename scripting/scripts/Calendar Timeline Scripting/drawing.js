@@ -321,7 +321,7 @@ function replayAstroTemperature(ctx,op){
     offset+=width+3.1;
   }
   if(!strokes.length)return;
-  const weight=op.font?.name==='SFMono-Regular'?1.45:1.72,halo=op.outline?0.43:0;
+  const weight=op.font?.name==='SFMono-Bold'?2.45:op.font?.name==='SFMono-Regular'?1.45:1.72,halo=op.outline?0.43:0;
   const scale=Math.min(op.radius*0.070,op.radius*0.92/(Math.hypot(right-left,bottom-top)/2+weight/2+halo));
   ctx.save();
   ctx.translate(op.point.x,op.point.y);ctx.scale(scale,scale);ctx.translate(-(left+right)/2,-(top+bottom)/2);

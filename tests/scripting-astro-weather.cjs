@@ -45,7 +45,7 @@ function paint(d,image){
    assert(tick);
    const step=g.ticks[1].x-g.ticks[0].x;
    assert(near(o.point.x,((tick.x-step/2)+(tick.x+step/2))/2),'The icon center matches its civil-time cell');
-   assert.equal(o.font.name,tick.font,'Exact same face and weight as the time legend for this hour');
+   assert.equal(o.font.name,'SFMono-Bold','Every astro uses bold numerals, independent of the hour legend');
    assert.equal(o.font.size,g.fontSize,'Registered the corresponding hour scale and font weight');
    assert.equal(o.text,(readings[tick.hour]??18)+'°');
    assert(ops.some(p=>p.type==='fillEllipse'&&near(p.rect.x+p.rect.width/2,o.point.x)&&
@@ -92,6 +92,21 @@ function paint(d,image){
  assert(!ops.some(o=>o.type==='strokeEllipse'&&o.state.stroke.hex==='FFFFFF'&&o.rect.width>=g.size),'No white midnight moon ring');
  const midnight=mixed.temporal.midnightX;
  const hour0=mixed.image.ops.find(o=>o.type==="text"&&o.text==="0h"&&o.state.text.hex==="A9A9B0");
+ for(const entry of [labels.find(o=>o.text==='38°'),labels.find(o=>o.text==='-9°')]){
+   assert(entry);
+   const raster=font=>{const c=createCanvas(64,64),x=c.getContext('2d');
+     d.replay(bridge(x),[{...entry,font:{...entry.font,name:font},point:{x:32,y:32}}],64,64,64,64,()=>null);
+     const rgba=x.getImageData(0,0,64,64).data,pts=[];
+     for(let i=0;i<64*64;i++)if(rgba[4*i+3]>128)pts.push([i%64,Math.floor(i/64)]);
+     return pts;
+   };
+   const bold=raster('SFMono-Bold'),regular=raster('SFMono-Regular');
+   assert(bold.length>regular.length*1.15,'Bold uses measurably thicker centered glyph strokes');
+   assert(bold.every(([x,y])=>Math.hypot(x+.5-32,y+.5-32)<entry.radius),'Bold and its outline fit the disc');
+   for(const axis of [0,1]){
+     const v=bold.map(p=>p[axis]);assert(Math.abs((Math.min(...v)+Math.max(...v)+1)/2-32)<1.5);
+   }
+ }
  const night=ops.find(o=>o.type==="text"&&o.text==="22h");
  assert(hour0&&night);
  assert.deepEqual(hour0.state.font,night.state.font);assert.deepEqual(hour0.state.text,night.state.text);
@@ -210,10 +225,10 @@ function paint(d,image){
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.69',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • ajustes na grade, moldura e nuvens',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.70',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • temperaturas em negrito',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
-   cx.fillStyle='#C8D6E5';cx.fillText('Grade na linha solar; moldura contínua e nuvens mais visíveis.',24,621);
+   cx.fillStyle='#C8D6E5';cx.fillText('Acima da linha solar: Weathergraph. Abaixo: Calendário de hoje.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));
  }
  console.log('PASS: centered temperatures including transitions, natural tint, detached clouds, forecast and radar thunder, and measured glyph fit.');
