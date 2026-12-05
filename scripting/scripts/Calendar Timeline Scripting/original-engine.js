@@ -3954,7 +3954,6 @@ async function renderWidget(items, loadError) {
   // no mesmo Path, em primeiro plano.
   drawCurrentDayFrameOverlay(contentCtx, items);
 
-  if (rollingToday) drawCurrentDayBoundaryVerticalOverlay(contentCtx);
   drawMidnightHourOnForeground(contentCtx);
 
   const finalImage=contentCtx.getImage();
@@ -5257,8 +5256,7 @@ function currentDayOutlinePath() {
     };
     for(let i=0;i<points.length;i++){
       const a=points[i],b=points[(i+1)%points.length];
-      // The existing foreground divider already spans astro -> weekday badge.
-      // Do not draw a second vertical stroke through the moon or badge text.
+      // The panel draws the continuous divider from this seam to the lower contour.
       if(isBody&&boundary<CANVAS.width-inset&&Math.abs(a.x-right)<epsilon&&Math.abs(b.x-right)<epsilon){last=null;continue;}
       if(sharedSpan&&Math.abs(a.y-bridgeY)<epsilon&&Math.abs(b.y-bridgeY)<epsilon){
         const lo=Math.min(a.x,b.x),hi=Math.max(a.x,b.x),[s0,s1]=sharedSpan;
@@ -5384,22 +5382,27 @@ function chartsCrossingDayBoundaryVerticalSpans(items, boundaryDate) {
     }, []);
 }
 
-function drawCurrentDayBoundaryVerticalOverlay(ctx) {
-  const {
-    boundaryX,
-    lineColor,
-  } = currentDayFrameMetrics();
-  const lineWidth = dayBoundaryLineWidth();
+function currentDayDividerBottomY(boundaryX, bottomLineCenterY) {
+  const inset = WIDGET_CONTOUR.strokeInset;
+  const x = Math.max(inset, Math.min(boundaryX, CANVAS.width - boundaryX));
+  const lower = widgetLeftContourPoints(inset).slice(65);
+  for (let i = 1; i < lower.length; i++) {
+    const a = lower[i - 1], b = lower[i];
+    if (x <= b.x) return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+  }
+  return bottomLineCenterY;
+}
 
-  const lineTop = CANVAS.timelineTop + weatherAstroBaseY();
-  const lineBottom = currentDayFrameMetrics().bottomLineCenterY;
-  const rasterWidth = Math.max(1, Math.round(lineWidth));
+function drawCurrentDayBoundaryVerticalOverlay(ctx, yOffset = 0) {
+  const { boundaryX, bridgeY, bottomLineCenterY } = currentDayFrameMetrics();
+  const lineBottom = currentDayDividerBottomY(boundaryX, bottomLineCenterY);
+  const rasterWidth = Math.max(1, Math.round(dayBoundaryLineWidth()));
   const rasterLeftX = Math.round(boundaryX - rasterWidth / 2);
-  // O traço contínuo fica acima de qualquer chart, inclusive os que
-  // atravessam a virada. Astro e círculo preservam seus limites.
-  if (lineBottom <= lineTop) return;
+  // One uninterrupted column touches both frame edges. The moon is
+  // drawn afterward so the divider does not paint across its temperature.
+  if (lineBottom <= bridgeY) return;
   ctx.setFillColor(hourGridLineColor(addDays(startOfDay(windowStart),1)));
-  ctx.fillRect(new Rect(rasterLeftX, lineTop, rasterWidth, lineBottom - lineTop));
+  ctx.fillRect(new Rect(rasterLeftX, bridgeY + yOffset, rasterWidth, lineBottom - bridgeY));
 }
 
 function drawCurrentDayFrame(ctx) {
@@ -6829,7 +6832,7 @@ function weatherIconSize() {
 function timelineAstroSlotY() {
   // Use the inside edge of the white divider, not the canvas origin.
   const top = dayBoundaryMoonBorderTopY()-CANVAS.timelineTop+todayFrameLineWidth()/2;
-  const bottom = solarLineY()+solarLineThickness()/2-16*dividerCloudScale();
+  const bottom = solarLineY()+solarLineThickness()/2-16*timelineCloudScale();
   return {top,bottom};
 }
 
@@ -6839,6 +6842,7 @@ function weatherIconCenterY() {
 }
 
 function dividerCloudScale() { return scaleVertical(66)/128; }
+function timelineCloudScale() { return dividerCloudScale() * 1.10; }
 
 function dayBoundaryMoonBorderTopY() {
   // Keep the header/grid seam at its published coordinate when icons move.
@@ -7087,9 +7091,11 @@ function drawMidnightHourOnForeground(ctx) {
 function weatherForecastNearest(hours, timestamp) {
   let nearest = null;
   let distance = Infinity;
+  const day = startOfDay(new Date(timestamp));
+  const dayEnd = +addDays(day, 1);
   for (const hour of hours ?? []) {
-    const candidateTime = Number(hour.timestamp);
-    if (!Number.isFinite(candidateTime)) continue;
+    const candidateTime = finiteWeatherNumber(hour.timestamp);
+    if (candidateTime === null || candidateTime < +day || candidateTime >= dayEnd) continue;
     const candidateDistance = Math.abs(candidateTime - timestamp);
     if (candidateDistance < distance) {
       nearest = hour;
@@ -7416,7 +7422,6 @@ function weatherOverlayState(forecast) {
 
   const symbol = String(forecast.symbol ?? "").toLowerCase();
   const symbolGroup = weatherSymbolGroup(forecast);
-  const rainEvidence = rainEvidenceForForecast(forecast);
   const cloudinessSource = forecast.cloudiness;
   const cloudiness =
     cloudinessSource === null ||
@@ -7439,11 +7444,13 @@ function weatherOverlayState(forecast) {
   const wind =
     symbolGroup === 10 ||
     symbol.includes("wind");
-  const rain = storm || rainEvidence.hasRain;
+  // A percentage chance alone does not make a cloudy sky icon.
+  const rain = storm || symbolGroup === 4 || symbolGroup === 5 ||
+    /rain|drizzle|chuva|garoa/.test(symbol) ||
+    Math.max(Number(forecast.rainMM) || 0, Number(forecast.rainRate) || 0) >= SETTINGS.rainEvidenceMinMM;
   const symbolHasCloud =
-    symbolGroup !== null &&
-    symbolGroup >= 2 &&
-    symbolGroup <= 6;
+    (symbolGroup !== null && symbolGroup >= 2 && symbolGroup <= 6) ||
+    /cloud|overcast|nublado|encoberto/.test(symbol);
   const cloud =
     rain ||
     snow ||
@@ -7754,6 +7761,10 @@ function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
   const showEclipse = !horizon && eclipse &&
     (moon ? eclipse.type === "lunar" : eclipse.type === "solar");
 
+  if (boundaryMoon && isRollingTodayBoundary(tick)) {
+    ctx.setFillColor(new Color(palette.shadow));
+    ctx.fillEllipse(new Rect(centerX-size/2, centerY-size/2, size, size));
+  }
   if (showEclipse) {
     drawWeatherEclipseIcon(ctx, centerX, centerY, size, eclipse, tick, palette);
   } else if (moon) {
@@ -7787,21 +7798,25 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
   const stormTimes = [...storms];
   // This layer is aligned to the timeline, not attached to a sun/moon.
   const cloudY = solarLineY() + solarLineThickness() / 2;
-  const maxCloudScale = dividerCloudScale();
+  const otherWeatherScale = dividerCloudScale();
+  const maxCloudScale = timelineCloudScale();
   for (const {tick, forecast} of ticks) {
     const x = timeToX(tick);
     if (!weatherIconIntersectsTimeline(x, 41 * maxCloudScale)) continue;
     const state = weatherOverlayState(forecast);
-    const storm = state.storm || stormTimes.some(time => time >= +tick - halfStep && time < +tick + halfStep);
+    const day = startOfDay(tick);
+    const slotStart = Math.max(+day, +tick - halfStep);
+    const slotEnd = Math.min(+addDays(day, 1), +tick + halfStep);
+    const storm = state.storm || stormTimes.some(time => time >= slotStart && time < slotEnd);
     if (state.cloud || storm) {
       const scale = maxCloudScale * (state.denseCloud || storm ? 1 : 0.88);
       // The visible cloud spans y=0..32 in its 34-unit icon box.
       drawStripCloud(ctx, x + 1.5 * scale, cloudY + scale, scale, state.rain || storm);
-      if (storm) drawTimelineLightning(ctx, x, cloudY + 15 * scale);
+      if (storm) drawTimelineLightning(ctx, x, cloudY + 16 * scale);
     }
-    if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), maxCloudScale * 128 * 0.12, "#64D2FF");
-    if (state.fog) drawWeatherFog(ctx, x, cloudY, maxCloudScale * 128 * 0.40);
-    if (state.wind) drawWeatherWind(ctx, x, cloudY, maxCloudScale * 128 * 0.40);
+    if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), otherWeatherScale * 128 * 0.12, "#64D2FF");
+    if (state.fog) drawWeatherFog(ctx, x, cloudY, otherWeatherScale * 128 * 0.40);
+    if (state.wind) drawWeatherWind(ctx, x, cloudY, otherWeatherScale * 128 * 0.40);
   }
 }
 
@@ -8269,7 +8284,7 @@ function drawStripCloud(ctx, centerX, centerY, scale, rainy) {
   ctx.setFillColor(
     new Color(
       rainy ? "#D7DCE3" : "#EEF1F5",
-      weatherElementOpacity(rainy ? 0.88 : 0.78)
+      weatherElementOpacity(rainy ? 1.00 : 0.94)
     )
   );
   ctx.fillEllipse(
@@ -9069,6 +9084,10 @@ function drawDiagonalWeekdayLabelsFallback(ctx, entries) {
 }
 
 
+function isRollingTodayBoundary(tick) {
+  return rollingToday && +tick === +addDays(startOfDay(windowStart), 1);
+}
+
 function drawTimelineDayBoundariesOnTop(ctx) {
   // Começa somente depois da borda externa do astro.
   const lineTop =
@@ -9079,8 +9098,10 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
 
-    // The next divider is composed once in the foreground, above blur/charts.
-    if(rollingToday && dateKey(tick)===dateKey(addDays(startOfDay(windowStart),1)))continue;
+    if (isRollingTodayBoundary(tick)) {
+      drawCurrentDayBoundaryVerticalOverlay(ctx, -CANVAS.timelineTop);
+      continue;
+    }
     const x = timelineLegendCenterX(tick);
     const rasterWidth = Math.max(1, Math.round(lineWidth));
     // O início inteiro impede que o antialiasing reduza visualmente
@@ -11506,7 +11527,6 @@ function drawEventStartLineAnchors(ctx, items) {
 
 function drawHourAxis(ctx, items) {
   const ticks = hourTicks();
-  const gridTop = timelineWeatherGridTopY();
   const gridBottom = thermalBandBottomY();
 
   for (const tick of ticks) {
@@ -11517,10 +11537,12 @@ function drawHourAxis(ctx, items) {
     if (hour === 0) continue;
 
     const x = timelineLegendCenterX(tick);
-    const isNoon = hour === 12;
+    const lineWidth = hour === 12 ? 2 : 1;
+    // strokeRect extends a half-stroke above its origin.
+    const gridTop = solarLineY() + lineWidth / 2;
 
     ctx.setStrokeColor(hourGridLineColor(tick));
-    ctx.setLineWidth(isNoon ? 2 : 1);
+    ctx.setLineWidth(lineWidth);
     ctx.strokeRect(
       new Rect(
         x,

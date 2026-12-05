@@ -697,3 +697,7 @@ A linha solar é pintada sobre as gotas de chuva, sem alterar horários, intensi
 ## Scripting 0.3.68
 
 Adiciona o marcador 0h sobre o eixo da divisória na régua inferior. Usa a mesma fonte monoespaçada regular, tamanho e cinza das horas noturnas, contorno fino para contraste e não interrompe a ligação da linha com a moldura.
+
+## 0.3.69 — grade, moldura e nuvens
+
+A grade horária começa na linha solar. A divisória contínua da meia-noite une o quadro de hoje à moldura inferior, atrás da Lua, sem ocultar a temperatura nem o 0h. Nuvens na linha solar ficam 10% maiores e mais opacas; aparecem com condição de nuvem/precipitação ou cobertura relevante no próprio dia, nunca só por probabilidade isolada. Validação em Canvas simulado; iPhone físico não verificado.

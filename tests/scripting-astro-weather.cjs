@@ -3,7 +3,7 @@ const {execFileSync}=require('node:child_process');
 const {createCanvas}=require('@napi-rs/canvas');
 const {compile,fixture,flatten,raw}=require('./scripting-rolling.cjs');
 const {isRainDropStack}=require('./scripting-rain-drops.cjs');
-const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),strip:timelineAstroSlotY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,frameBottom:currentDayFrameMetrics().bottomLineCenterY,fontSize:hourLegendFontSize(),selected:selectedItems,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours(),font:hourLegendFontForTick(tick).name}))},temporal:'));
+const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),strip:timelineAstroSlotY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,frameTop:dayBoundaryMoonBorderTopY(),frameBottom:currentDayFrameMetrics().bottomLineCenterY,fontSize:hourLegendFontSize(),selected:selectedItems,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours(),font:hourLegendFontForTick(tick).name}))},temporal:'));
 const H=3600000,near=(a,b)=>Math.abs(a-b)<1e-6;
 const label=o=>o.type==='astroTemperature';
 const bolt=o=>o.type==='fillPath'&&o.state.fill.hex.toUpperCase()==='FFD778';
@@ -57,6 +57,9 @@ function paint(d,image){
  assert.deepEqual(labels.map(o=>[o.point,o.text]),flatten(dry.image).filter(label).map(o=>[o.point,o.text]));
  assert(!flatten(missing.image).some(label),'No invented measurements');
  assert(!flatten(dry.image).some(cloud)&&!flatten(dry.image).some(bolt));
+ const grid=ops.filter(o=>o.type==="strokeRect"&&o.state.stroke.hex==="3A3A3C");
+ assert(grid.length>0&&grid.some(o=>o.state.width===2));
+ assert(grid.every(o=>near(o.rect.y-o.state.width/2,g.divider)),"Every ordinary hour starts at the solar stripe, never above it");
  const clouds=ops.filter(cloud);
  assert(clouds.length>=12);
  for(let i=0;i<clouds.length;i+=3){
@@ -93,10 +96,37 @@ function paint(d,image){
  assert(hour0&&night);
  assert.deepEqual(hour0.state.font,night.state.font);assert.deepEqual(hour0.state.text,night.state.text);
  assert(near(hour0.rect.y,night.rect.y+g.panelY),"0h shares the regular lower hour baseline");
- const vertical=mixed.image.ops.find(o=>o.type==='fillRect'&&o.state.fill.hex==='FFFFFF'&&Math.abs(o.rect.x+o.rect.width/2-midnight)<1&&o.rect.height>200);
+ const isDivider=o=>o.type==='fillRect'&&o.state.fill.hex==='FFFFFF'&&Math.abs(o.rect.x+o.rect.width/2-midnight)<1&&o.rect.height>200;
+ const owningPanel=mixed.image.ops.find(o=>o.image?.ops.some(isDivider));
+ const vertical=owningPanel?.image.ops.find(isDivider);
  assert(vertical&&near(hour0.rect.x+hour0.rect.width/2,vertical.rect.x+vertical.rect.width/2),"0h is centered on the drawn divider");
- assert(mixed.image.ops.indexOf(hour0)>mixed.image.ops.indexOf(vertical),"Paint the label in front of the continuous white line");
- assert(vertical&&near(vertical.rect.y+vertical.rect.height,g.frameBottom),'The white divider connects directly to the lower outline');
+ assert(mixed.image.ops.indexOf(hour0)>mixed.image.ops.indexOf(owningPanel),"Paint the label in front of the continuous white line");
+ assert(near(vertical.rect.y+g.panelY,g.frameTop)&&near(vertical.rect.y+vertical.rect.height+g.panelY,g.frameBottom),"One divider connects both edges of the frame");
+ const midnightMoon=owningPanel.image.ops.find(o=>o.type==="astroTemperature"&&near(o.point.x,midnight));
+ assert(midnightMoon&&owningPanel.image.ops.indexOf(midnightMoon)>owningPanel.image.ops.indexOf(vertical),"The line is behind the moon and never obscures its number");
+ const base69=compile(execFileSync('git',['show','ee6aa2b:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+ const previous68=await base69(host,config(build(true)));
+ const clouds68=flatten(previous68.image).filter(cloud);
+ const anchor=o=>o.rect.x+39.5*(o.rect.width/38);
+ assert(clouds68.length>0);
+ for(let i=0;i<clouds68.length;i+=3){
+   const old=clouds68[i],cur=clouds.filter((_,j)=>j%3===0).find(o=>near(anchor(o),anchor(old)));
+   assert(cur&&near(cur.rect.width,1.10*old.rect.width),"Existing clouds grow exactly 10%, without moving their horizontal center");
+   assert(cur.state.fill.alpha>old.state.fill.alpha,"Existing clouds gain opacity");
+ }
+ const atTime=(day,h,minute=0)=>+new Date(2026,11,day,h,minute);
+ const cases=[
+   {timestamp:atTime(4,18),temperature:25,symbol:"d0",rainChance:100,cloudiness:null},
+   {timestamp:atTime(4,20),temperature:25,symbol:"nublado"},
+   {timestamp:atTime(4,22),temperature:25,symbol:"rain",rainMM:0,rainChance:0},
+   {timestamp:atTime(4,23),temperature:25,symbol:"n6",rainIntervals:[{storm:true,timestamp:atTime(4,23,45)}]},
+   {timestamp:atTime(5,2),temperature:25,symbol:"n0",cloudiness:0}
+ ];
+ const conditions=await render(host,config(cases));
+ const cc=flatten(conditions.image).filter(cloud);
+ assert.equal(cc.length,6,"Nublado and chuva show clouds; clear/high chance, missing midnight, and dry hours do not");
+ assert(!flatten(conditions.image).some(bolt),"A radar interval before midnight cannot move tomorrow's storm icon");
+
  const at=(offset,h)=>new Date(2026,11,4+offset,h);
  const birthdays=['🎂 Ana (28)','🎂 Bruno (31)'].map((title,i)=>({title,identifier:'birth-'+i,kind:'event',isAllDay:true,isBirthday:true,color:'#101010',start:at(0,0),end:at(1,0)}));
  const agenda=Array.from({length:5},(_,i)=>({title:i===0?'REUNIÃO DE EQUIPE E PLANEJAMENTO':'COMPROMISSO COM A EQUIPE DO PROJETO '+(i+1),identifier:'e'+i,kind:'event',color:['#276BEA','#EF5089','#725FE3','#258C60','#DE713E'][i],isAllDay:false,start:at(0,8+3*i),end:at(0,11+3*i)}));
@@ -180,10 +210,10 @@ function paint(d,image){
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.68',24,39);
-   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • 0h sobre a divisória da meia-noite',24,66);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.69',24,39);
+   cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • ajustes na grade, moldura e nuvens',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
-   cx.fillStyle='#C8D6E5';cx.fillText('Meia-noite: mesmo cinza e mesma fonte das outras horas noturnas.',24,621);
+   cx.fillStyle='#C8D6E5';cx.fillText('Grade na linha solar; moldura contínua e nuvens mais visíveis.',24,621);
    fs.writeFileSync(process.env.ASTRO_PREVIEW,out.toBuffer('image/png'));
  }
  console.log('PASS: centered temperatures including transitions, natural tint, detached clouds, forecast and radar thunder, and measured glyph fit.');
