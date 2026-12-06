@@ -49,12 +49,13 @@ function assertFullHeight(model) {
   const tomorrow=Array.from({length:5},(_,i)=>event('future-'+i,at(3,i+1),at(3,i+1,15)));
   const birthday=event('birthday',at(2),at(3),{isAllDay:true,isBirthday:true});
   const across=await render(host,options(now,[...tomorrow,...today,birthday]));
-  assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow.slice(0,3)].map(i=>i.identifier));
-  assert.deepEqual(charts(across).map(i=>i.gridRow),[0,1,0,1,2],'The second day starts at the top without changing the five-chart cap');
-  assert(!across.selected.some(i=>i.isBirthdayGroup),'A birthday does not displace an already visible agenda item');
+  assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow.slice(0,2)].map(i=>i.identifier));
+  assert.deepEqual(charts(across).map(i=>i.gridRow),[0,1,0,1],'The second day starts at the top without changing the five-chart cap');
+  assert(across.selected.some(i=>i.isBirthdayGroup&&i.gridRow===2),'Today birthday gets a free row before tomorrow');
+  assert.equal(across.selected.filter(i=>!i.isOverflow).length,5);
   const withRoom=await render(host,options(now,[...today,tomorrow[0],birthday]));
   assert(withRoom.selected.some(i=>i.isBirthdayGroup&&Number.isInteger(i.gridRow)),'A birthday uses a regular chart row when the window has space');
-  assert.equal(across.selected.find(i=>i.isOverflow)?.title,'+2');
+  assert.equal(across.selected.find(i=>i.isOverflow)?.title,'+3');
   const carry=Array.from({length:5},(_,i)=>({
     kind:'reminder',identifier:'carry-'+i,title:'PENDÊNCIA '+i,
     start:at(2),end:at(3),sourceIsAllDay:true,color:'#E28C45'

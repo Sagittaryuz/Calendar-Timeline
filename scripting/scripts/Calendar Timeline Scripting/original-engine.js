@@ -3159,7 +3159,7 @@ function timelineRowCountForItem(item) {
       ? item.start : windowStart));
 }
 
-function chooseItems(items, _referenceDate, limit, rowCounts = null) {
+function chooseItems(items, referenceDate, limit, rowCounts = null) {
   // A seleção considera a janela desenhada, não apenas o instante atual.
   // Assim, eventos já encerrados continuam disponíveis ao navegar para
   // outro dia ou para a parte já concluída do dia atual.
@@ -3212,7 +3212,37 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     .sort(([firstDay], [secondDay]) =>
       firstDay.localeCompare(secondDay)
     );
+  const placeBirthday = (item) => {
+    if (!item || placed.length >= SETTINGS.maxCharts) return;
+    const layoutRows = rowCounts?.[dateKey(item.start)] ?? limit;
+    const dayStart = startOfDay(item.start);
+    const conflicts = (other, row) => {
+      const otherRows = other.layoutRows ?? limit;
+      return itemsOverlap(item, other) && other.gridRow / otherRows < (row + 1) / layoutRows &&
+        (other.gridRow + 1) / otherRows > row / layoutRows;
+    };
+    const row = Array.from({length: layoutRows}, (_, i) => i).find(i =>
+      ![...placed, ...overflowMarkers].some(other =>
+        !syntheticContinuation(other, dayStart) && conflicts(other, i)));
+    if (row !== undefined) {
+      for (const other of placed) {
+        if (syntheticContinuation(other, dayStart) && conflicts(other, row)) stopCarryoverAt(other, dayStart);
+      }
+      placed.push({...item, layoutRows, gridRow: row});
+    }
+  };
+  const todayKey = dateKey(referenceDate);
+  const todayBirthday = birthdays.find(item => dateKey(item.start) === todayKey);
+  let checkedTodayBirthday = false;
+  const finishToday = () => {
+    if (checkedTodayBirthday) return;
+    checkedTodayBirthday = true;
+    placeBirthday(todayBirthday);
+  };
   for (const [dayKey, dayItems] of orderedDayGroups) {
+    // Let today's birthday compete only with today's own commitments.
+    // Finish today's rows and overflow before admitting tomorrow's charts.
+    if (dayKey > todayKey) finishToday();
     const dayLimit = rowCounts?.[dayKey] ?? limit;
     const isBottomItem = (item) =>
       item.kind === "event" &&
@@ -3454,8 +3484,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     }
 
     // Prioridade menor não reserva linhas: primeiro feriados (ordem anterior
-    // entre os demais tipos), depois eventos de dia inteiro. Aniversários
-    // são encaixados após preservar a agenda normal na janela inteira.
+    // entre os demais tipos), depois eventos de dia inteiro.
     // Não use uma lacuna acima de um compromisso com horário, inclusive
     // quando a continuação da véspera ocupa uma linha intermediária.
     const lowerRows = Array.from({ length: dayLimit }, (_, row) => row)
@@ -3590,26 +3619,10 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     }
   }
 
-  // Birthdays use the same charts without displacing an existing event or
-  // reminder in either visible day. Keep any previous overflow anchor intact.
+  finishToday();
+  // Future birthdays still use only the space left by ordinary charts.
   for (const item of birthdays.sort(byTime)) {
-    if (placed.length >= SETTINGS.maxCharts) break;
-    const layoutRows = rowCounts?.[dateKey(item.start)] ?? limit;
-    const dayStart = startOfDay(item.start);
-    const conflicts = (other, row) => {
-      const otherRows = other.layoutRows ?? limit;
-      return itemsOverlap(item, other) && other.gridRow / otherRows < (row + 1) / layoutRows &&
-        (other.gridRow + 1) / otherRows > row / layoutRows;
-    };
-    const row = Array.from({length: layoutRows}, (_, i) => i).find(i =>
-      ![...placed, ...overflowMarkers].some(other =>
-        !syntheticContinuation(other, dayStart) && conflicts(other, i)));
-    if (row !== undefined) {
-      for (const other of placed) {
-        if (syntheticContinuation(other, dayStart) && conflicts(other, row)) stopCarryoverAt(other, dayStart);
-      }
-      placed.push({...item, layoutRows, gridRow: row});
-    }
+    if (item !== todayBirthday) placeBirthday(item);
   }
   return [...placed, ...overflowMarkers];
 }

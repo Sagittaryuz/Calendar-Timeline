@@ -741,3 +741,7 @@ A moldura fica opaca e em primeiro plano sobre nuvens e gotas, inclusive na vira
 ## 0.3.74
 
 Os títulos dos charts começam na margem esquerda e continuam centralizados na vertical. Títulos compridos continuam em uma linha e podem ultrapassar o fim do chart. Ao cruzar a meia-noite, os charts começam no primeiro espaço disponível do novo dia. Eventos reais em andamento mantêm sua faixa; a extensão visual de um lembrete pendente cede lugar quando há conflito. O limite de cinco charts no widget não muda.
+
+## Atualização 0.3.78 — aniversários de hoje
+
+Na janela móvel, o aniversário de hoje ocupa uma vaga livre após os compromissos do próprio dia, antes de selecionar os charts de amanhã. O limite de cinco e o visual dos aniversários permanecem iguais. A atualização não altera a ponte nem o Calendário da Apple.

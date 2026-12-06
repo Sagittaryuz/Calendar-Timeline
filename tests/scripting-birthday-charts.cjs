@@ -28,5 +28,33 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  const full=await engine(host,options(at(5,12),dense));
  assert.equal(full.items.filter(i=>!i.isOverflow).length,5);
  assert(!full.items.some(i=>i.isBirthdayGroup),'Each birthday uses an actual chart slot, without evicting commitments');
+ // Regression: today has a birthday and an ongoing event; tomorrow has
+ // enough charts to fill every global slot if processed first.
+ const ongoing={...event(90,5,13),end:at(5,18)};
+ const tomorrow=Array.from({length:4},(_,i)=>event(91+i,6,7+i));
+ const inputLate=[ongoing,...tomorrow,birthday('PESSOA TESTE (33)',5)];
+ const observed=await engine(host,options(at(5,17,34),inputLate));
+ assert.equal(observed.items.filter(i=>!i.isOverflow).length,5);
+ const todayBirthday=observed.items.find(i=>i.isBirthdayGroup);
+ assert(todayBirthday,'The visible part of today keeps its birthday ahead of tomorrow');
+ assert(observed.items.some(i=>i.identifier===ongoing.identifier),'The current event is not evicted');
+ assert.equal(observed.items.filter(i=>tomorrow.some(t=>t.identifier===i.identifier)).length,3);
+ assert(flatten(observed.image).some(o=>o.type==='rainbowFrame'&&o.role==='birthday-chart'));
+ // Same scenario entering through CalendarEvent.today(), not pre-tagged.
+ const nativeOptions=options(at(5,17,34));
+ delete nativeOptions.loadResult;
+ const nativeEvent=(v)=>({...v,startDate:v.start,endDate:v.end,
+   calendar:{title:'Calendario',identifier:'default',color:{hex:'334455'}}});
+ const nativeBirthday={...nativeEvent(inputLate.at(-1)),
+   title:'Pessoa Teste faz 33 anos',isBirthday:undefined,
+   calendar:{title:'Aniversarios',identifier:'birthdays',color:{hex:'777777'}}};
+ const readThrough=await engine({...host,
+   CalendarEvent:{between:async()=>[ongoing,...tomorrow].map(nativeEvent),
+     today:async()=>[nativeEvent(ongoing),nativeBirthday]},
+   Reminder:{incompleteDueBetween:async()=>[],incompleteDueToday:async()=>[],scheduled:async()=>[]}
+ },nativeOptions);
+ assert.equal(readThrough.items.filter(i=>!i.isOverflow).length,5);
+ assert.equal(readThrough.items.find(i=>i.isBirthdayGroup)?.birthdayItems.length,1);
+ assert(flatten(readThrough.image).some(o=>o.type==='birthdayTitle'&&o.text.includes('(33)')));
  console.log('PASS: one rainbow birthday chart per civil day, cake ring and left-aligned labels centered vertically, midnight clipping, no eviction and unchanged cap.');
 })().catch(e=>{console.error(e);process.exitCode=1});
