@@ -25,7 +25,7 @@ const dates=[
   const normalGap=model.header[1].x-model.header[0].x-model.header[0].width;assert(edgeGap(4)<=normalGap+1e-7&&edgeGap(1088)<=normalGap+1e-7,'The moving strip covers both sides, allowing only its normal inter-card gap');
   assert.equal(model.windowEnd-model.windowStart,86400000,'The lower 24-hour viewport keeps its existing duration');
   const headers=flatten(model.image).filter(op=>op.type==='header'),expectedHeaders=model.header.filter(day=>(day.x+day.width>4&&day.x<1088)||day.selected).length;assert.equal(headers.length,expectedHeaders);assert.equal(headers.filter(op=>op.isToday).length,1);
-  const frames=flatten(model.image).filter(op=>op.type==='strokePath'&&op.state.stroke?.hex==='FFFFFF'&&op.state.stroke.alpha===0.96);assert.equal(frames.length,1,'The today card and moving region share one white frame path');
+  const frames=flatten(model.image).filter(op=>op.type==='strokePath'&&op.state.stroke?.hex==='FFFFFF'&&op.state.stroke.alpha===1);assert.equal(frames.length,1,'The today card and moving region share one white frame path');
   const card=model.header[8],outline=model.frameProbe.outline,unified=model.frameProbe.unified,points=outline.filter(command=>command.length===3);
   const rightFrameX=card.x+card.width-4;
   assert(Math.abs(model.frameProbe.metrics.todayCard.x+model.frameProbe.metrics.todayCard.width-4-model.frameProbe.metrics.boundaryX)<1e-7,'The rendered frame centerline and boundary use the same canvas x');

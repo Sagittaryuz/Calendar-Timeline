@@ -126,6 +126,31 @@ function paint(d,image){
  assert(near(vertical.rect.y+g.panelY,g.frameTop)&&near(vertical.rect.y+vertical.rect.height+g.panelY,g.frameBottom),"One divider connects both edges of the frame");
  const midnightMoon=owningPanel.image.ops.find(o=>o.type==="astroTemperature"&&near(o.point.x,midnight));
  assert(midnightMoon&&owningPanel.image.ops.indexOf(midnightMoon)>owningPanel.image.ops.indexOf(vertical),"The line is behind the moon and never obscures its number");
+ // Force a rain cloud and a column of drops to share the midnight x.
+ const wetHours=build(false);
+ for(const h of wetHours.filter(h=>[0,1].includes(new Date(h.timestamp).getHours()))){
+   Object.assign(h,{symbol:'n5',cloudiness:100,rainMM:9,rainRate:9,rainChance:100});
+ }
+ const wet=await render(host,config(wetHours));
+ const wetPanel=wet.image.ops.find(o=>o.image?.ops.some(isDivider));
+ assert(wetPanel,'The continuous white divider is drawn as part of the timeline');
+ for(const hex of ['303136','FFFFFF']){
+   const frame=wet.image.ops.find(o=>o.type==='strokePath'&&o.state.stroke.hex===hex);
+   assert(frame&&frame.state.stroke.alpha===1,'Frame colors remain solid even at wet intersections');
+   assert(wet.image.ops.indexOf(frame)>wet.image.ops.indexOf(wetPanel),'Full frame paints after the timeline weather');
+ }
+ const wetDivider=wetPanel.image.ops.find(isDivider),wx=wetDivider.rect.x+wetDivider.rect.width/2;
+ const wetCloud=wetPanel.image.ops.find(o=>o.type==='fillRect'&&o.state.fill.hex==='D7DCE3'&&o.rect.x<wx&&o.rect.x+o.rect.width>wx);
+ const wetDrops=wetPanel.image.ops.find(o=>isRainDropStack(o)&&Math.abs(o.path[0][1]-wx)<1);
+ assert(wetCloud&&wetDrops,'Both cloud and rain genuinely intersect the midnight divider');
+ const result=paint(d,wetPanel.image).getContext('2d');
+ const bare=paint(d,{...wetPanel.image,ops:wetPanel.image.ops.filter(o=>o!==wetDivider)}).getContext('2d');
+ const wetPixels=[[wetCloud.rect.y+wetCloud.rect.height-3,[169,177,187,255]],[wetDrops.path[2].at(-1)-2,[23,186,236,255]]];
+ for(const [y,weatherPixel] of wetPixels){
+   const pixel=ctx=>Array.from(ctx.getImageData(Math.floor(wx),Math.floor(y),1,1).data);
+   assert.deepEqual(pixel(result),[255,255,255,255],'Midnight is unbroken opaque white over both kinds of weather');
+   assert.deepEqual(pixel(bare),weatherPixel,'Removing the divider exposes the cloud or droplet itself');
+ }
  const base69=compile(execFileSync('git',['show','ee6aa2b:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  const previous68=await base69(host,config(build(true)));
  const clouds68=flatten(previous68.image).filter(cloud);
@@ -233,7 +258,7 @@ function paint(d,image){
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.75',24,39);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.76',24,39);
    cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • temperaturas em negrito',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
    cx.fillStyle='#C8D6E5';cx.fillText('Acima da linha solar: Weathergraph. Abaixo: Calendário de hoje.',24,621);

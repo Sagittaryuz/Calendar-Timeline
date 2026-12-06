@@ -54,7 +54,7 @@ function pathPoints(path){
     assert.equal(probe.configured,DIVIDER_WIDTH);assert.equal(probe.divider,DIVIDER_WIDTH);
     assert.equal(probe.frameConfigured,FRAME_WIDTH);assert.equal(probe.frameStroke,FRAME_WIDTH);
     assert.equal(probe.frame,FRAME_WIDTH,'Frame geometry uses the requested 4 px stroke');
-    const frame=ops.filter(o=>o.type==='strokePath'&&o.state.stroke?.hex==='FFFFFF'&&o.state.stroke.alpha===0.96);
+    const frame=ops.filter(o=>o.type==='strokePath'&&o.state.stroke?.hex==='FFFFFF'&&o.state.stroke.alpha===1);
     assert.equal(frame.length,1,'Exactly one continuous today outline remains');
     assert.equal(frame[0].state.width,FRAME_WIDTH,'Rendered frame operation carries 6 logical canvas pixels');
     const framePoints=pathPoints(frame[0].path),xs=framePoints.map(([x])=>x),ys=framePoints.map(([,y])=>y);

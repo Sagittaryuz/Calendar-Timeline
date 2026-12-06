@@ -724,6 +724,10 @@ Para uma consulta única sem a janela de duas semanas do serviço, abra o projet
 
 Compatibilidade com a reserva de comandos no serviço existente: envelopes antigos podem não incluir data de criação. O servidor real expira comandos após 24 horas antes de reservar. A execução exige tipo Lembrete, token e reserva válida de curta duração. Quando há data de criação, comandos anteriores à restauração ainda são recusados. O widget dispõe de até 6s em paralelo para a rodada; o toque mantém seu limite curto.
 
+## 0.3.76
+
+A moldura fica opaca e em primeiro plano sobre nuvens e gotas, inclusive na virada do dia. Os astros continuam na frente das nuvens.
+
 ## 0.3.75
 
 - Nuvens ligeiramente maiores e mais altas, atrás dos astros, com a base abaixo da linha solar. A chuva começa na base e mantém sua escala de volume; raios continuam abaixo das nuvens.

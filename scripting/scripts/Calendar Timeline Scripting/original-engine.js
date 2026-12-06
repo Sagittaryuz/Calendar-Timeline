@@ -4294,7 +4294,8 @@ function drawTimelineOuterBorder(ctx) {
   const path = new Path();path.move(vertices[0]);
   for (const point of vertices.slice(1)) path.addLine(point);
   path.closeSubpath();ctx.addPath(path);
-  ctx.setStrokeColor(new Color('#303136',0.82));
+  // Keep the contour solid even when weather reaches the widget edge.
+  ctx.setStrokeColor(new Color('#303136'));
   ctx.setLineWidth(Math.min(inset,scaleVertical(3)));ctx.strokePath();
 }
 
@@ -5284,7 +5285,8 @@ function currentDayOutlinePath() {
 
 function drawCurrentDayFrameOverlay(ctx) {
   ctx.addPath(currentDayOutlinePath());
-  ctx.setStrokeColor(new Color('#FFFFFF',0.96));
+  // A solid stroke prevents bright clouds or rain from tinting the frame.
+  ctx.setStrokeColor(Color.white());
   ctx.setLineWidth(todayFrameLineWidth());ctx.strokePath();
 }
 
@@ -8634,6 +8636,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
   // Divisões de dia prevalecem sobre todos os charts, inclusive os de
   // amanhã e as continuações de hoje. Astros e círculos cobrem as pontas.
+  // Both weather layers are below the opaque midnight dividers. The
+  // boundary moon remains in front so its temperature stays readable.
   drawTimelineDayBoundariesOnTop(ctx);
   drawDayBoundaryMoonsOnTop(ctx, hourlyWeather);
   drawCurrentTimeMarker(ctx);
