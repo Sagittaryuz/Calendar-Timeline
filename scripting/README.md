@@ -749,3 +749,7 @@ Na janela móvel, o aniversário de hoje ocupa uma vaga livre após os compromis
 ## Atualização 0.3.79 — cinco charts por dia
 
 Cada dia civil tem seu próprio limite de cinco charts e seu próprio +N para o que ficou oculto. Aniversários agrupados ocupam um chart do próprio dia. Os charts existentes continuam ocupando suas faixas, inclusive nas transições de meia-noite.
+
+## Atualização 0.3.80 — +N acima dos charts
+
+O retângulo com os excedentes fica em uma faixa acima das barras do próprio dia, sem cobrir nem encurtar os títulos. As cinco linhas, a moldura, as ações de toque e a ponte continuam iguais.

@@ -60,6 +60,11 @@ function assertFullHeight(model) {
   const dayB=Array.from({length:8},(_,i)=>event('b-'+i,at(3,8),at(3,10)));
   const dense=await render(host,options(at(2,12),[...dayA,...dayB]));
   assert.equal(charts(dense).length,10);
+  const badgeRects=dense.touchSplit.charts.filter(r=>Math.abs(r.width-62)<1e-6&&r.y+r.height<=dense.band.panelY+dense.band.top);
+  assert.equal(badgeRects.length,2,'Both rectangles are above the charts, not inside chart rows');
+  assert(badgeRects.every(r=>r.y>dense.touchSplit.y),'Both are below the solar line');
+  assert(badgeRects.some(r=>r.x+r.width<=dense.temporal.midnightX),'Today badge stays on today side');
+  assert(badgeRects.some(r=>r.x>=dense.temporal.midnightX),'Tomorrow badge stays on tomorrow side');
   for(const [day,label] of [[2,'+2'],[3,'+3']]){
     assert.equal(charts(dense).filter(i=>i.start.getDate()===day).length,5);
     const badges=dense.selected.filter(i=>i.isOverflow&&i.overflowDayStart.getDate()===day);

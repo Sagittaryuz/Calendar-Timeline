@@ -549,6 +549,7 @@ automaticHolidayDates.forEach((key) => loadResult.holidayDates.add(key));
 const preparedItems = prepareTimelineItems(loadResult.items, now);
 const timelineRowCounts = prepareTimelineRowCounts();
 const selectedItems = chooseItems(preparedItems, now, SETTINGS.maxItems, timelineRowCounts);
+const hasOverflowBadgeRail = selectedItems.some(item => item.isOverflow);
 options.onPhase?.("preparação do desenho");
 const renderedChartRects = [];
 const widget = options.prepareOnly ? {backgroundImage:null} : isAccessoryFamily(widgetFamily)
@@ -3336,12 +3337,10 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       ];
     };
 
-    let hiddenByChartLimit = false;
     let placedToday = 0;
     const placeItem = (item, rowOrder) => {
       // Count the current day independently, including items sharing a row.
       if (placedToday >= SETTINGS.maxCharts) {
-        hiddenByChartLimit = true;
         hidden.push(item);
         return null;
       }
@@ -3464,132 +3463,22 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     // Birthday groups count as one chart and can never consume another day's quota.
     const birthdayRows = Array.from({length:dayLimit}, (_, row) => row);
     dayItems.filter(isBirthdayGroup).forEach(item => placeItem(item, birthdayRows));
-    // Finalize o recorte pelo badge antes de reservar títulos no próximo dia.
-    // A reserva deve usar a geometria que realmente será desenhada, não o
-    // título integral que depois desaparece sob o +N.
-    const hiddenDayKey = dayKey;
     const dayHiddenItems = hidden.filter(item => displayDayKey(item) === dayKey);
     if (!dayHiddenItems.length) continue;
-    const markerWidth = 62;
-    const badgeDayLeft = Math.max(0, timeToX(dayStart) + timelineDayBoundaryGap());
-    const badgeDayRight = Math.min(timelineWidth(), timeToX(dayEnd) - timelineDayBoundaryGap());
-    // Um dia quase fora da janela não empresta pixels ao dia vizinho.
-    if (badgeDayRight - badgeDayLeft < markerWidth) continue;
-    // Um badge diário conta todos os itens realmente omitidos, mesmo quando
-    // seus intervalos não se sobrepõem. Não depende da contagem de conflitos.
-    const group = {
-      count: dayHiddenItems.length,
-      start: new Date(Math.max(windowStart.getTime(),
-        Math.min(...dayHiddenItems.map(item => item.start.getTime())))),
-      end: new Date(Math.max(...dayHiddenItems.map(effectiveItemEnd))),
+    const marker = {
+      kind: "overflow",
+      title: "+" + dayHiddenItems.length,
+      start: new Date(Math.max(+windowStart, +dayStart)),
+      end: dayEnd,
+      isOverflow: true,
+      overflowDayStart: dayStart,
+      overflowDayEnd: dayEnd,
+      layoutRows: dayLimit,
+      color: SETTINGS.overflowColor,
     };
-    {
-      const marker = {
-        kind: "overflow",
-        title: "+" + group.count,
-        start: group.start,
-        end: group.end,
-        isOverflow: true,
-        overflowDayStart: dayStart,
-        overflowDayEnd: dayEnd,
-        layoutRows: dayLimit,
-        color: SETTINGS.overflowColor,
-      };
+    const badgeRect = timelineOverflowBadgeRect(marker);
+    if (badgeRect) overflowMarkers.push({...marker, markerX: badgeRect.x});
 
-      // O +N fica no chart mais baixo do dia que tenha espaço para o badge.
-      const anchorPriority = (item) =>
-        item.kind === "reminder"
-          ? item.isOverdue ? 3 : 2
-          : 1;
-      const anchors = placed
-        .filter((item) =>
-          displayDayKey(item) === hiddenDayKey &&
-          (item.gridRow === dayLimit - 1 || hiddenByChartLimit) &&
-          (item.kind === "event" || item.kind === "reminder") &&
-          !isBirthdayItem(item) &&
-          !item.overflowBadgeRight &&
-          !overflowMarkers.some((existing) =>
-            existing.isOverlay && existing.gridRow === item.gridRow &&
-            displayDayKey(existing) === hiddenDayKey
-          )
-        )
-        .sort((first, second) =>
-          second.gridRow - first.gridRow ||
-          anchorPriority(second) - anchorPriority(first) ||
-          (timelineItemVisualFootprint(second).barRight -
-            timelineItemVisualFootprint(second).left) -
-          (timelineItemVisualFootprint(first).barRight -
-            timelineItemVisualFootprint(first).left)
-        );
-      let overlayAnchor = null;
-      let overlayX = 0;
-      for (const candidate of anchors) {
-        const bounds = timelineItemVisualFootprint(candidate);
-        // Pending reminders can continue until 06:00 tomorrow. Keep their
-        // daily +N on today's part of the bar, not at that extended endpoint.
-        const markerX = candidate.kind === "reminder"
-          ? Math.max(bounds.left, badgeDayLeft,
-              Math.min(bounds.barRight, badgeDayRight) - markerWidth)
-          : bounds.left;
-        const badgeRight = markerX + markerWidth;
-        if (
-          bounds.barRight <= markerX ||
-          markerX < badgeDayLeft ||
-          badgeRight > badgeDayRight
-        ) continue;
-
-        const reserved = timelineItemVisualFootprint({
-          ...candidate,
-          overflowBadgeRight: badgeRight,
-          ...(candidate.kind === "reminder" ? {overflowBadgeLeft: markerX} : {}),
-        });
-        const textGap = scaleVertical(8);
-        const sameRow = placed.filter((other) =>
-          other !== candidate &&
-          other.gridRow === candidate.gridRow &&
-          displayDayKey(other) === hiddenDayKey
-        );
-        if (
-          // Títulos integrais podem ultrapassar o contorno do widget.
-          // Só uma colisão com outro chart impede reservar o badge.
-          sameRow.some((other) => {
-            const otherBounds = timelineItemVisualFootprint(other);
-            return !(
-              reserved.right + textGap <= otherBounds.left ||
-              otherBounds.right + textGap <= reserved.left
-            );
-          })
-        ) continue;
-
-        overlayAnchor = candidate;
-        overlayX = markerX;
-        break;
-      }
-
-      if (overlayAnchor) {
-        overlayAnchor.overflowBadgeRight = overlayX + markerWidth;
-        if (overlayAnchor.kind === "reminder") {
-          overlayAnchor.overflowBadgeLeft = overlayX;
-        }
-        overflowMarkers.push({
-          ...marker,
-          gridRow: overlayAnchor.gridRow,
-          markerX: overlayX,
-          isOverlay: true,
-        });
-        continue;
-      }
-
-      // Sem âncora, o indicador só pode usar a última linha se ela estiver
-      // livre; nunca pula para uma linha acima dos charts visíveis.
-      const lastRow = dayLimit - 1;
-      if ([...placed, ...overflowMarkers].every((item) =>
-        item.gridRow !== lastRow ||
-        displayDayKey(item) !== hiddenDayKey
-      )) {
-        overflowMarkers.push({ ...marker, gridRow: lastRow });
-      }
-    }
   }
 
   return [...placed, ...overflowMarkers];
@@ -6862,7 +6751,7 @@ function solarLineThickness() {
 }
 
 function timelineWeatherGridTopY() {
-  return timelineChartTop() - weatherChartInset;
+  return timelineBaseChartTop() - weatherChartInset;
 }
 
 function thermalBandTopY() {
@@ -6910,7 +6799,7 @@ function dayChangeLegendCenterY() {
   return bottomLegendCenterY() + DAY_CHANGE_CIRCLE_VERTICAL_OFFSET;
 }
 
-function timelineChartTop() {
+function timelineBaseChartTop() {
   return (
     weatherStripBottomY() +
     scaleVertical(5) -
@@ -6918,6 +6807,11 @@ function timelineChartTop() {
     TITLE_TIMELINE_GAP_ADJUSTMENT +
     weatherChartInset
   );
+}
+
+function timelineChartTop() {
+  const base = timelineBaseChartTop();
+  return hasOverflowBadgeRail ? Math.max(base, overflowBadgeTop() + overflowBadgeHeight() + scaleVertical(3)) : base;
 }
 
 function timelineChartBottom() {
@@ -7809,7 +7703,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
 
 function drawTimelineLightning(ctx, x, y) {
   const path = new Path();
-  const heightScale = Math.min(scaleVertical(1), Math.max(0, (timelineChartTop() - y - 1) / 15));
+  const heightScale = Math.min(scaleVertical(1), Math.max(0, (timelineBaseChartTop() - y - 1) / 15));
   if (!heightScale) return;
   for (const [i, [dx, dy]] of [[1,0],[-4,8],[0,8],[-2,15],[6,5],[2,5],[4,0]].entries()) {
     const point = new Point(x + scaleVertical(dx), y + dy * heightScale);
@@ -8614,6 +8508,9 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       drawTimelineItem(foreground, item, timelineChartTop() + item.gridRow * rowHeight, rowHeight);
     }
   }
+  if (!loadError) {
+    for (const item of items.filter(item => item.isOverflow)) drawTimelineOverflowBadge(foreground, item);
+  }
   drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);
   return {base: ctx.getImage(), foreground: foreground.getImage()};
@@ -8638,7 +8535,7 @@ function timelineItemsStartingTomorrow(items) {
 }
 
 function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx) {
-  const chartItems = items.filter(item => !isBirthdayItem(item));
+  const chartItems = items.filter(item => !item.isOverflow && !isBirthdayItem(item));
   if (arrivalGuideDay) {
     drawEventArrivalGuides(
       ctx,
@@ -8651,7 +8548,7 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
   // Preserve each chart's source-day geometry, including its midnight span.
   const ordered = [...chartItems].sort((a, b) =>
     a.gridRow / timelineRowCountForItem(a) - b.gridRow / timelineRowCountForItem(b) ||
-    Number(a.isOverflow) - Number(b.isOverflow) || a.start - b.start);
+    a.start - b.start);
   for (const item of ordered) {
     const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
     drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx);
@@ -11637,45 +11534,41 @@ function timelineItemDisplayStart(item) {
   return timelineItemCollisionStart(item);
 }
 
+function overflowBadgeTop() {
+  return solarLineY() + solarLineThickness() + scaleVertical(3);
+}
+
+function overflowBadgeHeight() {
+  return scaleVertical(26);
+}
+
+function timelineOverflowBadgeRect(item) {
+  if (!(item.overflowDayStart instanceof Date) ||
+      !(item.overflowDayEnd instanceof Date)) return null;
+  const width = 62;
+  const top = overflowBadgeTop();
+  const height = overflowBadgeHeight();
+  const bounds = timelineVisibleContentBounds(top, height);
+  const left = Math.max(bounds.left, timeToX(item.overflowDayStart) + timelineDayBoundaryGap());
+  const right = Math.min(bounds.right, timeToX(item.overflowDayEnd) - timelineDayBoundaryGap());
+  if (right - left < width) return null;
+  return new Rect(right - width, top, width, height);
+}
+
+function drawTimelineOverflowBadge(ctx, item) {
+  const rect = timelineOverflowBadgeRect(item);
+  if (!rect) return;
+  drawTimelineBar(ctx, rect, new Color(item.color), item);
+  const font = Font.blackRoundedSystemFont(Math.min(scaleFontSize(25), rect.height - 4));
+  ctx.drawChartText(item.title, new Rect(rect.x + 3, rect.y + 2, rect.width - 6, rect.height - 4),
+    font, {color:"#FFFFFF"});
+}
+
 function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   const centerY = y + rowHeight / 2;
   const color = new Color(item.color);
   const barHeight = timelineBarHeight(item);
   const barY = centerY - barHeight / 2;
-
-  if (item.isOverflow) {
-    const markerWidth = 62;
-    const visibleBounds = timelineVisibleContentBounds(barY, barHeight);
-    if (item.overflowDayStart instanceof Date && item.overflowDayEnd instanceof Date) {
-      visibleBounds.left = Math.max(visibleBounds.left,
-        timeToX(item.overflowDayStart) + timelineDayBoundaryGap());
-      visibleBounds.right = Math.min(visibleBounds.right,
-        timeToX(item.overflowDayEnd) - timelineDayBoundaryGap());
-      if (visibleBounds.right - visibleBounds.left < markerWidth) return;
-    }
-    const requestedMarkerX = Number.isFinite(item.markerX)
-      ? item.markerX
-      : Math.max(
-          0,
-          Math.min(
-            timelineWidth() - markerWidth,
-            timeToX(timelineItemDisplayStart(item))
-          )
-        ) - 1;
-    const markerX = Math.max(visibleBounds.left,
-      Math.min(visibleBounds.right - markerWidth, requestedMarkerX));
-
-    drawTimelineBar(
-      ctx,
-      new Rect(markerX, barY, markerWidth, barHeight),
-      color,
-      item
-    );
-
-    const font = Font.blackRoundedSystemFont(scaleFontSize(item.layoutRows === 5 ? 25 : 23));
-    labelCtx.drawChartText(item.title, new Rect(markerX + 3, barY + 2, markerWidth - 6, barHeight - 4), font, {color:"#FFFFFF"});
-    return;
-  }
 
   if (isBirthdayItem(item)) {
     drawBirthdayChart(ctx, item, barY, barHeight);
