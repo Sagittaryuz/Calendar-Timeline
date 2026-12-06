@@ -49,13 +49,23 @@ function assertFullHeight(model) {
   const tomorrow=Array.from({length:5},(_,i)=>event('future-'+i,at(3,i+1),at(3,i+1,15)));
   const birthday=event('birthday',at(2),at(3),{isAllDay:true,isBirthday:true});
   const across=await render(host,options(now,[...tomorrow,...today,birthday]));
-  assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow.slice(0,2)].map(i=>i.identifier));
-  assert.deepEqual(charts(across).map(i=>i.gridRow),[0,1,0,1],'The second day starts at the top without changing the five-chart cap');
+  assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow].map(i=>i.identifier));
+  assert.deepEqual(charts(across).map(i=>i.gridRow),[0,1,0,1,2,3,4],'Tomorrow gets the full five lanes independently');
   assert(across.selected.some(i=>i.isBirthdayGroup&&i.gridRow===2),'Today birthday gets a free row before tomorrow');
-  assert.equal(across.selected.filter(i=>!i.isOverflow).length,5);
+  assert.equal(across.selected.filter(i=>!i.isOverflow).length,8);
   const withRoom=await render(host,options(now,[...today,tomorrow[0],birthday]));
   assert(withRoom.selected.some(i=>i.isBirthdayGroup&&Number.isInteger(i.gridRow)),'A birthday uses a regular chart row when the window has space');
-  assert.equal(across.selected.find(i=>i.isOverflow)?.title,'+3');
+  assert(!across.selected.some(i=>i.isOverflow),'No badge when neither day exceeds five');
+  const dayA=Array.from({length:7},(_,i)=>event('a-'+i,at(2,14),at(2,16)));
+  const dayB=Array.from({length:8},(_,i)=>event('b-'+i,at(3,8),at(3,10)));
+  const dense=await render(host,options(at(2,12),[...dayA,...dayB]));
+  assert.equal(charts(dense).length,10);
+  for(const [day,label] of [[2,'+2'],[3,'+3']]){
+    assert.equal(charts(dense).filter(i=>i.start.getDate()===day).length,5);
+    const badges=dense.selected.filter(i=>i.isOverflow&&i.overflowDayStart.getDate()===day);
+    assert.deepEqual(badges.map(i=>i.title),[label]);
+    assert(flatten(dense.image).some(op=>op.type==='text'&&op.text===label));
+  }
   const carry=Array.from({length:5},(_,i)=>({
     kind:'reminder',identifier:'carry-'+i,title:'PENDÊNCIA '+i,
     start:at(2),end:at(3),sourceIsAllDay:true,color:'#E28C45'

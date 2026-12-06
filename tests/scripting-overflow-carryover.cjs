@@ -37,13 +37,12 @@ async function main(){
   }
   count++;
  }
- // Calendar may also list an ended morning event and a birthday. Neither
- // should inflate the hidden active/reminder count; birthday has its own band.
+ // Calendar may also list an ended morning event and a birthday. Only the hidden birthday belongs in the daily count; the ended event is outside the window.
  const mixed=[...reminders(8),
   {kind:'event',identifier:'past',title:'PAST SYNTHETIC EVENT',start:at(12,9),end:at(12,10),color:'#FF0000'},
   {kind:'event',identifier:'birthday',title:'SYNTHETIC BIRTHDAY',start:at(12),end:at(13),isBirthday:true,isAllDay:true,color:'#FF00FF'}];
  const mixedModel=await after(host,options(at(12,12,55),mixed));
- assert.deepEqual(mixedModel.selected.filter(i=>i.isOverflow).map(i=>i.title),['+3']);
+ assert.deepEqual(mixedModel.selected.filter(i=>i.isOverflow).map(i=>i.title),['+4']);
  assert(!mixedModel.selected.some(i=>i.identifier==='past'));
  // Both day counts remain separate when today extends into tomorrow.
  for(const n of [7,8,10]){
@@ -52,6 +51,7 @@ async function main(){
   const badges=m.selected.filter(i=>i.isOverflow);
   assert.equal(badges.filter(i=>+i.overflowDayStart===+at(12)).length,1);
   assert.equal(badges.find(i=>+i.overflowDayStart===+at(12)).title,'+3');
+  assert.equal(badges.find(i=>+i.overflowDayStart===+at(13)).title,'+'+(n-5));
  }
  console.log(`PASS: ${count} carryover/overflow scenes plus multi-day checks; native iPhone not tested`);
 }

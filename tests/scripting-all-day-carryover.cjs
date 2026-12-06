@@ -1,7 +1,7 @@
 // Synthetic records only. Exercise the production selection and drawing engine.
 const assert=require('node:assert/strict'),cp=require('node:child_process');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
-// Isolate carryover geometry from the diagonal overlay and the widget-wide display cap.
+// Isolate carryover geometry from the diagonal overlay and the per-day display cap.
 // The cap is covered in scripting-chart-limit.cjs.
 const baseline=cp.execFileSync('git',['show','d0f2da1:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'})
  .replace('    await drawDiagonalWeekdayLabels(ctx);\n','');
@@ -19,7 +19,7 @@ const event=(i=0)=>({kind:'event',identifier:'event'+i,title:'SYNTHETIC ALL DAY 
   const now=new Date(+at(18)+hour*3600000),items=[...reminders(n),event()],saved=JSON.stringify(items);
   const m=await after(host,options(now,items));
   // Tomorrow is outside the 24-hour range only at exactly midnight.
-  if(hour>0&&n<5){
+  if(hour>0){
    const e=m.selected.find(i=>i.identifier==='event0');
    assert(e,'Upcoming all-day event retained');
    assert.equal(+e.start,+at(19));assert.equal(+e.end,+at(20));
@@ -31,8 +31,8 @@ const event=(i=0)=>({kind:'event',identifier:'event'+i,title:'SYNTHETIC ALL DAY 
   }
   assert.equal(JSON.stringify(items),saved,'No source event/reminder mutation');
   const visible=m.selected.filter(i=>!i.isOverflow);
-  assert(visible.length<=5,'Carryover does not allocate a sixth chart');
-  if(n>=5) assert(!visible.some(i=>i.identifier==='event0'),'The earlier day uses all five slots');
+  assert(visible.filter(i=>i.start.getDate()===18).length<=5,'Carryover does not create a sixth chart for its source day');
+  if(hour>0) assert(visible.some(i=>i.identifier==='event0'),'A full today does not consume tomorrow slots');
   scenes++;
  }
  for(const count of [2,3]){

@@ -3159,7 +3159,7 @@ function timelineRowCountForItem(item) {
       ? item.start : windowStart));
 }
 
-function chooseItems(items, referenceDate, limit, rowCounts = null) {
+function chooseItems(items, _referenceDate, limit, rowCounts = null) {
   // A seleção considera a janela desenhada, não apenas o instante atual.
   // Assim, eventos já encerrados continuam disponíveis ao navegar para
   // outro dia ou para a parte já concluída do dia atual.
@@ -3171,7 +3171,6 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
       item.start < windowEnd
   );
   const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
-  const birthdays = groupedRelevant.filter(isBirthdayGroup);
   const byTime = (a, b) =>
     a.start.getTime() - b.start.getTime() ||
     a.end.getTime() - b.end.getTime();
@@ -3190,7 +3189,6 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
   // meia-noite continua reservando sua linha enquanto estiver ativo.
   const byDay = new Map(Object.keys(rowCounts ?? {}).map(key => [key, []]));
   for (const item of groupedRelevant) {
-    if (isBirthdayGroup(item)) continue;
     const key = displayDayKey(item);
     if (!byDay.has(key)) byDay.set(key, []);
     byDay.get(key).push({...item, layoutRows: rowCounts?.[key] ?? limit});
@@ -3212,37 +3210,7 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
     .sort(([firstDay], [secondDay]) =>
       firstDay.localeCompare(secondDay)
     );
-  const placeBirthday = (item) => {
-    if (!item || placed.length >= SETTINGS.maxCharts) return;
-    const layoutRows = rowCounts?.[dateKey(item.start)] ?? limit;
-    const dayStart = startOfDay(item.start);
-    const conflicts = (other, row) => {
-      const otherRows = other.layoutRows ?? limit;
-      return itemsOverlap(item, other) && other.gridRow / otherRows < (row + 1) / layoutRows &&
-        (other.gridRow + 1) / otherRows > row / layoutRows;
-    };
-    const row = Array.from({length: layoutRows}, (_, i) => i).find(i =>
-      ![...placed, ...overflowMarkers].some(other =>
-        !syntheticContinuation(other, dayStart) && conflicts(other, i)));
-    if (row !== undefined) {
-      for (const other of placed) {
-        if (syntheticContinuation(other, dayStart) && conflicts(other, row)) stopCarryoverAt(other, dayStart);
-      }
-      placed.push({...item, layoutRows, gridRow: row});
-    }
-  };
-  const todayKey = dateKey(referenceDate);
-  const todayBirthday = birthdays.find(item => dateKey(item.start) === todayKey);
-  let checkedTodayBirthday = false;
-  const finishToday = () => {
-    if (checkedTodayBirthday) return;
-    checkedTodayBirthday = true;
-    placeBirthday(todayBirthday);
-  };
   for (const [dayKey, dayItems] of orderedDayGroups) {
-    // Let today's birthday compete only with today's own commitments.
-    // Finish today's rows and overflow before admitting tomorrow's charts.
-    if (dayKey > todayKey) finishToday();
     const dayLimit = rowCounts?.[dayKey] ?? limit;
     const isBottomItem = (item) =>
       item.kind === "event" &&
@@ -3250,7 +3218,7 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
       !isHolidayItem(item);
 
     const bottomItems = [...dayItems]
-      .filter(isBottomItem)
+      .filter(item => isBottomItem(item) && !isBirthdayGroup(item))
       .sort(byTime);
     const holidayItems = [...dayItems]
       .filter(isHolidayItem)
@@ -3369,9 +3337,10 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
     };
 
     let hiddenByChartLimit = false;
+    let placedToday = 0;
     const placeItem = (item, rowOrder) => {
-      // O teto é do widget inteiro, inclusive em linhas compartilhadas.
-      if (placed.length >= SETTINGS.maxCharts) {
+      // Count the current day independently, including items sharing a row.
+      if (placedToday >= SETTINGS.maxCharts) {
         hiddenByChartLimit = true;
         hidden.push(item);
         return null;
@@ -3405,6 +3374,7 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
       const positioned = { ...item, gridRow: availableRow };
       rows[availableRow].push(positioned);
       placed.push(positioned);
+      placedToday++;
       return availableRow;
     };
 
@@ -3491,6 +3461,9 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
       .filter(row => row > highestEventRow);
     holidayItems.forEach((item) => placeItem(item, lowerRows));
     bottomItems.forEach((item) => placeItem(item, lowerRows));
+    // Birthday groups count as one chart and can never consume another day's quota.
+    const birthdayRows = Array.from({length:dayLimit}, (_, row) => row);
+    dayItems.filter(isBirthdayGroup).forEach(item => placeItem(item, birthdayRows));
     // Finalize o recorte pelo badge antes de reservar títulos no próximo dia.
     // A reserva deve usar a geometria que realmente será desenhada, não o
     // título integral que depois desaparece sob o +N.
@@ -3619,11 +3592,6 @@ function chooseItems(items, referenceDate, limit, rowCounts = null) {
     }
   }
 
-  finishToday();
-  // Future birthdays still use only the space left by ordinary charts.
-  for (const item of birthdays.sort(byTime)) {
-    if (item !== todayBirthday) placeBirthday(item);
-  }
   return [...placed, ...overflowMarkers];
 }
 

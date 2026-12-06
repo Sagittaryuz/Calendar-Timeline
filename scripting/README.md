@@ -745,3 +745,7 @@ Os títulos dos charts começam na margem esquerda e continuam centralizados na 
 ## Atualização 0.3.78 — aniversários de hoje
 
 Na janela móvel, o aniversário de hoje ocupa uma vaga livre após os compromissos do próprio dia, antes de selecionar os charts de amanhã. O limite de cinco e o visual dos aniversários permanecem iguais. A atualização não altera a ponte nem o Calendário da Apple.
+
+## Atualização 0.3.79 — cinco charts por dia
+
+Cada dia civil tem seu próprio limite de cinco charts e seu próprio +N para o que ficou oculto. Aniversários agrupados ocupam um chart do próprio dia. Os charts existentes continuam ocupando suas faixas, inclusive nas transições de meia-noite.
