@@ -18,7 +18,7 @@ const instrumented=raw.replace('return {temporal:', `return {strokeProbe:{
   height:CANVAS.height,
   inset:WIDGET_CONTOUR.strokeInset
 },temporal:`);
-const render=compile(instrumented),DIVIDER_WIDTH=8,FRAME_WIDTH=6;
+const render=compile(instrumented),DIVIDER_WIDTH=4,FRAME_WIDTH=4;
 
 function pathPoints(path){
   return path.flatMap(([method,...args])=>method==='bezierCurveTo'
@@ -53,30 +53,30 @@ function pathPoints(path){
     assert.deepEqual(headerLayout(model.image),headerLayout(before.image),'Text, temperature, and icon anchors do not move');
     assert.equal(probe.configured,DIVIDER_WIDTH);assert.equal(probe.divider,DIVIDER_WIDTH);
     assert.equal(probe.frameConfigured,FRAME_WIDTH);assert.equal(probe.frameStroke,FRAME_WIDTH);
-    assert.equal(probe.frame,FRAME_WIDTH,'Frame geometry uses the requested 6 px stroke');
+    assert.equal(probe.frame,FRAME_WIDTH,'Frame geometry uses the requested 4 px stroke');
     const frame=ops.filter(o=>o.type==='strokePath'&&o.state.stroke?.hex==='FFFFFF'&&o.state.stroke.alpha===0.96);
     assert.equal(frame.length,1,'Exactly one continuous today outline remains');
     assert.equal(frame[0].state.width,FRAME_WIDTH,'Rendered frame operation carries 6 logical canvas pixels');
     const framePoints=pathPoints(frame[0].path),xs=framePoints.map(([x])=>x),ys=framePoints.map(([,y])=>y);
     assert(Math.min(...xs)-FRAME_WIDTH/2>=-1e-8&&Math.max(...xs)+FRAME_WIDTH/2<=probe.width+1e-8,
-      'The 6 px frame stroke fits within the logical canvas bounds');
+      'The 4 px frame stroke fits within the logical canvas bounds');
     assert(Math.min(...ys)-FRAME_WIDTH/2>=-1e-8&&Math.max(...ys)+FRAME_WIDTH/2<=probe.height+1e-8,
-      'The 6 px frame stroke fits within the logical canvas bounds vertically');
+      'The 4 px frame stroke fits within the logical canvas bounds vertically');
     frameStrokes++;
     const whiteDividers=ops.filter(o=>o.type==='fillRect'&&o.state.fill?.hex==='FFFFFF'&&Math.abs(o.rect.width-DIVIDER_WIDTH)<1e-8);
-    assert(whiteDividers.length>0,'Day dividers retain their full 8 px width, including clipped edge cases');
+    assert(whiteDividers.length>0,'Day dividers retain their full 4 px width, including clipped edge cases');
     dividerRects+=whiteDividers.length;
-    for(const [x,y] of pathPoints(probe.framePath)){assert(Number.isFinite(x)&&Number.isFinite(y));assert(x>=0&&x<=probe.width&&y>=0&&y<=probe.height,'Thicker frame path stays inside its canvas');}
+    for(const [x,y] of pathPoints(probe.framePath)){assert(Number.isFinite(x)&&Number.isFinite(y));assert(x>=0&&x<=probe.width&&y>=0&&y<=probe.height,'Frame path stays inside its canvas');}
     scenes++;
   }
 
   const model=await render(host,options(new Date(2026,10,2,12))),p=model.strokeProbe;
   const frameCtx=new d.DrawContext();p.drawFrame(frameCtx);
-  assert.equal(frameCtx.getImage().ops.find(o=>o.type==='strokePath')?.state.width,FRAME_WIDTH,'Standalone overlay uses the 6 px frame width');
+  assert.equal(frameCtx.getImage().ops.find(o=>o.type==='strokePath')?.state.width,FRAME_WIDTH,'Standalone overlay uses the 4 px frame width');
 
   const dividerCtx=new d.DrawContext();p.drawDivider(dividerCtx);
   const divider=dividerCtx.getImage().ops.find(o=>o.type==='fillRect');
-  assert(divider&&divider.rect.width===DIVIDER_WIDTH,'Current-day divider uses exact 8 px width');
+  assert(divider&&divider.rect.width===DIVIDER_WIDTH,'Current-day divider uses exact 4 px width');
 
   assert(Math.abs(divider.rect.y+divider.rect.height-p.bottom)<1e-8,"The divider reaches the lower frame directly");
   assert(!flatten(model.image).some(o=>o.type==="strokeEllipse"&&o.state.stroke?.hex==="FFFFFF"),"No white moon ring");

@@ -724,6 +724,12 @@ Para uma consulta única sem a janela de duas semanas do serviço, abra o projet
 
 Compatibilidade com a reserva de comandos no serviço existente: envelopes antigos podem não incluir data de criação. O servidor real expira comandos após 24 horas antes de reservar. A execução exige tipo Lembrete, token e reserva válida de curta duração. Quando há data de criação, comandos anteriores à restauração ainda são recusados. O widget dispõe de até 6s em paralelo para a rodada; o toque mantém seu limite curto.
 
+## 0.3.75
+
+- Nuvens ligeiramente maiores e mais altas, atrás dos astros, com a base abaixo da linha solar. A chuva começa na base e mantém sua escala de volume; raios continuam abaixo das nuvens.
+- A primeira linha do quadro de hoje usa a mesma fonte e altura dos outros dias.
+- Moldura de hoje e linhas de virada com espessura de 4 px no desenho-base.
+
 ## 0.3.74
 
 Os títulos dos charts começam na margem esquerda e continuam centralizados na vertical. Títulos compridos continuam em uma linha e podem ultrapassar o fim do chart. Ao cruzar a meia-noite, os charts começam no primeiro espaço disponível do novo dia. Eventos reais em andamento mantêm sua faixa; a extensão visual de um lembrete pendente cede lugar quando há conflito. O limite de cinco charts no widget não muda.

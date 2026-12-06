@@ -205,8 +205,8 @@ const WIDGET_CONTOUR = Object.freeze({
 const DAY_CHANGE_CIRCLE_VERTICAL_OFFSET = 2;
 // Preserve the established card/timeline anchor while the structural strokes grow.
 const DAY_BOUNDARY_LAYOUT_INSET = 4;
-const DAY_BOUNDARY_LINE_WIDTH = 8;
-const TODAY_FRAME_LINE_WIDTH = 6;
+const TODAY_FRAME_LINE_WIDTH = 4;
+const DAY_BOUNDARY_LINE_WIDTH = TODAY_FRAME_LINE_WIDTH;
 const WIDGET_LEFT_EDGE_RETRACTION = 1;
 // Expansão vertical do grid completo, em pixels do canvas lógico.
 // O topo acompanha a borda inferior da Lua; a base alcança o topo do círculo.
@@ -5483,7 +5483,7 @@ function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
     return ink.getImage().ops.splice(-1)[0];
   };
   const isToday=dateKey(date)===dateKey(now);
-  const title=text(fields.headline,new Font(isToday?'AvenirNextCondensed-Heavy':'AvenirNextCondensed-DemiBold',shared.titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
+  const title=text(fields.headline,new Font('AvenirNextCondensed-DemiBold',shared.titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
   const weekday=text(shortWeekday(date),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   ink.ops=[];
@@ -5899,7 +5899,7 @@ function drawThermalHourGuides(
 
     const x = timelineLegendCenterX(tick);
     // Mesmas espessuras e cores das linhas do grid superior.
-    const width = hour === 0 ? 8 : hour === 12 ? 2 : 1;
+    const width = hour === 0 ? dayBoundaryLineWidth() : hour === 12 ? 2 : 1;
     ctx.setFillColor(hourGridLineColor(tick));
     ctx.fillRect(
       new Rect(x - width / 2, 0, width, graphBottom)
@@ -5914,7 +5914,7 @@ function drawThermalDayBoundaryGuides(ctx, ticks, lineBottomY) {
     const x = timelineLegendCenterX(tick);
     ctx.setFillColor(hourGridLineColor(tick));
     ctx.fillRect(
-      new Rect(x - 4, 0, 8, lineBottomY)
+      new Rect(x - dayBoundaryLineWidth() / 2, 0, dayBoundaryLineWidth(), lineBottomY)
     );
   }
 }
@@ -6836,7 +6836,7 @@ function weatherIconSize() {
 function timelineAstroSlotY() {
   // Use the inside edge of the white divider, not the canvas origin.
   const top = dayBoundaryMoonBorderTopY()-CANVAS.timelineTop+todayFrameLineWidth()/2;
-  const bottom = solarLineY()+solarLineThickness()/2-16*timelineCloudScale();
+  const bottom = solarLineY()+solarLineThickness()/2-16*dividerCloudScale()*1.10;
   return {top,bottom};
 }
 
@@ -6846,7 +6846,15 @@ function weatherIconCenterY() {
 }
 
 function dividerCloudScale() { return scaleVertical(66)/128; }
-function timelineCloudScale() { return dividerCloudScale() * 1.10; }
+function timelineCloudScale() { return dividerCloudScale() * 1.24; }
+function timelineCloudCenterY() { return solarLineY() + solarLineThickness() / 2; }
+function stripCloudCenterY(scale) { return timelineCloudCenterY() - scaleVertical(3) + scale; }
+function stripCloudBaseY(centerY, scale) { return centerY + (32 - 34 / 2) * scale; }
+function timelineRainOriginY() {
+  // Match the lower edge of a full-size rain cloud.
+  const scale = timelineCloudScale();
+  return stripCloudBaseY(stripCloudCenterY(scale), scale);
+}
 
 function dayBoundaryMoonBorderTopY() {
   // Keep the header/grid seam at its published coordinate when icons move.
@@ -6868,9 +6876,9 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
   );
 }
 
-// Preserve the divider and the origin/scale of the falling raindrops.
+// Preserve the divider independently of the falling raindrops.
 function solarLineY() {
-  // The divider and rain origin are fixed independently of the astro center.
+  // The divider is fixed independently of the astro center.
   const publishedAstroBase = ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT + weatherIconSize()/2;
   return publishedAstroBase + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
 }
@@ -7801,7 +7809,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
 
   const stormTimes = [...storms];
   // This layer is aligned to the timeline, not attached to a sun/moon.
-  const cloudY = solarLineY() + solarLineThickness() / 2;
+  const cloudY = timelineCloudCenterY();
   const otherWeatherScale = dividerCloudScale();
   const maxCloudScale = timelineCloudScale();
   for (const {tick, forecast} of ticks) {
@@ -7815,8 +7823,9 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
     if (state.cloud || storm) {
       const scale = maxCloudScale * (state.denseCloud || storm ? 1 : 0.88);
       // The visible cloud spans y=0..32 in its 34-unit icon box.
-      drawStripCloud(ctx, x + 1.5 * scale, cloudY + scale, scale, state.rain || storm);
-      if (storm) drawTimelineLightning(ctx, x, cloudY + 16 * scale);
+      const centerY = stripCloudCenterY(scale);
+      drawStripCloud(ctx, x + 1.5 * scale, centerY, scale, state.rain || storm, 1.22);
+      if (storm) drawTimelineLightning(ctx, x, stripCloudBaseY(centerY, scale));
     }
     if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), otherWeatherScale * 128 * 0.12, "#64D2FF");
     if (state.fog) drawWeatherFog(ctx, x, cloudY, otherWeatherScale * 128 * 0.40);
@@ -8092,14 +8101,16 @@ function eclipseForDate(date) {
   );
 }
 
-function drawWeatherConditionStrip(ctx, weather, ticks = weatherConditionTicks(weather)) {
+function drawTimelineAstros(ctx, weather, ticks) {
   // O sol central fixo foi removido. Cada horário recebe seu próprio ícone.
   const sources = timelineRainSourceHours(weather);
   for (const {tick, eclipse} of ticks) {
     if (tick.getHours() === 0) continue; // The midnight moon is drawn on top of the boundary.
     drawTimelineAstro(ctx, tick, eclipse, temperatureAtTimestamp(sources, +tick));
   }
+}
 
+function drawTimelineNightStars(ctx) {
   let nightDay = addDays(startOfDay(windowStart), -1);
   const finalDay = addDays(startOfDay(windowEnd), 1);
 
@@ -8279,11 +8290,12 @@ function drawWeatherSun(ctx, centerX, centerY, radius) {
   );
 }
 
-function drawStripCloud(ctx, centerX, centerY, scale, rainy) {
+function drawStripCloud(ctx, centerX, centerY, scale, rainy, verticalStretch = 1) {
   const width = 82 * scale;
-  const height = 34 * scale;
+  const vertical = scale * verticalStretch;
   const x = centerX - width / 2;
-  const y = centerY - height / 2;
+  // Stretch upward from the bottom so the exposed base stays below the line.
+  const y = stripCloudBaseY(centerY, scale) - 32 * vertical;
 
   ctx.setFillColor(
     new Color(
@@ -8292,16 +8304,16 @@ function drawStripCloud(ctx, centerX, centerY, scale, rainy) {
     )
   );
   ctx.fillEllipse(
-    new Rect(x, y + 11 * scale, 38 * scale, 20 * scale)
+    new Rect(x, y + 11 * vertical, 38 * scale, 20 * vertical)
   );
   ctx.fillEllipse(
-    new Rect(x + 17 * scale, y, 31 * scale, 31 * scale)
+    new Rect(x + 17 * scale, y, 31 * scale, 31 * vertical)
   );
   ctx.fillEllipse(
-    new Rect(x + 39 * scale, y + 8 * scale, 40 * scale, 24 * scale)
+    new Rect(x + 39 * scale, y + 8 * vertical, 40 * scale, 24 * vertical)
   );
   ctx.fillRect(
-    new Rect(x + 8 * scale, y + 17 * scale, 63 * scale, 15 * scale)
+    new Rect(x + 8 * scale, y + 17 * vertical, 63 * scale, 15 * vertical)
   );
 
   ctx.setFillColor(new Color(
@@ -8309,7 +8321,7 @@ function drawStripCloud(ctx, centerX, centerY, scale, rainy) {
       weatherElementOpacity(rainy ? 0.52 : 0.34)
     ));
   ctx.fillRect(
-    new Rect(x + 10 * scale, y + 27 * scale, 59 * scale, 3 * scale)
+    new Rect(x + 10 * scale, y + 27 * vertical, 59 * scale, 3 * vertical)
   );
 }
 
@@ -8493,7 +8505,7 @@ function drawTimelineRainOverlay(ctx, weather) {
     ctx, sourceHours,
     timelineRainScaleTopY(),
     thermalBandBottomY(),
-    solarLineY(),
+    timelineRainOriginY(),
     timestamp => {
       if (timestamp < blurFrom) return ctx;
       if (!futureCtx) {
@@ -8531,11 +8543,15 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   // Primeira camada do painel: o background dos dias.
   drawTimelineBackground(baseCtx, true);
 
-  drawWeatherConditionStrip(baseCtx, hourlyWeather, astroTicks);
+  drawTimelineNightStars(baseCtx);
   drawHourAxis(baseCtx, items);
   // O brilho solar permanece atrás dos charts de agenda.
   if (SETTINGS.showSolarGlow) {
     drawFixedDaylightGlow(baseCtx, hourlyWeather);
+  }
+  if (blurFuture) {
+    drawWeatherAlongDivider(baseCtx, hourlyWeather, astroTicks);
+    drawTimelineAstros(baseCtx, hourlyWeather, astroTicks);
   }
   // Os charts e lembretes que começam amanhã fazem parte da imagem-base e
   // serão suavizados junto com o restante do futuro. Os nomes dos
@@ -8600,7 +8616,10 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   drawTimelineRainOverlay(ctx, hourlyWeather);
   // A linha passa à frente das gotas. Nuvens e raios mantêm sua camada e posição.
   if (SETTINGS.showSolarGlow) drawSolarStripe(ctx);
-  drawWeatherAlongDivider(ctx, hourlyWeather, astroTicks);
+  if (!blurFuture) {
+    drawWeatherAlongDivider(ctx, hourlyWeather, astroTicks);
+    drawTimelineAstros(ctx, hourlyWeather, astroTicks);
+  }
   if (!loadError) {
     // As linhas de início mantêm sua ordem sobre os charts e a chuva.
     drawEventStartLines(ctx, timelineItemsStartingToday(items));
@@ -9099,13 +9118,12 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   const lineBottom = CANVAS.height - WIDGET_CONTOUR.strokeInset - CANVAS.timelineTop;
   const lineWidth = dayBoundaryLineWidth();
 
+  if (rollingToday) {
+    const x = timeToX(addDays(startOfDay(windowStart), 1));
+    if (x >= 0 && x <= timelineWidth()) drawCurrentDayBoundaryVerticalOverlay(ctx, -CANVAS.timelineTop);
+  }
   for (const tick of hourTicks()) {
-    if (tick.getHours() !== 0) continue;
-
-    if (isRollingTodayBoundary(tick)) {
-      drawCurrentDayBoundaryVerticalOverlay(ctx, -CANVAS.timelineTop);
-      continue;
-    }
+    if (tick.getHours() !== 0 || isRollingTodayBoundary(tick)) continue;
     const x = timelineLegendCenterX(tick);
     const rasterWidth = Math.max(1, Math.round(lineWidth));
     // O início inteiro impede que o antialiasing reduza visualmente
@@ -10765,7 +10783,7 @@ function dayBoundaryLineWidth() {
   return DAY_BOUNDARY_LINE_WIDTH;
 }
 
-// Only the midnight lunar ring is thinner; its existing centerline and joins stay fixed.
+// Retain the lunar outline width wherever used by legacy render paths.
 function dayBoundaryMoonLineWidth() {
   return 4;
 }

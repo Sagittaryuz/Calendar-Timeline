@@ -64,8 +64,12 @@ function paint(d,image){
  assert(clouds.length>=12);
  for(let i=0;i<clouds.length;i+=3){
    const group=clouds.slice(i,i+3),top=Math.min(...group.map(o=>o.rect.y)),bottom=Math.max(...group.map(o=>o.rect.y+o.rect.height));
-   assert(top>g.center+g.size/2,'Clouds stay separate from the actual astro');
-   assert(near((top+bottom)/2,g.divider+g.lineHeight/2),'Visible cloud center equals the painted solar centerline');
+   assert(top<g.center+g.size/2 && top>g.center,'Cloud and astro partially overlap without changing the astro center');
+   assert(bottom>g.divider+g.lineHeight,'Clouds still project below the solar stripe');
+   assert((top+bottom)/2<g.divider+g.lineHeight/2,'The cloud is lifted slightly');
+   const middle=group[1],x=middle.rect.x+middle.rect.width*0.7258064516;
+   const astro=labels.find(o=>Math.abs(o.point.x-x)<3);
+   if(astro)assert(ops.indexOf(astro)>ops.indexOf(group[2]),'The astro is drawn over the cloud');
  }
  const bolts=ops.filter(bolt);
  assert.equal(bolts.length,2,'Lightning for explicitly stormy weather only');
@@ -79,7 +83,10 @@ function paint(d,image){
  const stripes=ops.filter(o=>o.type==="fillRect"&&o.state.fill.hex.toUpperCase()==="FFD000"&&near(o.rect.y,g.divider)&&near(o.rect.height,g.lineHeight));
  assert(stripes.length>0);
  const candidates=drops.filter(o=>stripes.some(p=>o.path[0][1]>=p.rect.x&&o.path[0][1]<=p.rect.x+p.rect.width));
- assert(candidates.length>0,"Fixture contains real overlaps of falling drops and solar line");
+ assert(candidates.length>0,"Rain occurs during the daylight stripe");
+ const rainyCloudBottom=Math.max(...clouds.filter(o=>o.state.fill.hex.toUpperCase()==='D7DCE3').map(o=>o.rect.y+o.rect.height));
+ assert(Number.isFinite(rainyCloudBottom));
+ assert(drops.every(o=>near(o.path[0][2],rainyCloudBottom)),"Every first drop starts at the rain-cloud base, not the solar line");
  for(const o of candidates)for(const p of stripes.filter(p=>o.path[0][1]>=p.rect.x&&o.path[0][1]<=p.rect.x+p.rect.width))
    assert(ops.indexOf(o)<ops.indexOf(p),"Paint the solar stripe in front of the drop");
  assert(Math.min(...bolts.map(o=>ops.indexOf(o)))>Math.max(...stripes.map(o=>ops.indexOf(o))),"Lightning stays in the independent front cloud layer");
@@ -126,7 +133,7 @@ function paint(d,image){
  assert(clouds68.length>0);
  for(let i=0;i<clouds68.length;i+=3){
    const old=clouds68[i],cur=clouds.filter((_,j)=>j%3===0).find(o=>near(anchor(o),anchor(old)));
-   assert(cur&&near(cur.rect.width,1.10*old.rect.width),"Existing clouds grow exactly 10%, without moving their horizontal center");
+   assert(cur&&near(cur.rect.width,1.24*old.rect.width),"Existing clouds grow exactly 24% from the original reference, without moving their horizontal center");
    assert(cur.state.fill.alpha>old.state.fill.alpha,"Existing clouds gain opacity");
  }
  const atTime=(day,h,minute=0)=>+new Date(2026,11,day,h,minute);
@@ -226,7 +233,7 @@ function paint(d,image){
  if(process.env.ASTRO_PREVIEW){
    const out=createCanvas(1140,635),cx=out.getContext('2d');
    cx.fillStyle='#0E1117';cx.fillRect(0,0,out.width,out.height);
-   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.70',24,39);
+   cx.fillStyle='#F4F6FB';cx.font='bold 25px sans-serif';cx.fillText('Calendar Timeline 0.3.75',24,39);
    cx.font='17px sans-serif';cx.fillStyle='#B7C5D9';cx.fillText('Prévia simulada • temperaturas em negrito',24,66);
    cx.drawImage(paint(d,demo.image),24,88);
    cx.fillStyle='#C8D6E5';cx.fillText('Acima da linha solar: Weathergraph. Abaixo: Calendário de hoje.',24,621);

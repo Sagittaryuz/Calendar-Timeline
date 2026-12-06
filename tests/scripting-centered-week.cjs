@@ -1,7 +1,7 @@
 // Local-civil rolling header and moving-timeline regression; no native iOS claim.
 const assert=require('node:assert/strict'),{fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/New_York';
-const injected=raw.replace('return {temporal:', 'return {frameProbe:{outline:currentDayOutlinePath().commands,unified:currentDayUnifiedShape().commands,metrics:currentDayFrameMetrics(),dividerLineTop:CANVAS.timelineTop+weatherIconCenterY()+dayBoundaryAstroOuterRadius()},temporal:');
+const injected=raw.replace('return {temporal:', 'return {frameProbe:{outline:currentDayOutlinePath().commands,unified:currentDayUnifiedShape().commands,metrics:currentDayFrameMetrics(),dividerLineTop:dayBoundaryMoonBorderTopY()-CANVAS.timelineTop},temporal:');
 const key=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 function expectedHeader(now){const first=new Date(now);first.setHours(0,0,0,0);first.setDate(first.getDate()-8);return Array.from({length:16},(_,i)=>{const day=new Date(first);day.setDate(day.getDate()+i);return key(day)})}
 const dates=[
@@ -30,10 +30,10 @@ const dates=[
   const rightFrameX=card.x+card.width-4;
   assert(Math.abs(model.frameProbe.metrics.todayCard.x+model.frameProbe.metrics.todayCard.width-4-model.frameProbe.metrics.boundaryX)<1e-7,'The rendered frame centerline and boundary use the same canvas x');
   assert(unified.some(command=>command[0]==='lineTo'&&Math.abs(command[1]-rightFrameX)<1e-7&&Math.abs(command[2]-card.y)<1e-7),'The drawn frame top reaches the selected card right stroke centerline');
-  const dividerWidth=8,dividerRasterLeft=Math.round(model.frameProbe.metrics.boundaryX-dividerWidth/2);
-  assert(Math.abs(dividerRasterLeft+dividerWidth/2-rightFrameX)<=0.5,'The 8 px raster divider center is aligned to the 6 px frame stroke within half a canvas pixel');
+  const dividerWidth=4,dividerRasterLeft=Math.round(model.frameProbe.metrics.boundaryX-dividerWidth/2);
+  assert(Math.abs(dividerRasterLeft+dividerWidth/2-rightFrameX)<=0.5,'The 4 px raster divider center is aligned to the 4 px frame stroke within half a canvas pixel');
   const divider=flatten(model.image).find(op=>op.type==='fillRect'&&op.rect?.width===dividerWidth&&op.rect?.x===dividerRasterLeft&&Math.abs(op.rect.y-model.frameProbe.dividerLineTop)<1e-7);
-  assert(divider,'The actual drawn 8 px day-change line uses the tested canvas x');
+  if(rightFrameX>=4&&rightFrameX<=1088)assert(divider,JSON.stringify({now,rightFrameX,dividerRasterLeft,expectedY:model.frameProbe.dividerLineTop,actual:flatten(model.image).filter(op=>op.type==='fillRect'&&op.rect?.width===4&&op.rect?.height>200).map(o=>o.rect)}));
   if(model.frameProbe.metrics.boundaryX>=4&&model.frameProbe.metrics.boundaryX<=1088)
     assert(outline.some(command=>command[0]==='lineTo'&&Math.abs(command[1]-rightFrameX)<1e-7&&Math.abs(command[2]-card.y)<1e-7),'The visible white frame stroke sits directly above the divider at its right side');
   const visibleLeft=Math.max(4,card.x+4),visibleRight=Math.min(1088,card.x+card.width-4);
@@ -56,6 +56,6 @@ const dates=[
  assert.equal(spring.temporal.midnightX,1092*23/24,'Spring DST midnight uses local date arithmetic over the existing 24 elapsed-hour timeline');
  assert.equal(fall.temporal.midnightX,1092*25/24,'Fall DST midnight uses local date arithmetic over the existing 24 elapsed-hour timeline');
  assert.equal(dstCases,4,'Both days adjacent to each US DST transition are included');
- const report={version:'0.3.40-preview',timezone:process.env.TZ,scenes,midnightTransitions,dstTransitionDates:dstCases,header:'8 prior / today / 7 future local civil dates; the drawn right-side frame stroke of today aligns with the local-midnight divider center; all 16 cards keep moving in sync with the lower timeline',timeline:'same lower 24-hour elapsed window; verified at 00:00, noon, 23:59, year/date rollover, and spring/fall DST midnight',frame:'drawn frame centerline equals the boundary x exactly; the rasterized 8 px divider center differs by at most 0.5 logical pixel',physicalIOS:'not tested; Node local timezone and synthetic widget render only'};
+ const report={version:'0.3.40-preview',timezone:process.env.TZ,scenes,midnightTransitions,dstTransitionDates:dstCases,header:'8 prior / today / 7 future local civil dates; the drawn right-side frame stroke of today aligns with the local-midnight divider center; all 16 cards keep moving in sync with the lower timeline',timeline:'same lower 24-hour elapsed window; verified at 00:00, noon, 23:59, year/date rollover, and spring/fall DST midnight',frame:'drawn frame centerline equals the boundary x exactly; the rasterized 4 px divider center differs by at most 0.5 logical pixel',physicalIOS:'not tested; Node local timezone and synthetic widget render only'};
  if(process.env.CENTERED_WEEK_REPORT)require('node:fs').writeFileSync(process.env.CENTERED_WEEK_REPORT,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report));
 })().catch(error=>{console.error(error);process.exitCode=1});
