@@ -3935,29 +3935,20 @@ async function renderWidget(items, loadError) {
   drawDatePanel(contentCtx, loadResult.holidayDates);
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
-  const timelineImage = await renderTimelinePanel(items, loadError, astroTicks);
-  contentCtx.drawImageInRect(
-    timelineImage,
-    new Rect(
-      CANVAS.plotLeft,
-      CANVAS.timelineTop,
-      timelineWidth(),
-      timelineHeight()
-    )
+  const timeline = await renderTimelinePanel(items, loadError, astroTicks);
+  const timelineRect = new Rect(
+    CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
+  contentCtx.drawImageInRect(timeline.base, timelineRect);
 
   // O iOS faz o recorte final. Evitar máscaras circulares locais que
   // recortavam conteúdo antes do contorno contínuo calibrado.
 
-  // A curva da moldura do dia atual também funciona como limite
-  // visual dos astros e demais elementos do cartão selecionado.
-  // O contorno da timeline fica abaixo da moldura branca do dia atual.
+  // Paint the full frame before the foreground weather, but after the
+  // opaque timeline background. The native widget contour still clips the result.
   drawTimelineOuterBorder(contentCtx);
-
-  // A linha inferior é prolongamento da curva lateral e é desenhada
-  // no mesmo Path, em primeiro plano.
-  drawCurrentDayFrameOverlay(contentCtx, items);
-
+  drawCurrentDayFrameOverlay(contentCtx);
+  contentCtx.drawImageInRect(timeline.foreground, timelineRect);
   drawMidnightHourOnForeground(contentCtx);
 
   const finalImage=contentCtx.getImage();
@@ -8614,35 +8605,37 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       labelCtx
     );
   }
+  // Midnight dividers are part of the frame. Paint them over the chart
+  // bodies, but behind the weather, astros and readable chart labels.
+  drawTimelineDayBoundariesOnTop(ctx);
+  const foreground = new DrawContext();
+  foreground.size = new Size(timelineWidth(), timelineHeight());
+  foreground.opaque = false;
+  foreground.respectScreenScale = false;
+
   // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
-  drawTimelineRainOverlay(ctx, hourlyWeather);
+  drawTimelineRainOverlay(foreground, hourlyWeather);
   // A linha passa à frente das gotas. Nuvens e raios mantêm sua camada e posição.
-  if (SETTINGS.showSolarGlow) drawSolarStripe(ctx);
+  if (SETTINGS.showSolarGlow) drawSolarStripe(foreground);
   if (!blurFuture) {
-    drawWeatherAlongDivider(ctx, hourlyWeather, astroTicks);
-    drawTimelineAstros(ctx, hourlyWeather, astroTicks);
+    drawWeatherAlongDivider(foreground, hourlyWeather, astroTicks);
+    drawTimelineAstros(foreground, hourlyWeather, astroTicks);
   }
   if (!loadError) {
     // As linhas de início mantêm sua ordem sobre os charts e a chuva.
-    drawEventStartLines(ctx, timelineItemsStartingToday(items));
+    drawEventStartLines(foreground, timelineItemsStartingToday(items));
     const labels=labelCtx.getImage();
-    if(labels.ops.length)ctx.drawImageAtPoint(labels,new Point(0,0));
+    if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
   }
   if (!loadError) {
     for (const item of items.filter(isBirthdayItem)) {
       const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
-      drawTimelineItem(ctx, item, timelineChartTop() + item.gridRow * rowHeight, rowHeight);
+      drawTimelineItem(foreground, item, timelineChartTop() + item.gridRow * rowHeight, rowHeight);
     }
   }
-  // Divisões de dia prevalecem sobre todos os charts, inclusive os de
-  // amanhã e as continuações de hoje. Astros e círculos cobrem as pontas.
-  // Both weather layers are below the opaque midnight dividers. The
-  // boundary moon remains in front so its temperature stays readable.
-  drawTimelineDayBoundariesOnTop(ctx);
-  drawDayBoundaryMoonsOnTop(ctx, hourlyWeather);
-  drawCurrentTimeMarker(ctx);
-  const panel = ctx.getImage();
-  return panel;
+  drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
+  drawCurrentTimeMarker(foreground);
+  return {base: ctx.getImage(), foreground: foreground.getImage()};
 }
 
 function timelineItemsStartingToday(items) {
