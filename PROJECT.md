@@ -228,3 +228,8 @@ O +N fica na última linha já ocupada, com a borda direita no mesmo recuo dos c
 ### Scripting 0.3.84
 
 Na janela móvel, itens de dia inteiro do próximo dia entram na grade às 06:00 (incluindo aniversários), sem encurtar o carryover pendente. A data civil usada para agrupar e contar os charts, os horários reais e a ponte não mudam. Se houver dois itens na mesma linha, o texto anterior pode ultrapassar a barra apenas até o próximo chart.
+
+
+## Scripting 0.3.85
+
+Na janela movel, eventos de dia inteiro e aniversarios de hoje podem chegar ate as 06:00 do dia seguinte, sem alterar datas salvas. Eventos com hora marcada continuam no horario real, em outra faixa quando houver vaga. Quando um aniversario divide a linha com um lembrete de ontem, o titulo do lembrete pode usar parte da area livre antes do bolo, sem sobrepor o nome.

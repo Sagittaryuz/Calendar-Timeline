@@ -17,9 +17,9 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  assert(groups.every(i=>i.color==='#FFFFFF'&&i.isAllDay&&Number.isInteger(i.gridRow)));
  const ops=flatten(model.image),frames=ops.filter(o=>o.type==='rainbowFrame'&&o.role==='birthday-chart');
  assert.equal(frames.length,2);
- const split=model.temporal.midnightX;
- assert(frames[0].rect.x+frames[0].rect.width<=split,'Today birthday does not bleed into tomorrow');
- assert(frames[1].rect.x>=split-1,'Tomorrow birthday starts at midnight');
+ assert.equal(+groups[0].end,+at(6,6),'Today birthday extends visually to 06:00');
+ assert.equal(+groups[1].visualStart,+at(6,6),'Tomorrow birthday begins at 06:00');
+ assert(Math.abs(frames[0].rect.x+frames[0].rect.width-frames[1].rect.x)<3,'Adjacent birthday chart edges meet at 06:00');
  assert.equal(ops.filter(o=>o.type==='birthdayIcon').length,2);
  const titles=ops.filter(o=>o.type==='birthdayTitle');
  assert.deepEqual(titles.map(o=>o.text),['ANA (29)  •  BETO (37)','CARLA (42)']);
@@ -58,5 +58,5 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  assert.equal(readThrough.items.filter(i=>!i.isOverflow).length,6);
  assert.equal(readThrough.items.find(i=>i.isBirthdayGroup)?.birthdayItems.length,1);
  assert(flatten(readThrough.image).some(o=>o.type==='birthdayTitle'&&o.text.includes('(33)')));
- console.log('PASS: one rainbow birthday chart per civil day, cake ring and left-aligned labels centered vertically, midnight clipping, no same-day eviction and independent daily cap.');
+ console.log('PASS: one rainbow birthday chart per civil day, cake ring and left-aligned labels centered vertically, 06:00 carryover, no same-day eviction and independent daily cap.');
 })().catch(e=>{console.error(e);process.exitCode=1});

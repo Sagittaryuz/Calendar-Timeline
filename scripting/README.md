@@ -771,3 +771,8 @@ O +N fica na última linha já ocupada, com a borda direita no mesmo recuo dos c
 ## Scripting 0.3.84 - transição às 6h
 
 Na janela móvel, eventos de dia inteiro e aniversários do dia seguinte começam visualmente às 6h. Os lembretes pendentes de hoje podem continuar até esse mesmo horário sem serem interrompidos por esses charts. Eventos com hora marcada mantêm o horário real, e o Calendário e os Lembretes da Apple não são alterados.
+
+
+## Scripting 0.3.85 - charts de dia inteiro e titulos
+
+Na janela movel, eventos de dia inteiro e aniversarios de hoje podem chegar ate as 06:00 do dia seguinte, sem alterar datas salvas. Eventos com hora marcada continuam no horario real, em outra faixa quando houver vaga. Quando um aniversario divide a linha com um lembrete de ontem, o titulo do lembrete pode usar parte da area livre antes do bolo, sem sobrepor o nome.

@@ -57,9 +57,29 @@ const event=(i=0)=>({kind:'event',identifier:'event'+i,title:'SYNTHETIC ALL DAY 
  for(const r of screenshot.selected.filter(i=>i.kind==='reminder'))
   assert.equal(+r.end,+at(19,6),'All five pending reminders reach 06:00');
  const shared=screenshot.selected.find(i=>i.kind==='reminder'&&i.gridRow===cake.row);
- assert(shared&&shared.titleOverflowRight<cake.segments[0].x);
+ const sharedCake=screenshot.selected.find(i=>i.identifier===cake.id);
+ assert(shared&&sharedCake.birthdayContentStartX>cake.segments[0].x);
+ assert(shared.titleOverflowRight>cake.segments[0].x,'Previous title can cross into free leading space');
+ assert(shared.titleOverflowRight<sharedCake.birthdayContentStartX,'Previous title stops before the cake and name');
  const sharedLabel=flatten(screenshot.image).find(o=>o.type==='text'&&o.text===shared.title&&o.ink?.overflowLimitX===shared.titleOverflowRight);
- assert(sharedLabel,'Complete reminder title is painted with a bound before the birthday');
+ assert(sharedLabel,'Complete reminder title is painted with a bound before the birthday content');
+ // The visual end of ordinary all-day events (and birthdays) reaches
+ // next-day 06:00 without modifying the saved civil dates or timed events.
+ for(const hour of [8,12,18,23]) {
+  const today={...event(1),start:at(18),end:at(19)};
+  const todayCake={...birthday,start:at(18),end:at(19)};
+  const now=at(18,hour);
+  const current=await after(host,options(now,[today,todayCake,event(2),timed]));
+  const ends=current.selected.filter(i=>i.identifier==='event1'||i.identifier.startsWith('birthday-group'));
+  assert.equal(ends.length,2);
+  for(const i of ends) {
+   assert.equal(+i.end,+at(19,6),'Today all-day chart reaches 06:00');
+   assert.equal(i.pendingDayCarryoverOriginalEnd,+at(19));
+   const bar=current.bars.find(b=>b.id===i.identifier);
+   assert.equal(bar.segments.length,1,'All-day carryover does not break at midnight');
+  }
+  assert.equal(+today.end,+at(19));assert.equal(+todayCake.end,+at(19));
+ }
  const staticModel=await after(host,options(at(18,15),[event()],{focusDate:+at(19),rolling:false}));
  assert.equal(staticModel.bars.find(i=>i.id==='event0').start,+at(19),'A selected civil day keeps its all-day start');
  // Never reclaim a real overnight event to display another record.

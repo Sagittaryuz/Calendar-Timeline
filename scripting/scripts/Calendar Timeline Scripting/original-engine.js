@@ -2821,7 +2821,9 @@ function prepareTimelineItems(items, referenceDate) {
   const prepared = items.map((item) => {
     const copy = { ...item };
     limitReminderChartToDay(copy, referenceDate);
-    if(rollingToday)applyPendingDayCarryover(copy,referenceDate);
+    if (rollingToday) {
+      applyPendingDayCarryover(copy, referenceDate);
+    }
     return copy;
   });
   const events = prepared.filter(
@@ -2947,6 +2949,19 @@ function applyPendingDayCarryover(item, referenceDate) {
   return item;
 }
 
+
+function applyAllDayEventCarryover(item, reference) {
+  if (!SETTINGS.pendingDayCarryoverEnabled ||
+      item.kind !== "event" || !item.isAllDay || isHolidayItem(item) ||
+      !(item.start instanceof Date) || !(item.end instanceof Date)) return;
+  const day = startOfDay(reference);
+  const midnight = addDays(day, 1);
+  if (item.start >= midnight || +item.end !== +midnight) return;
+  // Only the display copy carries over, like pending reminders.
+  item.pendingDayCarryoverOriginalEnd = +item.end;
+  item.end = pendingDayCarryoverEnd(reference);
+  item.isPendingDayCarryover = true;
+}
 
 function isBirthdayItem(item) {
   if (item?.kind !== "event") return false;
@@ -3110,6 +3125,7 @@ function groupBirthdayItems(items) {
   }
 
   for (const group of grouped.values()) {
+    if (rollingToday) applyAllDayEventCarryover(group, now);
     group.color = "#FFFFFF";
     group.birthdayItems.sort((first, second) =>
       String(first.title ?? "").localeCompare(
@@ -3132,8 +3148,11 @@ function splitAllDayEventForLayout(item) {
     const start = item.start > day ? item.start : day;
     const dayEnd = addDays(day, 1);
     const end = item.end < dayEnd ? item.end : dayEnd;
-    if (end > windowStart) segments.push(start === item.start && end === item.end
-      ? item : {...item, start, end});
+    if (end > windowStart) {
+      const segment = {...item, start, end};
+      if (rollingToday && +end === +item.end) applyAllDayEventCarryover(segment, now);
+      segments.push(segment);
+    }
   }
   return segments;
 }
@@ -3383,17 +3402,30 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
           rows[row] = rows[row].filter(entry => !reclaimed.has(entry.continuationSource));
         }
       }
+      let birthdayContentStartX;
       for (const entry of rows[availableRow]) {
         const previous = entry.continuationSource;
         if (!syntheticContinuation(previous, dayStart)) continue;
-        // Full titles can spill past a bar, but never over the next chart
-        // occupying the same physical lane.
-        previous.titleOverflowRight = Math.min(
-          previous.titleOverflowRight ?? Infinity,
-          timelineItemVisualFootprint(item).left - scaleVertical(4)
-        );
+        // A birthday bar often has free space before its readable content.
+        // Share that space without delaying the bar or overlapping either label.
+        const next = timelineItemVisualFootprint(item);
+        const gap = scaleVertical(4);
+        let right = next.left - gap;
+        if (isBirthdayItem(item) && dayKey !== dateKey(windowStart)) {
+          const previousTitle = timelineItemVisualFootprint(previous).titleRight;
+          const birthdayFont = scaleFontSize(dayLimit === 5 ? 28 : 26);
+          const needed = estimatedTextWidth(birthdayChartTitle(item).toLocaleUpperCase("pt-BR"), birthdayFont)
+            * 1.18 + scaleVertical(56);
+          const maxContentStart = Math.min(next.barRight, timelineWidth() - scaleVertical(4)) - needed;
+          const sharedStart = Math.min(maxContentStart, previousTitle + gap);
+          if (sharedStart > next.left) {
+            birthdayContentStartX = Math.max(birthdayContentStartX ?? next.left, sharedStart);
+            right = sharedStart - gap;
+          }
+        }
+        previous.titleOverflowRight = Math.min(previous.titleOverflowRight ?? Infinity, right);
       }
-      const positioned = { ...item, gridRow: availableRow };
+      const positioned = { ...item, gridRow: availableRow, birthdayContentStartX };
       rows[availableRow].push(positioned);
       placed.push(positioned);
       placedToday++;
@@ -8526,14 +8558,12 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   if (!loadError) {
     // As linhas de início mantêm sua ordem sobre os charts e a chuva.
     drawEventStartLines(foreground, timelineItemsStartingToday(items));
-    const labels=labelCtx.getImage();
-    if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
-  }
-  if (!loadError) {
     for (const item of items.filter(isBirthdayItem)) {
       const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
       drawTimelineItem(foreground, item, timelineChartTop() + item.gridRow * rowHeight, rowHeight);
     }
+    const labels=labelCtx.getImage();
+    if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
   }
   if (!loadError) {
     for (const item of items.filter(item => item.isOverflow)) drawTimelineOverflowBadge(foreground, item);
@@ -11768,11 +11798,14 @@ function drawBirthdayChart(ctx, item, y, height) {
     const rect = new Rect(left, y, width, height);
     ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), height / 2, width / 2),
       Math.min(scaleVertical(3), width / 4), "birthday-chart");
-    const cakeSize = Math.min(scaleVertical(35), height - scaleVertical(8), width - scaleVertical(12));
-    const inset=Math.min(scaleVertical(6),width/8);
-    let textLeft=left+inset;
-    if(cakeSize>=scaleVertical(14)&&width>=cakeSize+scaleVertical(30)){
-      const cake = new Rect(left + inset, y + (height - cakeSize) / 2, cakeSize, cakeSize);
+    const contentStart = Number.isFinite(item.birthdayContentStartX)
+      ? Math.max(left, Math.min(right, item.birthdayContentStartX)) : left;
+    const contentWidth = right - contentStart;
+    const cakeSize = Math.min(scaleVertical(35), height - scaleVertical(8), contentWidth - scaleVertical(12));
+    const inset=Math.min(scaleVertical(6),contentWidth/8);
+    let textLeft=contentStart+inset;
+    if(cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
+      const cake = new Rect(contentStart + inset, y + (height - cakeSize) / 2, cakeSize, cakeSize);
       ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
       ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);
       textLeft=cake.x+cake.width+scaleVertical(7);
