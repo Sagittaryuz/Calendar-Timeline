@@ -233,3 +233,7 @@ Na janela móvel, itens de dia inteiro do próximo dia entram na grade às 06:00
 ## Scripting 0.3.85
 
 Na janela movel, eventos de dia inteiro e aniversarios de hoje podem chegar ate as 06:00 do dia seguinte, sem alterar datas salvas. Eventos com hora marcada continuam no horario real, em outra faixa quando houver vaga. Quando um aniversario divide a linha com um lembrete de ontem, o titulo do lembrete pode usar parte da area livre antes do bolo, sem sobrepor o nome.
+
+## Scripting 0.3.86
+
+Birthday cake and title stay anchored to their own chart. Adjacent long labels can overlap; birthday text paints above the overflow. The 06:00 rule is unchanged.

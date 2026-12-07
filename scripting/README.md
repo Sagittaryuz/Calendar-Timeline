@@ -776,3 +776,7 @@ Na janela móvel, eventos de dia inteiro e aniversários do dia seguinte começa
 ## Scripting 0.3.85 - charts de dia inteiro e titulos
 
 Na janela movel, eventos de dia inteiro e aniversarios de hoje podem chegar ate as 06:00 do dia seguinte, sem alterar datas salvas. Eventos com hora marcada continuam no horario real, em outra faixa quando houver vaga. Quando um aniversario divide a linha com um lembrete de ontem, o titulo do lembrete pode usar parte da area livre antes do bolo, sem sobrepor o nome.
+
+## Scripting 0.3.86
+
+O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo com outro titulo sobreposto.

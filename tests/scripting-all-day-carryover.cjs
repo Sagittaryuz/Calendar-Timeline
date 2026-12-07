@@ -58,11 +58,18 @@ const event=(i=0)=>({kind:'event',identifier:'event'+i,title:'SYNTHETIC ALL DAY 
   assert.equal(+r.end,+at(19,6),'All five pending reminders reach 06:00');
  const shared=screenshot.selected.find(i=>i.kind==='reminder'&&i.gridRow===cake.row);
  const sharedCake=screenshot.selected.find(i=>i.identifier===cake.id);
- assert(shared&&sharedCake.birthdayContentStartX>cake.segments[0].x);
- assert(shared.titleOverflowRight>cake.segments[0].x,'Previous title can cross into free leading space');
- assert(shared.titleOverflowRight<sharedCake.birthdayContentStartX,'Previous title stops before the cake and name');
- const sharedLabel=flatten(screenshot.image).find(o=>o.type==='text'&&o.text===shared.title&&o.ink?.overflowLimitX===shared.titleOverflowRight);
- assert(sharedLabel,'Complete reminder title is painted with a bound before the birthday content');
+ assert(shared&&sharedCake);
+ assert.equal(sharedCake.birthdayContentStartX,undefined);
+ assert.equal(shared.titleOverflowRight,undefined,"Birthday must not clip the preceding label");
+ const ops=flatten(screenshot.image);
+ const frame=ops.find(o=>o.type==="rainbowFrame"&&o.role==="birthday-chart");
+ const icon=ops.find(o=>o.type==="rainbowFrame"&&o.role==="birthday-cake");
+ const sharedLabel=ops.find(o=>o.type==="text"&&o.text===shared.title);
+ const birthdayLabel=ops.find(o=>o.type==="birthdayTitle");
+ assert(frame&&icon&&sharedLabel&&birthdayLabel);
+ assert(icon.rect.x-frame.rect.x<10,"Cake and title start at the normal inset");
+ assert(ops.indexOf(frame)<ops.indexOf(sharedLabel)&&ops.indexOf(sharedLabel)<ops.indexOf(birthdayLabel),
+   "Frame below both labels; birthday label drawn over reminder overflow");
  // The visual end of ordinary all-day events (and birthdays) reaches
  // next-day 06:00 without modifying the saved civil dates or timed events.
  for(const hour of [8,12,18,23]) {
