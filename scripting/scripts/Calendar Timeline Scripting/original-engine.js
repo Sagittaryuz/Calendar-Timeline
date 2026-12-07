@@ -11546,39 +11546,39 @@ function timelineItemDisplayStart(item) {
 }
 
 function timelineOverflowOverlay(marker, charts) {
-  const dayLeft = timeToX(marker.overflowDayStart) + timelineDayBoundaryGap();
-  const dayRight = timeToX(marker.overflowDayEnd) - timelineDayBoundaryGap();
-  const pad = scaleVertical(3);
+  const gap = timelineDayBoundaryGap();
+  const dayLeft = timeToX(marker.overflowDayStart) + gap;
+  const dayRight = timeToX(marker.overflowDayEnd) - gap;
   let best = null;
   let lastVisibleRow = -1;
+  let anchorRight = -Infinity;
   for (const item of charts) {
     const bar = timelineBarVerticalRect(item);
-    if (!bar) continue;
-    const height = bar.height;
-    const top = bar.top;
-    const labelWidth = estimatedTextWidth(marker.title, timelineChartTitleFontSize(item));
-    const minWidth = Math.ceil(labelWidth * 1.12 + 2 * scaleVertical(5));
+    if (!bar || item.gridRow < lastVisibleRow) continue;
+    const {top, height} = bar;
     const bounds = timelineVisibleContentBounds(top, height);
+    const limitLeft = Math.max(bounds.left, dayLeft);
+    const limitRight = Math.min(bounds.right, dayRight);
     for (const segment of timelineItemBarSegmentsForDisplay(item)) {
-      const visibleLeft = Math.max(bounds.left, dayLeft, segment.x);
-      const visibleRight = Math.min(bounds.right, dayRight, segment.x + segment.width);
-      if (visibleRight <= visibleLeft || item.gridRow < lastVisibleRow) continue;
+      const visibleLeft = Math.max(limitLeft, segment.x);
+      const visibleRight = Math.min(limitRight, segment.x + segment.width);
+      if (visibleRight <= visibleLeft) continue;
       if (item.gridRow > lastVisibleRow) {
         lastVisibleRow = item.gridRow;
         best = null;
+        anchorRight = -Infinity;
       }
-      const left = Math.max(visibleLeft, segment.x + pad);
-      const right = Math.min(visibleRight, segment.x + segment.width - pad);
-      const limitLeft = Math.max(bounds.left, dayLeft);
-      const limitRight = Math.min(bounds.right, dayRight);
-      if (limitRight - limitLeft < minWidth) continue;
-      // On short charts, widen only the overlay to preserve the title font.
-      // Anchor it on the chart and keep the entire box in the same civil day.
-      const badgeRight = Math.min(limitRight, Math.max(right, limitLeft + minWidth));
-      const width = Math.max(minWidth, Math.min(Math.max(62, minWidth), right - left));
-      if (best && right <= best.badgeRect.x + best.badgeRect.width) continue;
-      best = {gridRow:item.gridRow, isOverlay:true, markerX:badgeRight - width,
-        badgeRect:new Rect(badgeRight - width, top, width, height)};
+      const labelWidth = estimatedTextWidth(marker.title, timelineChartTitleFontSize(item));
+      const minWidth = Math.ceil(labelWidth * 1.12 + 2 * scaleVertical(5));
+      if (limitRight - limitLeft < minWidth || visibleRight <= anchorRight) continue;
+      const innerWidth = visibleRight - visibleLeft - 2 * scaleVertical(3);
+      const width = Math.max(minWidth, Math.min(Math.max(62, minWidth), innerWidth));
+      // Keep the last chart's row and style. The civil-day edge, not the
+      // event's end, sets the right margin. Clip only at the widget contour.
+      const x = limitRight - width;
+      best = {gridRow:item.gridRow, isOverlay:true, markerX:x,
+        badgeRect:new Rect(x, top, width, height)};
+      anchorRight = visibleRight;
     }
   }
   return best;

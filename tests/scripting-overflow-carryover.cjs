@@ -6,7 +6,7 @@ const engine='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 // Isolate agenda painting from the intentionally removed diagonal date overlay.
 const baseline=cp.execFileSync('git',['show',`100531a:${engine}`],{encoding:'utf8'})
  .replace('    await drawDiagonalWeekdayLabels(ctx);\n','');
-const probe=s=>compile(s.replace('return {temporal:','return {selected:selectedItems,segments:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(timelineItemBarSegmentsForDisplay),temporal:'));
+const probe=s=>compile(s.replace('return {temporal:','return {selected:selectedItems,badgeRightLimit:selectedItems.filter(i=>i.isOverflow&&i.badgeRect).map(i=>timelineVisibleContentBounds(i.badgeRect.y,i.badgeRect.height).right),endGap:timelineDayBoundaryGap(),segments:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(timelineItemBarSegmentsForDisplay),temporal:'));
 const at=(day,h=0,m=0)=>new Date(2026,10,day,h,m);
 const reminders=(count,day=12)=>Array.from({length:count},(_,i)=>({kind:'reminder',identifier:`r${day}-${i}`,title:'SYNTHETIC TASK '+i,start:at(day),end:at(day+1),sourceIsAllDay:true,color:'#0088FF'}));
 async function main(){
@@ -28,6 +28,7 @@ async function main(){
    assert.equal(badges[0].title,'+'+(n-5));
    assert.equal(badges[0].gridRow,4,'Overlay uses the last reminder row');
    assert(badges[0].markerX>=0&&badges[0].markerX+badges[0].badgeRect.width<=m.temporal.midnightX,'Badge stays inside its civil day');
+   assert(Math.abs(badges[0].markerX+badges[0].badgeRect.width-Math.min(m.temporal.midnightX-m.endGap,m.badgeRightLimit[0]))<1e-6,'Carryover badge uses the exact chart margin at midnight');
    assert(flatten(m.image).some(o=>o.type==='text'&&o.text===badges[0].title),'Badge is painted, not only selected');
   }
   if(n<=5){

@@ -763,3 +763,7 @@ O contador fica no último chart visível de cada dia. Não cria linha, não alt
 O +N usa a altura e o contorno dos charts e a mesma fonte, peso, tamanho e margem do título. Continua sobre a última linha e não acrescenta espaço ao layout.
 
 A Lua mantém o mesmo diâmetro e a temperatura centralizada, com mais contraste e um arco iluminado legível nas fases finas próximas da Lua nova.
+
+## Scripting 0.3.83 - margem do contador diário
+
+O +N fica na última linha já ocupada, com a borda direita no mesmo recuo dos charts junto à divisória de cada dia. Se o chart terminar antes, o contador fica alinhado à direita naquela mesma linha, sem esticar o compromisso ou criar outra linha. Em dias cortados pela borda física, o contador respeita o contorno do widget.

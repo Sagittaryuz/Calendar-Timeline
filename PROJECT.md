@@ -220,3 +220,7 @@ A indicação de itens ocultos é uma sobreposição no último chart do dia. A 
 Mantém a sobreposição da última linha, com a altura do chart, o mesmo desenho de borda e a tipografia compartilhada com os títulos da agenda.
 
 O ícone lunar deixava a minguante fina toda escura por arredondamento à Lua nova. A região iluminada volta a aparecer no lado correspondente, com largura mínima de desenho, sem alterar o diâmetro, a temperatura ou o evento de eclipse.
+
+## Scripting 0.3.83 - margem do contador diário
+
+O +N fica na última linha já ocupada, com a borda direita no mesmo recuo dos charts junto à divisória de cada dia. Se o chart terminar antes, o contador fica alinhado à direita naquela mesma linha, sem esticar o compromisso ou criar outra linha. Em dias cortados pela borda física, o contador respeita o contorno do widget.

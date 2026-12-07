@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {fixture,compile,flatten,raw} = require('./scripting-rolling.cjs');
 const render = compile(raw.replace('return {temporal:',
-  `return {selected:selectedItems,band:{solarY:CANVAS.timelineTop+solarLineY()+solarLineThickness()/2,top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),legendTop:CANVAS.timelineTop+dayChangeLegendCenterY()-bottomHourLegendTextHeight()/2,legendGap:scaleVertical(4),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
+  `return {selected:selectedItems,badgeEdges:selectedItems.filter(i=>i.isOverflow).map(i=>({civil:timeToX(i.overflowDayEnd)-timelineDayBoundaryGap(),visible:timelineVisibleContentBounds(i.badgeRect.y,i.badgeRect.height).right})),band:{solarY:CANVAS.timelineTop+solarLineY()+solarLineThickness()/2,top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),legendTop:CANVAS.timelineTop+dayChangeLegendCenterY()-bottomHourLegendTextHeight()/2,legendGap:scaleVertical(4),gap:scaleVertical(4),panelY:CANVAS.timelineTop},actual:selectedItems.filter(i=>!i.isOverflow&&!isBirthdayItem(i)).map(i=>({id:i.identifier,...timelineBarVerticalRect(i),height:timelineBarHeight(i),decor:i.isPendingDayCarryover?pendingDayCarryoverBorderOutset()+scaleVertical(SETTINGS.pendingDayCarryoverBorderWidth)/2:0})),temporal:`));
 const at = (day,h=0,m=0) => new Date(2026,11,day,h,m);
 const event = (id,start,end,extra={}) => ({
   kind:'event',identifier:id,title:id,start,end,color:'#2288EE',...extra
@@ -68,11 +68,15 @@ function assertFullHeight(model) {
   assert.equal(dense.band.top,sparse.band.top,'No overflow rail');
   assert(badgeRects.some(r=>r.x+r.width<=dense.temporal.midnightX),'Today badge stays on today side');
   assert(badgeRects.some(r=>r.x>=dense.temporal.midnightX),'Tomorrow badge stays on tomorrow side');
-  for(const badge of dense.selected.filter(i=>i.isOverflow)){
+  for(const [index,badge] of dense.selected.filter(i=>i.isOverflow).entries()){
     assert.equal(badge.gridRow,4,'Overlay is on the last of the five rows');
     const r=badge.badgeRect,y=r.y+dense.band.panelY;
-    assert(dense.touchSplit.charts.some(c=>r.x>=c.x&&r.x+r.width<=c.x+c.width+1e-6&&
+    assert(dense.touchSplit.charts.some(c=>
       Math.abs(y-c.y)<1e-6&&Math.abs(r.height-c.height)<1e-6),'Badge has exactly the chart height and vertical alignment');
+    const edge=dense.badgeEdges[index];
+    near(r.x+r.width,Math.min(edge.civil,edge.visible));
+    const lastChart=dense.touchSplit.charts.filter(c=>Math.abs(y-c.y)<1e-6&&c.x<r.x).at(-1);
+    assert(lastChart && lastChart.x+lastChart.width<r.x,'Short timed charts retain their time instead of stretching to the badge');
     const ops=flatten(dense.image);
     const count=ops.find(o=>o.type==='text'&&o.text===badge.title);
     const title=ops.find(o=>o.type==='text'&&o.text===(badge.title==='+2'?'A-4':'B-4'));
