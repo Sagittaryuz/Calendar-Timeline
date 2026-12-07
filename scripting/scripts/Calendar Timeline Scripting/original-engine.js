@@ -540,8 +540,7 @@ const [loadResult,astronomy,hourlyWeather,automaticHolidayDates,nightTextures]=a
   SETTINGS.showNightTexture&&!isAccessoryFamily(widgetFamily)?loadNightTextures():emptyNightTextures(),
 ]);
 
-// Reclaim the former lower temperature-label strip so badges do not cover
-// the first chart title. Keep every chart height and the time/guide axes.
+// Preserve the weather clearance independently of agenda overflow.
 // Fixed even when the forecast is missing so the agenda never jumps.
 const weatherChartInset = 32;
 
@@ -549,7 +548,6 @@ automaticHolidayDates.forEach((key) => loadResult.holidayDates.add(key));
 const preparedItems = prepareTimelineItems(loadResult.items, now);
 const timelineRowCounts = prepareTimelineRowCounts();
 const selectedItems = chooseItems(preparedItems, now, SETTINGS.maxItems, timelineRowCounts);
-const hasOverflowBadgeRail = selectedItems.some(item => item.isOverflow);
 options.onPhase?.("preparação do desenho");
 const renderedChartRects = [];
 const widget = options.prepareOnly ? {backgroundImage:null} : isAccessoryFamily(widgetFamily)
@@ -3476,12 +3474,16 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       layoutRows: dayLimit,
       color: SETTINGS.overflowColor,
     };
-    const badgeRect = timelineOverflowBadgeRect(marker);
-    if (badgeRect) overflowMarkers.push({...marker, markerX: badgeRect.x});
-
+    overflowMarkers.push({marker, dayKey});
   }
 
-  return [...placed, ...overflowMarkers];
+  const badges = overflowMarkers.flatMap(({marker, dayKey}) => {
+    const overlay = timelineOverflowOverlay(
+      marker, placed.filter(item => displayDayKey(item) === dayKey)
+    );
+    return overlay ? [{...marker, ...overlay}] : [];
+  });
+  return [...placed, ...badges];
 }
 
 function isCompactMode() {
@@ -6810,8 +6812,7 @@ function timelineBaseChartTop() {
 }
 
 function timelineChartTop() {
-  const base = timelineBaseChartTop();
-  return hasOverflowBadgeRail ? Math.max(base, overflowBadgeTop() + overflowBadgeHeight() + scaleVertical(3)) : base;
+  return timelineBaseChartTop();
 }
 
 function timelineChartBottom() {
@@ -11534,32 +11535,45 @@ function timelineItemDisplayStart(item) {
   return timelineItemCollisionStart(item);
 }
 
-function overflowBadgeTop() {
-  return solarLineY() + solarLineThickness() + scaleVertical(3);
-}
-
-function overflowBadgeHeight() {
-  return scaleVertical(26);
-}
-
-function timelineOverflowBadgeRect(item) {
-  if (!(item.overflowDayStart instanceof Date) ||
-      !(item.overflowDayEnd instanceof Date)) return null;
-  const width = 62;
-  const top = overflowBadgeTop();
-  const height = overflowBadgeHeight();
-  const bounds = timelineVisibleContentBounds(top, height);
-  const left = Math.max(bounds.left, timeToX(item.overflowDayStart) + timelineDayBoundaryGap());
-  const right = Math.min(bounds.right, timeToX(item.overflowDayEnd) - timelineDayBoundaryGap());
-  if (right - left < width) return null;
-  return new Rect(right - width, top, width, height);
+function timelineOverflowOverlay(marker, charts) {
+  const dayLeft = timeToX(marker.overflowDayStart) + timelineDayBoundaryGap();
+  const dayRight = timeToX(marker.overflowDayEnd) - timelineDayBoundaryGap();
+  const pad = scaleVertical(3);
+  let best = null;
+  let lastVisibleRow = -1;
+  for (const item of charts) {
+    const bar = timelineBarVerticalRect(item);
+    if (!bar) continue;
+    const height = Math.min(scaleVertical(26), bar.height - 2 * pad);
+    if (height < scaleVertical(10)) continue;
+    const top = bar.centerY - height / 2;
+    const bounds = timelineVisibleContentBounds(top, height);
+    for (const segment of timelineItemBarSegmentsForDisplay(item)) {
+      const visibleLeft = Math.max(bounds.left, dayLeft, segment.x);
+      const visibleRight = Math.min(bounds.right, dayRight, segment.x + segment.width);
+      if (visibleRight <= visibleLeft || item.gridRow < lastVisibleRow) continue;
+      if (item.gridRow > lastVisibleRow) {
+        lastVisibleRow = item.gridRow;
+        best = null;
+      }
+      const left = Math.max(visibleLeft, segment.x + pad);
+      const right = Math.min(visibleRight, segment.x + segment.width - pad);
+      const width = Math.min(Math.max(62, 15 * marker.title.length), right - left);
+      if (width < Math.max(12, marker.title.length * 6)) continue;
+      if (best && right <= best.badgeRect.x + best.badgeRect.width) continue;
+      best = {gridRow:item.gridRow, isOverlay:true, markerX:right - width,
+        badgeRect:new Rect(right - width, top, width, height)};
+    }
+  }
+  return best;
 }
 
 function drawTimelineOverflowBadge(ctx, item) {
-  const rect = timelineOverflowBadgeRect(item);
-  if (!rect) return;
+  const rect = item.badgeRect;
   drawTimelineBar(ctx, rect, new Color(item.color), item);
-  const font = Font.blackRoundedSystemFont(Math.min(scaleFontSize(25), rect.height - 4));
+  const font = Font.blackRoundedSystemFont(
+    Math.min(scaleFontSize(25), rect.height - 4, (rect.width - 6) / (0.72 * item.title.length))
+  );
   ctx.drawChartText(item.title, new Rect(rect.x + 3, rect.y + 2, rect.width - 6, rect.height - 4),
     font, {color:"#FFFFFF"});
 }
@@ -11744,7 +11758,7 @@ function recordTimelineChartRect(rect) {
 }
 
 function drawTimelineBar(ctx, rect, color, item) {
-  recordTimelineChartRect(rect);
+  if (!item.isOverflow) recordTimelineChartRect(rect);
   const radius = isCompactMode() ? scaleVertical(6) : scaleVertical(7);
   const border = Math.min(scaleVertical(2),Math.max(scaleVertical(0.75),Math.min(rect.width,rect.height)/4));
   fillRoundedRect(ctx,rect,radius,new Color('#000000'));

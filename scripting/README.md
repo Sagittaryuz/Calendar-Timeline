@@ -753,3 +753,7 @@ Cada dia civil tem seu próprio limite de cinco charts e seu próprio +N para o 
 ## Atualização 0.3.80 — +N acima dos charts
 
 O retângulo com os excedentes fica em uma faixa acima das barras do próprio dia, sem cobrir nem encurtar os títulos. As cinco linhas, a moldura, as ações de toque e a ponte continuam iguais.
+
+## Atualização 0.3.81 — +N sobre o último chart
+
+O contador fica no último chart visível de cada dia. Não cria linha, não altera a altura dos cinco charts e não passa pela virada do dia.

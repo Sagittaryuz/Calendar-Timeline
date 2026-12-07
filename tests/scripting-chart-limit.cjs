@@ -27,15 +27,15 @@ function assertFullHeight(model) {
 (async()=>{
   const {host,options} = await fixture();
   const now=at(2,8);
-  const stacked=Array.from({length:8},(_,i)=>event('overlap-'+i,at(2,9),at(2,10)));
-  const spaced=Array.from({length:8},(_,i)=>event('spaced-'+i,at(2,9+i),at(2,9+i,15)));
+  const stacked=Array.from({length:11},(_,i)=>event('overlap-'+i,at(2,9),at(2,10)));
+  const spaced=Array.from({length:11},(_,i)=>event('spaced-'+i,at(2,9+i),at(2,9+i,15)));
   for(const input of [stacked,spaced]){
-    for(const n of [0,1,4,5,6,8]){
+    for(const n of [0,1,4,5,6,8,11]){
       const agenda=input.slice(0,n).reverse(),saved=JSON.stringify(agenda);
       const model=await render(host,options(now,agenda));
       assert.equal(JSON.stringify(agenda),saved,'Agenda is not modified');
       assert.equal(charts(model).length,Math.min(n,5),'No sixth chart, even with shared rows');
-      assert.equal(model.touchSplit.charts.length,charts(model).length+model.selected.filter(i=>i.isOverflow).length);
+      assert.equal(model.touchSplit.charts.length,charts(model).length,'Overflow adds no chart or touch row');
       if(n>=5) assertFullHeight(model);
       if(input===stacked && n>5){
         assert.equal(model.selected.find(item=>item.isOverflow)?.title,'+'+(n-5));
@@ -60,11 +60,20 @@ function assertFullHeight(model) {
   const dayB=Array.from({length:8},(_,i)=>event('b-'+i,at(3,8),at(3,10)));
   const dense=await render(host,options(at(2,12),[...dayA,...dayB]));
   assert.equal(charts(dense).length,10);
-  const badgeRects=dense.touchSplit.charts.filter(r=>Math.abs(r.width-62)<1e-6&&r.y+r.height<=dense.band.panelY+dense.band.top);
-  assert.equal(badgeRects.length,2,'Both rectangles are above the charts, not inside chart rows');
-  assert(badgeRects.every(r=>r.y>dense.touchSplit.y),'Both are below the solar line');
+  const badgeRects=dense.selected.filter(i=>i.isOverflow).map(i=>i.badgeRect);
+  assert.equal(badgeRects.length,2,'One overlay per crowded date');
+  assert.equal(dense.touchSplit.charts.length,10,'No extra rows or touch rectangles');
+  const sparse=await render(host,options(at(2,12),[...dayA.slice(0,5),...dayB.slice(0,5)]));
+  assert.deepEqual(dense.touchSplit.charts,sparse.touchSplit.charts,'Adding hidden entries does not move or shrink any chart');
+  assert.equal(dense.band.top,sparse.band.top,'No overflow rail');
   assert(badgeRects.some(r=>r.x+r.width<=dense.temporal.midnightX),'Today badge stays on today side');
   assert(badgeRects.some(r=>r.x>=dense.temporal.midnightX),'Tomorrow badge stays on tomorrow side');
+  for(const badge of dense.selected.filter(i=>i.isOverflow)){
+    assert.equal(badge.gridRow,4,'Overlay is on the last of the five rows');
+    const r=badge.badgeRect,y=r.y+dense.band.panelY;
+    assert(dense.touchSplit.charts.some(c=>r.x>=c.x&&r.x+r.width<=c.x+c.width+1e-6&&
+      y>=c.y&&y+r.height<=c.y+c.height+1e-6),'Badge fits inside the painted chart');
+  }
   for(const [day,label] of [[2,'+2'],[3,'+3']]){
     assert.equal(charts(dense).filter(i=>i.start.getDate()===day).length,5);
     const badges=dense.selected.filter(i=>i.isOverflow&&i.overflowDayStart.getDate()===day);
@@ -84,5 +93,5 @@ function assertFullHeight(model) {
     assert(pending.band.panelY+centerY-height/2-decor>=pending.band.top);
     assert(pending.band.panelY+centerY+height/2+decor<=pending.band.bottom);
   }
-  console.log('PASS: 14 widget chart-limit scenarios; five full-height lanes, with spaced charts and independently ordered days, with priority and overflow preserved.');
+  console.log('PASS: widget chart-limit scenarios; five full-height lanes, with spaced charts and independently ordered days, with priority and overflow preserved.');
 })().catch(error=>{console.error(error);process.exitCode=1});

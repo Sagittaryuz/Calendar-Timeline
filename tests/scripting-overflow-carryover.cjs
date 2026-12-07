@@ -22,11 +22,12 @@ async function main(){
   const normal=m.selected.filter(i=>!i.isOverflow),oldNormal=old.selected.filter(i=>!i.isOverflow);
   assert.deepEqual(normal.map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),oldNormal.slice(0,5).map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),'Bar time, priority and row unchanged');
   const badges=m.selected.filter(i=>i.isOverflow);
-  const room=m.temporal.midnightX>65;
+  const room=m.temporal.midnightX>20;
   assert.equal(badges.length,n>5&&room?1:0,'One daily badge only when there are hidden records and enough width');
   if(badges.length){
    assert.equal(badges[0].title,'+'+(n-5));
-   assert(badges[0].markerX>=0&&badges[0].markerX+62<=m.temporal.midnightX,'Badge stays inside its civil day');
+   assert.equal(badges[0].gridRow,4,'Overlay uses the last reminder row');
+   assert(badges[0].markerX>=0&&badges[0].markerX+badges[0].badgeRect.width<=m.temporal.midnightX,'Badge stays inside its civil day');
    assert(flatten(m.image).some(o=>o.type==='text'&&o.text===badges[0].title),'Badge is painted, not only selected');
   }
   if(n<=5){

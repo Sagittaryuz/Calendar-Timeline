@@ -210,3 +210,7 @@ A grade horária começa na linha solar. A divisória contínua da meia-noite un
 ## 0.3.70 — temperaturas em negrito e toques na linha solar
 
 A renderização vetorial das temperaturas usa traço em negrito, preservando centro, diâmetro, contraste e legenda de horas. Acima do centro da faixa solar abre Weathergraph; na linha e abaixo abre Calendário, com a data do toque e abertura simples se o iOS rejeitar o link datado. O recarregamento local limitado permanece. Testes com agenda sintética, escala de iPhone/iPad e Canvas de desktop; abertura em iPhone físico pendente.
+
+## Scripting 0.3.81 — contador diário na última linha
+
+A indicação de itens ocultos é uma sobreposição no último chart do dia. A versão 0.3.80 reservava uma faixa acima; o novo layout recupera essa altura sem mudar a seleção ou o limite diário.
