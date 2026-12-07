@@ -23,7 +23,7 @@ async function main(){
   assert.deepEqual(normal.map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),oldNormal.slice(0,5).map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),'Bar time, priority and row unchanged');
   const badges=m.selected.filter(i=>i.isOverflow);
   const room=m.temporal.midnightX>20;
-  assert.equal(badges.length,n>5&&room?1:0,'One daily badge only when there are hidden records and enough width');
+  assert.equal(badges.length,n>5&&room?1:0,`One daily badge only when there are hidden records and enough width (hour=${hour}, n=${n}, midnight=${m.temporal.midnightX})`);
   if(badges.length){
    assert.equal(badges[0].title,'+'+(n-5));
    assert.equal(badges[0].gridRow,4,'Overlay uses the last reminder row');

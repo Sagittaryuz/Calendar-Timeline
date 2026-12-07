@@ -220,6 +220,24 @@ function paint(d,image){
  assert.equal(flatten((await render(host,config(radar))).image).filter(bolt).length,1,'Radar storm between printed hours is visible once');
  const forecast=build(false);forecast[10].symbol='lightning';
  assert.equal(flatten((await render(host,config(forecast))).image).filter(bolt).length,1);
+ // Exercise the actual dated lunar icon at widget scale, not just its phase label.
+ const lunarProbe=compile(raw.replace('return {temporal:', `return {lunar:[7,8,9,10,24].map(day=>{
+   const tick=new Date(Date.UTC(2026,11,day,3));
+   const moon=moonPhaseForDate(tick);
+   const ctx=new DrawContext(),size=weatherIconSize(),palette=timelineAstroPalette(21,true);
+   drawMoonPhase(ctx,moon,20,20,size,null,palette);
+   return {moon,size,palette,ops:ctx.ops};
+ }),temporal:`));
+ const {lunar}=await lunarProbe(host,config(build(false)));
+ assert.deepEqual(lunar.map(i=>i.moon.phase),['waning-crescent','waning-crescent','new','waxing-crescent','full']);
+ for(const [index,expectedSide] of [[0,'left'],[1,'left'],[3,'right']]){
+   const item=lunar[index],center=20+item.size/2;
+   const light=item.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex.toUpperCase()===item.palette.light.slice(1).toUpperCase());
+   const equator=light.sort((a,b)=>Math.abs(a.rect.y-center)-Math.abs(b.rect.y-center))[0];
+   assert(equator&&equator.rect.width>=3.49,'Near-new crescent remains visibly lit in the actual drawing');
+   assert(expectedSide==='left'?equator.rect.x+equator.rect.width<center:equator.rect.x>center,'Lighting remains on the phase side');
+ }
+ assert(!lunar[2].ops.some(op=>op.type==='fillRect'&&op.state.fill.hex.toUpperCase()===lunar[2].palette.light.slice(1).toUpperCase()),'New Moon is not given a false arc');
  const [cool,hot]=g.palette;
  assert.equal(hot[0].core.toUpperCase(),'#FF5C34');
  assert.notEqual(cool[0].core,hot[0].core);assert.notEqual(cool[1].light,hot[1].light);

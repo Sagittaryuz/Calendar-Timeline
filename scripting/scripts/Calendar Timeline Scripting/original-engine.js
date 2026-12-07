@@ -7607,8 +7607,8 @@ function timelineAstroPalette(temperature, moon) {
   const heat = temperature == null ? 0.40 : Math.max(0, Math.min(1, (temperature - 12) / 26));
   if (moon) {
     return {
-      light: interpolateHexColor("#CCDDEC", "#EEE0CB", heat),
-      shadow: interpolateHexColor("#293B51", "#4C403A", heat),
+      light: interpolateHexColor("#E7F2FF", "#FFF1DE", heat),
+      shadow: interpolateHexColor("#232F42", "#3D342F", heat),
     };
   }
   const ramp = (cool, warm, hot) => heat < 0.58
@@ -10131,7 +10131,13 @@ function fillMoonLitSurface(
     0,
     Math.min(1, illumination)
   );
-  const terminatorFactor = 1 - 2 * normalizedIllumination;
+  const isCrescent = phase === "waxing-crescent" || phase === "waning-crescent";
+  // At widget scale a true thin crescent becomes subpixel. Keep its edge
+  // at least three logical pixels wide at the equator, on the correct side.
+  const visibleIllumination = isCrescent
+    ? Math.max(normalizedIllumination, Math.min(0.18, 3.5 / size))
+    : normalizedIllumination;
+  const terminatorFactor = 1 - 2 * visibleIllumination;
 
   ctx.setFillColor(
     new Color(
@@ -10409,7 +10415,11 @@ function moonPhaseForDate(date) {
   const fraction =
     ((elapsedDays / synodicMonth) % 1 + 1) % 1;
 
-  if (fraction < 0.0625 || fraction >= 0.9375) {
+  // The conventional eight phase labels are broad approximations. Do
+  // not paint the whole near-new interval as a completely dark disc:
+  // keep the thin crescents distinguishable on either side of new.
+  const crescentIllumination = (1 - Math.cos(2 * Math.PI * fraction)) / 2;
+  if (fraction < 0.015 || fraction >= 0.985) {
     return {
       phase: "new",
       name: "LUA NOVA",
@@ -10420,7 +10430,7 @@ function moonPhaseForDate(date) {
     return {
       phase: "waxing-crescent",
       name: "LUA CRESCENTE",
-      illumination: 0.25,
+      illumination: crescentIllumination,
     };
   }
   if (fraction < 0.3125) {
@@ -10461,7 +10471,7 @@ function moonPhaseForDate(date) {
   return {
     phase: "waning-crescent",
     name: "LUA MINGUANTE",
-    illumination: 0.25,
+    illumination: crescentIllumination,
   };
 }
 
@@ -11544,9 +11554,10 @@ function timelineOverflowOverlay(marker, charts) {
   for (const item of charts) {
     const bar = timelineBarVerticalRect(item);
     if (!bar) continue;
-    const height = Math.min(scaleVertical(26), bar.height - 2 * pad);
-    if (height < scaleVertical(10)) continue;
-    const top = bar.centerY - height / 2;
+    const height = bar.height;
+    const top = bar.top;
+    const labelWidth = estimatedTextWidth(marker.title, timelineChartTitleFontSize(item));
+    const minWidth = Math.ceil(labelWidth * 1.12 + 2 * scaleVertical(5));
     const bounds = timelineVisibleContentBounds(top, height);
     for (const segment of timelineItemBarSegmentsForDisplay(item)) {
       const visibleLeft = Math.max(bounds.left, dayLeft, segment.x);
@@ -11558,11 +11569,16 @@ function timelineOverflowOverlay(marker, charts) {
       }
       const left = Math.max(visibleLeft, segment.x + pad);
       const right = Math.min(visibleRight, segment.x + segment.width - pad);
-      const width = Math.min(Math.max(62, 15 * marker.title.length), right - left);
-      if (width < Math.max(12, marker.title.length * 6)) continue;
+      const limitLeft = Math.max(bounds.left, dayLeft);
+      const limitRight = Math.min(bounds.right, dayRight);
+      if (limitRight - limitLeft < minWidth) continue;
+      // On short charts, widen only the overlay to preserve the title font.
+      // Anchor it on the chart and keep the entire box in the same civil day.
+      const badgeRight = Math.min(limitRight, Math.max(right, limitLeft + minWidth));
+      const width = Math.max(minWidth, Math.min(Math.max(62, minWidth), right - left));
       if (best && right <= best.badgeRect.x + best.badgeRect.width) continue;
-      best = {gridRow:item.gridRow, isOverlay:true, markerX:right - width,
-        badgeRect:new Rect(right - width, top, width, height)};
+      best = {gridRow:item.gridRow, isOverlay:true, markerX:badgeRight - width,
+        badgeRect:new Rect(badgeRight - width, top, width, height)};
     }
   }
   return best;
@@ -11571,11 +11587,18 @@ function timelineOverflowOverlay(marker, charts) {
 function drawTimelineOverflowBadge(ctx, item) {
   const rect = item.badgeRect;
   drawTimelineBar(ctx, rect, new Color(item.color), item);
-  const font = Font.blackRoundedSystemFont(
-    Math.min(scaleFontSize(25), rect.height - 4, (rect.width - 6) / (0.72 * item.title.length))
-  );
-  ctx.drawChartText(item.title, new Rect(rect.x + 3, rect.y + 2, rect.width - 6, rect.height - 4),
-    font, {color:"#FFFFFF"});
+  const pad = scaleVertical(5);
+  const insetY = scaleVertical(2);
+  ctx.drawChartText(item.title,
+    new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
+    Font.blackRoundedSystemFont(timelineChartTitleFontSize(item)),
+    {color:"#FFFFFF", outline:"#101016", overflowRight:true});
+}
+
+function timelineChartTitleFontSize(item) {
+  return isCompactMode()
+    ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
+    : scaleFontSize(item.layoutRows === 5 ? 28 : 26);
 }
 
 function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
@@ -11630,9 +11653,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   );
   const statusText = timelineItemStatus(item);
   const metadataText = eventMetadataText(item);
-  const titleFontSize = isCompactMode()
-    ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
-    : scaleFontSize(item.layoutRows === 5 ? 28 : 26);
+  const titleFontSize = timelineChartTitleFontSize(item);
   const statusFontSize = isCompactMode()
     ? compactTimelineFontSize(item.layoutRows === 5 ? 13 : 12)
     : scaleFontSize(item.layoutRows === 5 ? 16 : 15);

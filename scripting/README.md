@@ -757,3 +757,9 @@ O retângulo com os excedentes fica em uma faixa acima das barras do próprio di
 ## Atualização 0.3.81 — +N sobre o último chart
 
 O contador fica no último chart visível de cada dia. Não cria linha, não altera a altura dos cinco charts e não passa pela virada do dia.
+
+## Atualização 0.3.82 — visual do +N
+
+O +N usa a altura e o contorno dos charts e a mesma fonte, peso, tamanho e margem do título. Continua sobre a última linha e não acrescenta espaço ao layout.
+
+A Lua mantém o mesmo diâmetro e a temperatura centralizada, com mais contraste e um arco iluminado legível nas fases finas próximas da Lua nova.

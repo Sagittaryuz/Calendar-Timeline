@@ -72,7 +72,13 @@ function assertFullHeight(model) {
     assert.equal(badge.gridRow,4,'Overlay is on the last of the five rows');
     const r=badge.badgeRect,y=r.y+dense.band.panelY;
     assert(dense.touchSplit.charts.some(c=>r.x>=c.x&&r.x+r.width<=c.x+c.width+1e-6&&
-      y>=c.y&&y+r.height<=c.y+c.height+1e-6),'Badge fits inside the painted chart');
+      Math.abs(y-c.y)<1e-6&&Math.abs(r.height-c.height)<1e-6),'Badge has exactly the chart height and vertical alignment');
+    const ops=flatten(dense.image);
+    const count=ops.find(o=>o.type==='text'&&o.text===badge.title);
+    const title=ops.find(o=>o.type==='text'&&o.text===(badge.title==='+2'?'A-4':'B-4'));
+    assert.deepEqual(count.state.font,title.state.font,'Badge uses the chart title font, weight and size');
+    assert.deepEqual(count.ink.outline,title.ink.outline,'Badge uses the same title outline');
+    assert.equal(count.state.textAlign,title.state.textAlign,'Badge text follows the chart alignment');
   }
   for(const [day,label] of [[2,'+2'],[3,'+3']]){
     assert.equal(charts(dense).filter(i=>i.start.getDate()===day).length,5);

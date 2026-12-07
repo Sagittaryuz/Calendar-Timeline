@@ -214,3 +214,9 @@ A renderização vetorial das temperaturas usa traço em negrito, preservando ce
 ## Scripting 0.3.81 — contador diário na última linha
 
 A indicação de itens ocultos é uma sobreposição no último chart do dia. A versão 0.3.80 reservava uma faixa acima; o novo layout recupera essa altura sem mudar a seleção ou o limite diário.
+
+## Scripting 0.3.82 — contador no estilo do chart
+
+Mantém a sobreposição da última linha, com a altura do chart, o mesmo desenho de borda e a tipografia compartilhada com os títulos da agenda.
+
+O ícone lunar deixava a minguante fina toda escura por arredondamento à Lua nova. A região iluminada volta a aparecer no lado correspondente, com largura mínima de desenho, sem alterar o diâmetro, a temperatura ou o evento de eclipse.
