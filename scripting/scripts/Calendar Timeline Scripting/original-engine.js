@@ -3169,7 +3169,15 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       item.end > windowStart &&
       item.start < windowEnd
   );
-  const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
+  const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout)
+    .map(item => {
+      if (!rollingToday || item.kind !== "event" || !item.isAllDay ||
+          item.start < addDays(startOfDay(windowStart), 1)) return item;
+      const six = dateAtHour(startOfDay(item.start), PENDING_DAY_CARRYOVER_END_HOUR);
+      // This is a display boundary only; the source date and duration stay intact.
+      return item.start < six ? {...item, visualStart: six} : item;
+    })
+    .filter(item => !item.visualStart || (item.visualStart < windowEnd && item.visualStart < item.end));
   const byTime = (a, b) =>
     a.start.getTime() - b.start.getTime() ||
     a.end.getTime() - b.end.getTime();
@@ -3346,10 +3354,17 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       const eligible = [...new Set(rowOrder)].filter((row) =>
         rowCanAccept(item, row)
       );
+      // At night, use a genuinely free lane before shortening a pending
+      // reminder. Timed items keep their real start, even before 06:00.
+      const needsReclaim = row => rows[row].some(entry =>
+        syntheticContinuation(entry.continuationSource, dayStart) &&
+        itemsOverlap(item, entry));
+      const withoutReclaim = eligible.filter(row => !needsReclaim(row));
+      const candidates = withoutReclaim.length ? withoutReclaim : eligible;
       // Fill unused rows within this civil day before sharing a row.
-      const availableRow = eligible
+      const availableRow = candidates
         .filter(row => !rows[row].some(entry => !entry.continuationSource))
-        .sort((a, b) => a - b)[0] ?? eligible[0];
+        .sort((a, b) => a - b)[0] ?? candidates[0];
 
       if (availableRow === undefined) {
         hidden.push(item);
@@ -3367,6 +3382,16 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
         for (let row = 0; row < rows.length; row++) {
           rows[row] = rows[row].filter(entry => !reclaimed.has(entry.continuationSource));
         }
+      }
+      for (const entry of rows[availableRow]) {
+        const previous = entry.continuationSource;
+        if (!syntheticContinuation(previous, dayStart)) continue;
+        // Full titles can spill past a bar, but never over the next chart
+        // occupying the same physical lane.
+        previous.titleOverflowRight = Math.min(
+          previous.titleOverflowRight ?? Infinity,
+          timelineItemVisualFootprint(item).left - scaleVertical(4)
+        );
       }
       const positioned = { ...item, gridRow: availableRow };
       rows[availableRow].push(positioned);
@@ -3517,6 +3542,7 @@ function itemImportance(item) {
 }
 
 function timelineItemCollisionStart(item) {
+  if (item?.visualStart instanceof Date) return item.visualStart;
   const isAllDayReminder =
     item?.kind === "reminder" &&
     item.sourceIsAllDay === true;
@@ -11719,7 +11745,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
     const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.blackRoundedSystemFont(titleFontSize),
-      {...inkStyle,priorityPrefix,overflowRight:true});
+      {...inkStyle,priorityPrefix,overflowRight:true,overflowLimitX:item.titleOverflowRight});
   }
 }
 

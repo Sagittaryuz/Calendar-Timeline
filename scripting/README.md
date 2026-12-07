@@ -767,3 +767,7 @@ A Lua mantém o mesmo diâmetro e a temperatura centralizada, com mais contraste
 ## Scripting 0.3.83 - margem do contador diário
 
 O +N fica na última linha já ocupada, com a borda direita no mesmo recuo dos charts junto à divisória de cada dia. Se o chart terminar antes, o contador fica alinhado à direita naquela mesma linha, sem esticar o compromisso ou criar outra linha. Em dias cortados pela borda física, o contador respeita o contorno do widget.
+
+## Scripting 0.3.84 - transição às 6h
+
+Na janela móvel, eventos de dia inteiro e aniversários do dia seguinte começam visualmente às 6h. Os lembretes pendentes de hoje podem continuar até esse mesmo horário sem serem interrompidos por esses charts. Eventos com hora marcada mantêm o horário real, e o Calendário e os Lembretes da Apple não são alterados.

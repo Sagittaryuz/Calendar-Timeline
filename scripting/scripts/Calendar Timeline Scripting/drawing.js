@@ -359,7 +359,14 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
     (asc!==Number(baseline.actualBoundingBoxAscent)||desc!==Number(baseline.actualBoundingBoxDescent));
   const y=op.point.y-(relative?(desc-asc)/2:0);
-  ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,(spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
+  const rightLimit=Number.isFinite(ink.overflowLimitX)
+    ? Math.min(canvasWidth,ink.overflowLimitX) : canvasWidth;
+  const available=Math.max(0,rightLimit-x-1);
+  if(Number.isFinite(ink.overflowLimitX)&&available<=0){ctx.restore();return;}
+  const scale=Number.isFinite(ink.overflowLimitX)&&right>available ? available/right : 1;
+  ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,Math.min(rightLimit,
+    spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
+  if(scale<1){ctx.translate(x,0);ctx.scale(scale,1);ctx.translate(-x,0);}
   const outline=spills?(ink.overflowOutline??ink.outline):ink.outline;
   if(outline){
     ctx.fillStyle=outline;

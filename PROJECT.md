@@ -224,3 +224,7 @@ O ícone lunar deixava a minguante fina toda escura por arredondamento à Lua no
 ## Scripting 0.3.83 - margem do contador diário
 
 O +N fica na última linha já ocupada, com a borda direita no mesmo recuo dos charts junto à divisória de cada dia. Se o chart terminar antes, o contador fica alinhado à direita naquela mesma linha, sem esticar o compromisso ou criar outra linha. Em dias cortados pela borda física, o contador respeita o contorno do widget.
+
+### Scripting 0.3.84
+
+Na janela móvel, itens de dia inteiro do próximo dia entram na grade às 06:00 (incluindo aniversários), sem encurtar o carryover pendente. A data civil usada para agrupar e contar os charts, os horários reais e a ponte não mudam. Se houver dois itens na mesma linha, o texto anterior pode ultrapassar a barra apenas até o próximo chart.
