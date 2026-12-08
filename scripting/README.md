@@ -1,3 +1,7 @@
+## Atualização 0.3.98 - janela de 24 horas com efeito de vidro
+
+A janela móvel do cabeçalho refrata levemente o fundo do widget, com um brilho discreto na borda. Os dias, as temperaturas e o tempo coberto permanecem iguais. O efeito é desenhado no Scripting e não refrata o papel de parede do iOS. Em aparelhos sem suporte ao degradê, a janela mantém uma versão translúcida simplificada.
+
 ## 0.3.42 — aniversariantes acima da chuva
 
 ## Atualização 0.3.45 — primeira carga e diagnóstico

@@ -114,7 +114,8 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
+    if(op.type==='titleGlass')replayTitleGlass(ctx,op);
+    else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
     else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
@@ -167,6 +168,43 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     }
     else throw new Error('Unsupported drawing operation: '+op.type);
   }
+  ctx.restore();
+}
+
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth,canvasHeight}){
+  const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
+  ctx.save();
+  trace();ctx.clip();
+
+  // A shallow lens: resample the exact same bitmap around the center of the
+  // visible interval. This is one bounded Canvas draw, not a pixel readback.
+  // The bitmap is already decoded for the widget background.
+  if(backdrop){
+    const anchorX=x+width*.5,anchorY=y+height*.52;
+    const zoomX=1.085,zoomY=1.16;
+    ctx.drawImage({image:backdrop},anchorX*(1-zoomX),anchorY*(1-zoomY),
+      canvasWidth*zoomX,canvasHeight*zoomY);
+  }
+  ctx.fillStyle='rgba(155,186,224,0.20)';
+  ctx.fillRect(x,y,width,height);
+  const sheen=ctx.createLinearGradient?.(x,y,x,y+height);
+  if(sheen?.addColorStop){
+    sheen.addColorStop(0,'rgba(220,237,255,0.17)');
+    sheen.addColorStop(.27,'rgba(220,237,255,0.035)');
+    sheen.addColorStop(.58,'rgba(159,196,245,0.00)');
+    sheen.addColorStop(1,'rgba(15,28,48,0.17)');
+    ctx.fillStyle=sheen;ctx.fillRect(x,y,width,height);
+  }else{
+    // The Scripting Canvas bridge may not expose gradient objects.
+    ctx.fillStyle='rgba(220,237,255,0.065)';
+    ctx.fillRect(x,y,width,height*.26);
+  }
+  trace();
+  ctx.lineWidth=2.4;
+  ctx.strokeStyle='rgba(208,229,255,0.40)';
+  ctx.stroke();
+  ctx.fillStyle='rgba(245,250,255,0.20)';
+  ctx.fillRect(x,y,width,Math.min(2,height));
   ctx.restore();
 }
 

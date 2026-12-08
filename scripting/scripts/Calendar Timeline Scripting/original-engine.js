@@ -3839,7 +3839,7 @@ async function renderWidget(items, loadError) {
     drawIOSDarkGradient(contentCtx);
     drawCurrentDaySpecialBackground(contentCtx);
   }
-  drawDatePanel(contentCtx, loadResult.holidayDates);
+  drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
@@ -4419,11 +4419,12 @@ function titleWindowGeometry() {
   return {x:left,y,width:right-left,height,clipRight};
 }
 
-function drawTitleWindow(ctx) {
+function drawTitleWindow(ctx, backdrop) {
   const window=titleWindowGeometry();
   if(!window)return;
   const {x,y,width,height,clipRight}=window;
   const end=x+width, right=Math.min(end,clipRight);
+  if(right-x<.25 || height<=0)return;
   const r=Math.min(scaleVertical(12),height/2,width/2,right-x);
   // At the right edge of Saturday, cut the window without rounding its
   // clipped end or wrapping onto the previous Sunday in the first slot.
@@ -4439,11 +4440,15 @@ function drawTitleWindow(ctx) {
   path.addLine(new Point(x,y+r));
   appendContourArc(path,x+r,y+r,r,r,Math.PI,Math.PI*1.5);
   path.closeSubpath();
-  ctx.setFillColor(new Color("#A6CDFC",.20));
-  ctx.addPath(path);ctx.fillPath();
+  // Keep the native wallpaper independent: only the shared in-widget background
+  // is sampled. Dates and weather are still rendered afterward, at full opacity.
+  ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
+  ctx.flushRects?.();
+  ctx.ops.push({type:'titleGlass',path:path.commands,rect:new Rect(x,y,right-x,height),
+    backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
-function drawDatePanel(ctx, holidayDates) {
+function drawDatePanel(ctx, holidayDates, backdrop) {
   // A área do título agora é uma faixa compacta de previsão. O restante
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
   const cardCount = titleHeaderCardCount();
@@ -4457,7 +4462,7 @@ function drawDatePanel(ctx, holidayDates) {
       fillTitleCardShape(ctx,titleDayCardRect(index),radii,new Color(timelineBackgroundColorForDate(date)));
     }
   }
-  drawTitleWindow(ctx);
+  drawTitleWindow(ctx, backdrop);
 
   for (let index = 0; index < cardCount; index++) {
     const date = addDays(firstDay, index);
