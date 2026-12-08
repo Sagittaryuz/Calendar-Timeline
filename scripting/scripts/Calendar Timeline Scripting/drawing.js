@@ -114,7 +114,8 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.type==='titleGlass')replayTitleGlass(ctx,op);
+    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r);
+    else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
     else if(op.ink)replayChartText(ctx,op,width);
@@ -167,6 +168,31 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       }
     }
     else throw new Error('Unsupported drawing operation: '+op.type);
+  }
+  ctx.restore();
+}
+
+function replayWeekdayShade(ctx,{x,y,width,height}){
+  const stops=[[0,.88],[.62,.86],[.77,.76],[.88,.40],[.96,.08],[1,0]];
+  const ink=alpha=>'rgba(3,4,6,'+alpha+')';
+  ctx.save();
+  const gradient=ctx.createLinearGradient?.(x,y,x,y+height);
+  if(gradient?.addColorStop){
+    for(const [position,alpha] of stops)gradient.addColorStop(position,ink(alpha));
+    ctx.fillStyle=gradient;ctx.fillRect(x,y,width,height);
+  }else{
+    // The iOS Canvas bridge may not expose gradient objects. Fine strips
+    // follow the same stops instead of falling back to a hard border.
+    const bands=Math.max(16,Math.ceil(height/3));
+    let stop=1;
+    for(let i=0;i<bands;i++){
+      const fraction=(i+.5)/bands;
+      while(stops[stop][0]<fraction)stop++;
+      const [a,from]=stops[stop-1],[b,to]=stops[stop];
+      const top=y+Math.round(i*height/bands),bottom=y+Math.round((i+1)*height/bands);
+      ctx.fillStyle=ink(from+(to-from)*(fraction-a)/(b-a));
+      ctx.fillRect(x,top,width,bottom-top);
+    }
   }
   ctx.restore();
 }

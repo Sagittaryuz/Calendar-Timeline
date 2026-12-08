@@ -4453,6 +4453,14 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
       fillTitleCardShape(ctx,titleDayCardRect(index),radii,new Color(timelineBackgroundColorForDate(date)));
     }
   }
+  // Darken the weekday strip only; the lens is painted over it using the
+  // original shared bitmap and retains its own unmodified glass treatment.
+  const firstCard=titleDayCardRect(0);
+  const shadeBottom=Math.min(CANVAS.timelineTop,firstCard.y+firstCard.height+scaleVertical(12));
+  if(shadeBottom>0){
+    ctx.flushRects?.();
+    ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
+  }
   drawTitleWindow(ctx, backdrop);
 
   for (let index = 0; index < cardCount; index++) {

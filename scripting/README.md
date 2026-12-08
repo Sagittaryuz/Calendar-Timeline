@@ -1,3 +1,7 @@
+## Atualização 0.3.109 - contraste nos dias da semana
+
+Somente a faixa superior ganha um fundo quase preto, esmaecido na direção do fundo original. O vidro da janela móvel, a tipografia, os ícones e a timeline inferior são preservados. A refração continua usando o fundo compartilhado original, sem refratar os textos.
+
 ## Atualização 0.3.108 - vidro na moldura superior
 
 A janela móvel da semana ganha vidro neutro, centro translúcido e refração discreta nas bordas. A timeline inferior não muda.
