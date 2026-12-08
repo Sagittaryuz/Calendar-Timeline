@@ -266,7 +266,7 @@ function paint(d,image){
    const traced=bridge(x),drawn=[];
    const instrumented=new Proxy(traced,{get(o,k){
      if(k==="fillText")return (text,...args)=>{
-       if(x.fillStyle.toLowerCase()===(mode==="birthday"?"#222033":color))drawn.push({text,font:x.font});
+       if(x.fillStyle.toLowerCase()===(mode==="birthday"?"#334155":color))drawn.push({text,font:x.font});
        o.fillText(text,...args);
      };
      return o[k];

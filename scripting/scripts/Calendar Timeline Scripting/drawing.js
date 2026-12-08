@@ -87,8 +87,9 @@ export class DrawContext {
     if(ink.overflowRight)this.setTextAlignedLeft();else this.setTextAlignedCenter();
     this.op('text',{text,rect,point:new Point(rect.x+(ink.overflowRight?0:rect.width/2),rect.y+rect.height/2),ink});
   }
-  drawBirthdayTitle(text,rect,font){
-    this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,ink:{color:'#222033',overflowRight:true,overflowOutline:'#FFFFFF'}});
+  drawBirthdayTitle(text,rect,font,surfaceRightX=rect.x+rect.width){
+    this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,
+      ink:{color:'#334155',overflowRight:true,surfaceRightX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
@@ -367,6 +368,19 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,Math.min(rightLimit,
     spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
   if(scale<1){ctx.translate(x,0);ctx.scale(scale,1);ctx.translate(-x,0);}
+  if(ink.outsideColor && spills && Number.isFinite(ink.surfaceRightX)){
+    // Keep the white birthday card and flip only the part of the title that
+    // leaves it. A white halo on the whole title made small glyphs look heavy.
+    const edge=Math.max(rect.x,Math.min(ink.surfaceRightX,rightLimit));
+    ctx.save();ctx.beginPath();ctx.rect(rect.x,rect.y,edge-rect.x,rect.height);ctx.clip();
+    ctx.fillStyle=ink.color;ctx.fillText(full,x,y);ctx.restore();
+    if(edge<rightLimit){
+      ctx.beginPath();ctx.rect(edge,rect.y,rightLimit-edge,rect.height);ctx.clip();
+      ctx.fillStyle=ink.overflowOutline;ctx.fillText(full,x,y+1);
+      ctx.fillStyle=ink.outsideColor;ctx.fillText(full,x,y);
+    }
+    ctx.restore();return;
+  }
   const outline=spills?(ink.overflowOutline??ink.outline):ink.outline;
   if(outline){
     ctx.fillStyle=outline;

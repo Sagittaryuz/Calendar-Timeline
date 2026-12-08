@@ -5,7 +5,7 @@ const at=(d,h=0,m=0)=>new Date(2026,11,d,h,m);
 const birthday=(name,d)=>({kind:'event',identifier:name,title:'🎂 '+name,color:'#010101',isBirthday:true,isAllDay:true,start:at(d),end:at(d+1)});
 const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455',start:at(d,h),end:at(d,h+1)});
 (async()=>{
- const {host,options}=await fixture();
+ const {d,host,options}=await fixture();
  const names=[birthday('ANA (29)',5),birthday('BETO (37)',5),birthday('CARLA (42)',6)];
  const selected=[event(1,5,15),event(2,6,3),...names];
  const input=JSON.stringify(selected);
@@ -22,8 +22,34 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  assert(Math.abs(frames[0].rect.x+frames[0].rect.width-frames[1].rect.x)<3,'Adjacent birthday chart edges meet at 06:00');
  assert.equal(ops.filter(o=>o.type==='birthdayIcon').length,2);
  const titles=ops.filter(o=>o.type==='birthdayTitle');
+ const eventTitle=ops.find(o=>o.type==='text'&&o.ink?.overflowRight&&o.text==='E 1');
+ assert(eventTitle,'Ordinary event title available for comparison');
+ assert(titles.every(o=>o.font.name===eventTitle.state.font.name),'Same family and weight as ordinary titles');
+ assert.equal(titles[0].font.size,eventTitle.state.font.size,'Same title scale for the same row layout');
+ assert(titles.every(o=>o.ink.color==='#334155'&&o.ink.outsideColor===eventTitle.ink.color),'Slate inside white, same light event ink outside');
+ for(let i=0;i<titles.length;i++)assert(titles[i].ink.surfaceRightX<frames[i].rect.x+frames[i].rect.width,'Ink changes at the inside edge of the rainbow');
  assert.deepEqual(titles.map(o=>o.text),['ANA (29)  •  BETO (37)','CARLA (42)']);
  for(let i=0;i<titles.length;i++)assert(Math.abs(titles[i].point.y-(frames[i].rect.y+frames[i].rect.height/2))<1e-6);
+ // Raster checks use the production renderer, including both independent clips.
+ const {createCanvas}=require('@napi-rs/canvas');
+ const canvas=createCanvas(420,80), native=canvas.getContext('2d');
+ const draws=[];
+ const raster=new Proxy(native,{
+  get(t,k){if(k==='fillText')return (label,...args)=>{draws.push([label,t.fillStyle]);t.fillText(label,...args);};const v=t[k];return typeof v==='function'?v.bind(t):v;},
+  set(t,k,v){t[k]=k==='font'&&v&&typeof v==='object'?`${v.size}px Segoe UI`:v;return true;},
+ });
+ native.fillStyle='#151B24';native.fillRect(0,0,420,80);
+ const paint=new d.DrawContext();
+ paint.drawRainbowFrame(new d.Rect(20,14,114,44),7,3,'birthday-chart');
+ paint.drawBirthdayTitle('ANIVERSARIO DE ANA E BRUNO',new d.Rect(28,16,98,40),d.Font.mediumSystemFont(24),131);
+ d.replay(raster,paint.ops,420,80,420,80,()=>null);
+ assert.deepEqual(draws.map(row=>row[1].toUpperCase()),['#334155','#11151C','#F1F4F8']);
+ const img=native.getImageData(0,0,420,80).data;
+ const count=(left,right,hex)=>{const rgb=hex.match(/../g).map(s=>parseInt(s,16));let n=0;for(let y=20;y<52;y++)for(let x=left;x<right;x++){const i=(y*420+x)*4;if(rgb.every((v,j)=>img[i+j]===v))n++;}return n;};
+ assert(count(28,131,'334155')>10&&count(135,410,'F1F4F8')>10,'Both ink colors are actually visible');
+ assert.equal(count(28,131,'F1F4F8'),0,'Light ink never bleeds on white');
+ assert.equal(count(135,410,'334155'),0,'Dark ink never bleeds outside');
+ assert(count(28,131,'FFFFFF')>40,'White card is preserved');
  const dense=[...Array.from({length:5},(_,i)=>event(i,5,13+i)),...names];
  const full=await engine(host,options(at(5,12),dense));
  assert.equal(full.items.filter(i=>!i.isOverflow&&i.start.getDate()===5).length,5);

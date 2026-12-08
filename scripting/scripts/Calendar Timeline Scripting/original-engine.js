@@ -11735,7 +11735,7 @@ function birthdayChartTitle(item) {
 function drawBirthdayChart(ctx, item, y, height, phase = "both") {
   const bounds = timelineVisibleContentBounds(y, height, 2);
   const dayEndX = timeToX(item.end);
-  const font = Font.blackRoundedSystemFont(scaleFontSize(item.layoutRows === 5 ? 28 : 26));
+  const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
   const title = birthdayChartTitle(item).toLocaleUpperCase("pt-BR");
   for (const segment of timelineItemBarSegmentsForDisplay(item)) {
     const left = Math.max(bounds.left, segment.x);
@@ -11758,7 +11758,10 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both") {
       textLeft=cake.x+cake.width+scaleVertical(7);
     }
     const available=right-textLeft-inset;
-    ctx.drawBirthdayTitle(title, new Rect(textLeft, y + scaleVertical(3), available, height - scaleVertical(6)), font);
+    if (available > 0) ctx.drawBirthdayTitle(
+      title, new Rect(textLeft, y + scaleVertical(2), available, height - scaleVertical(4)),
+      font, right - Math.min(scaleVertical(3), width / 4)
+    );
   }
 }
 
