@@ -6,7 +6,7 @@ const source='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const before=cp.execFileSync('git',['show','ec8a92c:'+source],{encoding:'utf8'});
 async function main(){
  const {d,host,options}=await fixture();
- const now=new Date(2026,11,7,20,55),day=new Date(2026,11,8),end=new Date(2026,11,9);
+ const now=new Date(2026,11,7,13,0),day=new Date(2026,11,8),end=new Date(2026,11,9);
  const tasks=['Conferir cobertura da academia','Revisar relatório de inspeção','Validar entregas de campo','Checar documentação da obra','Revisar planejamento semanal','Atualizar anotações'];
  const items=tasks.map((title,i)=>({kind:'reminder',identifier:'r'+i,title,start:day,end,sourceIsAllDay:true,color:i===0?'#A4FC00':'#0A84FF'}));
  items.push({kind:'event',identifier:'call',title:'Reunião de acompanhamento',start:new Date(2026,11,8,11),end:new Date(2026,11,8,11,45),color:'#F7899A'});
@@ -23,9 +23,15 @@ async function main(){
  assert.deepEqual({...shared.image.ops[0].rect},{x:0,y:0,width:shared.width,height:shared.height});
  for(const key of ['windowStart','windowEnd','focusDate','touchSplit','header','panel'])assert.deepEqual(shared[key],b[key],key);
  assert(!flatten(shared.image).some(o=>o.type==='fillRect'&&o.state.fill.hex.toUpperCase()==='171B21'),'No opaque day overlay on shared PNG');
- const todayFrame=flatten(shared.image).filter(o=>o.type==='strokePath'&&o.state.stroke.hex==='E5E7EB');
- assert.equal(todayFrame.length,1,'Only today gets a frame');
- assert(todayFrame[0].path.filter(p=>p.length>2).flatMap(p=>p.slice(2).filter((_,i)=>i%2===0)).every(y=>y<shared.touchSplit.y),'Today outline stays in the header');
+ function windowFill(model){
+   const direct=model.image.ops, hits=direct.filter(o=>o.type==='fillPath'&&o.state.fill.hex==='A6CDFC');
+   assert.equal(hits.length,1,'One borderless highlight');
+   assert.equal(hits[0].state.fill.alpha,.20);
+   assert(direct.indexOf(hits[0])<direct.findIndex(o=>o.type==='header'),'Highlight behind all labels and icons');
+   assert(!flatten(model.image).some(o=>o.type==='strokePath'&&o.state.stroke.hex==='E5E7EB'),'No fixed outline');
+   return hits[0];
+ }
+ windowFill(shared);
  assert(!shared.image.ops.some(o=>o.type==='strokePath'&&['303136','FFFFFF'].includes(o.state.stroke.hex)),'No external or full-day frame');
  assert(flatten(shared.image).some(o=>o.type==='fillRect'&&o.state.fill.hex==='AEB8C5'&&o.rect.width===2),'Midnight guide remains independent');
  const noImage=await compile(raw)({...host,loadWidgetBackdrop:()=>null},opts);
@@ -46,6 +52,28 @@ async function main(){
  assert.equal(saturday.header.at(-1).selected,true);
  assert.equal(sunday.header[0].date,'2026-12-13');
  assert.equal(sunday.header[0].selected,true);
+ const renderAt=(day,h,m=0,extra={})=>compile(raw)(host,options(new Date(2026,11,day,h,m),items,{hourlyWeather:weather,...extra}));
+ const pitch=m=>m.header[1].x-m.header[0].x;
+ const approx=(a,b)=>assert(Math.abs(a-b)<1e-6, a+' != '+b);
+ for(const [h,m] of [[13,0],[21,54]]){
+   const model=await renderAt(7,h,m), d=pitch(model);
+   assert.equal(model.windowEnd-model.windowStart,24*60*60*1000);
+   approx(model.headerWindow.x,model.header[1].x+d*(60*h+m)/1440);
+   approx(model.headerWindow.width,d);
+   approx(model.headerWindow.x+model.headerWindow.width,model.header[2].x+d*(60*h+m)/1440);
+   assert.deepEqual(shape(model),shape(b),'Fixed labels as highlight moves');
+   windowFill(model);
+ }
+ const sat=await renderAt(12,18), max=windowFill(sat).path;
+ approx(sat.headerWindow.x,sat.header[6].x+pitch(sat)*.75);
+ assert(sat.headerWindow.x+sat.headerWindow.width>sat.headerWindow.clipRight);
+ for(const [method,...args] of max){
+   if(method==='moveTo'||method==='lineTo')assert(args[0]>=sat.headerWindow.x-1e-6&&args[0]<=sat.headerWindow.clipRight+1e-6);
+ }
+ approx(sunday.headerWindow.x,sunday.header[0].x);
+ approx(sunday.headerWindow.width,pitch(sunday));
+ assert.deepEqual(ops.filter(o=>o.type==='header'&&o.title.state.font.name==='AvenirNextCondensed-Heavy').map(o=>o.slotIndex),[1]);
+
  const metricCtx=new Proxy(createCanvas(1092,510).getContext('2d'),{
    get(t,k){const v=t[k];return typeof v==='function'?v.bind(t):v},set(t,k,v){t[k]=k==='font'&&typeof v==='object'?v.size+'px Segoe UI':v;return true}
  });
@@ -80,10 +108,10 @@ async function main(){
    const sheet=createCanvas(1160,1190),ctx=sheet.getContext('2d');ctx.fillStyle='#0C1016';ctx.fillRect(0,0,1160,1190);
    ctx.fillStyle='#E8EFF9';ctx.font='600 32px Segoe UI';ctx.fillText('Calendar Timeline',34,49);
    ctx.fillStyle='#A3ACBA';ctx.font='20px Segoe UI';ctx.fillText('SIMULAÇÃO  •  HORÁRIOS E COMPROMISSOS FICTÍCIOS',34,82);
-   ctx.fillText('CABEÇALHO ANTERIOR',34,124);ctx.fillText('SEMANA FIXA  •  DOMINGO A SÁBADO',34,668);
+   ctx.fillText('CABEÇALHO ANTERIOR',34,124);ctx.fillText('JANELA TRANSLÚCIDA  •  SEG 13H ATÉ TER 13H',34,668);
    for(const [model,y] of [[a,140],[shared,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
    fs.writeFileSync(process.env.CT_PREVIEW,sheet.toBuffer('image/png'));
  }
- console.log('PASS: shared PNG bytes, layer order, fallback, charts, touch split and unchanged weather/agenda.');
+ console.log('PASS: sliding 24-hour highlight, no wrap on Saturday, Sunday reset, layer order, unchanged chart and touch geometry.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

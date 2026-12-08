@@ -185,7 +185,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.07.3";
+const WIDGET_BUILD_VERSION = "2026.12.07.4";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -514,7 +514,7 @@ const requestedHours =
   (args.queryParameters ?? {}).hours ?? args.widgetParameter;
 const windowHours = parseWindowHours(requestedHours);
 const focusDay = startOfDay(new Date(options.focusDate ?? now));
-// Header dates use the local civil day. Only the lower 24-hour viewport follows the clock.
+// Header dates stay fixed for the local week. The highlight follows the timeline viewport.
 const rollingToday = options.rolling !== false && dateKey(focusDay) === dateKey(now);
 const windowStart = rollingToday ? new Date(now) : new Date(focusDay);
 const windowEnd = rollingToday ? new Date(+windowStart + windowHours*3600000) : addDays(focusDay,1);
@@ -564,7 +564,7 @@ const touchSplitY=Math.max(0,Math.min(CANVAS.height,solarStripeCenterY));
 return {temporal:{rolling:rollingToday,focusDay:dateKey(focusDay),midnightX:timeToX(addDays(startOfDay(windowStart),1)),rightBridge:currentDayRollingBridge()},touchSplit:{y:touchSplitY,source:'solar-line',charts:renderedChartRects},hourLegend:{x:CANVAS.plotLeft,y:legendY,width:timelineWidth(),height:Math.min(legendHeight,CANVAS.height-legendY)},
   thermalBand:{x:CANVAS.plotLeft,y:thermalY,width:timelineWidth(),height:CANVAS.timelineTop+thermalBandBottomY()-thermalY},
   panel:{day:dateKey(windowStart),...titleScheduleCountsForDay(windowStart),freshness:loadResult.freshness,rows:selectedItems.slice(0,6).map(item=>({kind:item.kind,title:String(item.title??'').slice(0,120),time:item.isAllDay?'Dia todo':`${String(item.start.getHours()).padStart(2,'0')}:${String(item.start.getMinutes()).padStart(2,'0')}`}))},
-  image: widget.backgroundImage, header, width: CANVAS.width, height: CANVAS.height,
+  image: widget.backgroundImage, header, headerWindow:titleWindowGeometry(), width: CANVAS.width, height: CANVAS.height,
   version: WIDGET_BUILD_VERSION, focusDate: dateKey(windowStart), windowStart:windowStart.getTime(), windowEnd:windowEnd.getTime(),
   selectedDayIsToday:dateKey(windowStart)===dateKey(now), timelineBackground:timelineBackgroundColorForDate(windowStart),
   nowMarker:null,
@@ -3849,9 +3849,6 @@ async function renderWidget(items, loadError) {
   // O iOS faz o recorte final. Evitar máscaras circulares locais que
   // recortavam conteúdo antes do contorno contínuo calibrado.
 
-  // Highlight only the civil-day card. Keep the iOS silhouette as a clip,
-  // not a second frame, and keep midnight separate from the date card.
-  drawTodayHeaderOutline(contentCtx);
   contentCtx.drawImageInRect(timeline.foreground, timelineRect);
   drawMidnightHourOnForeground(contentCtx);
 
@@ -4402,20 +4399,46 @@ function titleDayCardRect(index) {
     WIDGET_CONTOUR.strokeInset-DAY_BOUNDARY_LAYOUT_INSET/2,width,TITLE_CARD_HEIGHT);
 }
 
-function drawTodayHeaderOutline(ctx) {
-  const first = titleRangeStart();
-  const index = Array.from({length:titleHeaderCardCount()},(_,i)=>i)
-    .find(i=>dateKey(addDays(first,i))===dateKey(now));
-  if(index===undefined)return;
-  const card=titleDayCardRect(index);
-  const stroke=todayFrameLineWidth();
-  const inset=WIDGET_CONTOUR.strokeInset+stroke;
-  const left=Math.max(inset,card.x+stroke);
-  const right=Math.min(CANVAS.width-inset,card.x+card.width-stroke);
-  if(right-left<scaleVertical(26))return;
-  const top=card.y+scaleVertical(5),bottom=card.y+card.height-scaleVertical(4);
-  drawRoundedRectOutline(ctx,new Rect(left,top,right-left,bottom-top),
-    scaleVertical(12),new Color("#E5E7EB"),stroke);
+// Map the very same interval as the lower timeline onto the fixed civil week.
+function titleWindowGeometry() {
+  const first=titleRangeStart(), card=titleDayCardRect(0);
+  const step=card.width+titleCardGap();
+  const project=date=>{
+    const day=startOfDay(date), next=addDays(day,1);
+    const index=localCalendarDayOffset(day,first);
+    // Interpolate within the real civil day (which may have 23 or 25 hours).
+    return index===null?null:card.x+step*(index+(date-day)/(next-day));
+  };
+  const left=project(windowStart), right=project(windowEnd);
+  const last=titleDayCardRect(titleHeaderCardCount()-1);
+  const clipRight=last.x+last.width;
+  if(left===null||right===null||right<=left||left>=clipRight)return null;
+  const y=card.y+scaleVertical(2),height=card.height-scaleVertical(7);
+  return {x:left,y,width:right-left,height,clipRight};
+}
+
+function drawTitleWindow(ctx) {
+  const window=titleWindowGeometry();
+  if(!window)return;
+  const {x,y,width,height,clipRight}=window;
+  const end=x+width, right=Math.min(end,clipRight);
+  const r=Math.min(scaleVertical(12),height/2,width/2,right-x);
+  // At the right edge of Saturday, cut the window without rounding its
+  // clipped end or wrapping onto the previous Sunday in the first slot.
+  const rr=end>clipRight+1e-6?0:r;
+  const bottom=y+height,path=new Path();
+  path.move(new Point(x+r,y));
+  path.addLine(new Point(right-rr,y));
+  appendContourArc(path,right-rr,y+rr,rr,rr,-Math.PI/2,0);
+  path.addLine(new Point(right,bottom-rr));
+  appendContourArc(path,right-rr,bottom-rr,rr,rr,0,Math.PI/2);
+  path.addLine(new Point(x+r,bottom));
+  appendContourArc(path,x+r,bottom-r,r,r,Math.PI/2,Math.PI);
+  path.addLine(new Point(x,y+r));
+  appendContourArc(path,x+r,y+r,r,r,Math.PI,Math.PI*1.5);
+  path.closeSubpath();
+  ctx.setFillColor(new Color("#A6CDFC",.20));
+  ctx.addPath(path);ctx.fillPath();
 }
 
 function drawDatePanel(ctx, holidayDates) {
@@ -4423,6 +4446,16 @@ function drawDatePanel(ctx, holidayDates) {
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
+  if(!sharedBackdropActive){
+    for(let index=0;index<cardCount;index++){
+      if(index===titleTodayCardIndex())continue;
+      const date=addDays(firstDay,index);
+      const radii={topLeft:index===0?TITLE_CARD_OUTER_CORNER_RADIUS:0,
+        topRight:index===cardCount-1?TITLE_CARD_OUTER_CORNER_RADIUS:0,bottomLeft:0,bottomRight:0};
+      fillTitleCardShape(ctx,titleDayCardRect(index),radii,new Color(timelineBackgroundColorForDate(date)));
+    }
+  }
+  drawTitleWindow(ctx);
 
   for (let index = 0; index < cardCount; index++) {
     const date = addDays(firstDay, index);
@@ -4435,7 +4468,6 @@ function drawDatePanel(ctx, holidayDates) {
       ctx,
       date,
       card,
-      isSelected,
       index === cardCount - 1,
       index
     );
@@ -5326,13 +5358,7 @@ function drawCurrentDayFrame(ctx) {
   );
 }
 
-function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
-  if(!isSelected&&!sharedBackdropActive){
-    const radii={topLeft:slotIndex===0?TITLE_CARD_OUTER_CORNER_RADIUS:0,
-      topRight:isLast?TITLE_CARD_OUTER_CORNER_RADIUS:0,bottomLeft:0,bottomRight:0};
-    // No raised card borders: dates read as a single quiet ribbon.
-    fillTitleCardShape(ctx,card,radii,new Color(timelineBackgroundColorForDate(date)));
-  }
+function drawTitleDayCard(ctx,date,card,isLast,slotIndex) {
   const fields=weekHeaderLayout(date,card),shared=weekHeaderStyle();
   const ink=new DrawContext();ink.size=new Size(CANVAS.width,CANVAS.height);ink.opaque=false;ink.respectScreenScale=false;
   const text=(value,font,color,width)=>{
@@ -5342,7 +5368,7 @@ function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
   };
   const isToday=dateKey(date)===dateKey(now);
   const titleSize=slotIndex===0||isLast?shared.titleSize-4:shared.titleSize;
-  const title=text(fields.headline,new Font('AvenirNextCondensed-Medium',titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
+  const title=text(fields.headline,new Font(isToday?'AvenirNextCondensed-Heavy':'AvenirNextCondensed-Medium',titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
   const weekday=text(shortWeekday(date),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   ink.ops=[];

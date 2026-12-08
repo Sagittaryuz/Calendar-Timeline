@@ -795,3 +795,8 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 ## Scripting 0.3.89
 
 - Faixa superior fixa por semana civil, de domingo a sábado. As duas linhas de domingo têm a mesma borda à direita e as duas de sábado, à esquerda. Os demais dias ficam centralizados. A linha do tempo abaixo continua acompanhando a hora atual, independentemente do cabeçalho.
+
+## Scripting 0.3.90
+
+- Janela translucida sem borda, atras dos textos e dos icones, acompanha o mesmo intervalo da timeline de baixo. O dia de hoje fica em negrito.
+- No sabado a janela termina visualmente na borda direita, sem destacar o domingo passado; a nova semana aparece no primeiro refresh de domingo.
