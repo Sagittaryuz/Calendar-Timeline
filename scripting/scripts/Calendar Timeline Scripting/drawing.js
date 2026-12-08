@@ -171,7 +171,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
   ctx.restore();
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth,canvasHeight}){
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth,canvasHeight,contrastScrim}){
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
   trace();ctx.clip();
@@ -184,6 +184,10 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth
     const zoomX=1.085,zoomY=1.16;
     ctx.drawImage({image:backdrop},anchorX*(1-zoomX),anchorY*(1-zoomY),
       canvasWidth*zoomX,canvasHeight*zoomY);
+  }
+  if(contrastScrim){
+    ctx.fillStyle='rgba(12,17,26,0.48)';
+    ctx.fillRect(x,y,width,height);
   }
   ctx.fillStyle='rgba(155,186,224,0.20)';
   ctx.fillRect(x,y,width,height);
