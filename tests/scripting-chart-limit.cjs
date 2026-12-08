@@ -51,7 +51,7 @@ function assertFullHeight(model) {
   const across=await render(host,options(now,[...tomorrow,...today,birthday]));
   assert.deepEqual(charts(across).map(i=>i.identifier),[...today,...tomorrow].map(i=>i.identifier));
   assert.deepEqual(charts(across).slice(2).map(i=>i.gridRow).sort(),[0,1,2,3,4],'Tomorrow can use all five lanes, preferring free lanes around carryover');
-  assert(across.selected.some(i=>i.isBirthdayGroup&&i.gridRow===2),'Today birthday gets a free row before tomorrow');
+  assert(across.selected.some(i=>i.isBirthdayGroup&&i.gridRow===i.layoutRows-1),'Today birthday gets the bottom row before tomorrow');
   assert.equal(across.selected.filter(i=>!i.isOverflow).length,8);
   const withRoom=await render(host,options(now,[...today,tomorrow[0],birthday]));
   assert(withRoom.selected.some(i=>i.isBirthdayGroup&&Number.isInteger(i.gridRow)),'A birthday uses a regular chart row when the window has space');

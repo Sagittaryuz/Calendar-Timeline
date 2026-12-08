@@ -3481,9 +3481,9 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       .filter(row => row > highestEventRow);
     holidayItems.forEach((item) => placeItem(item, lowerRows));
     bottomItems.forEach((item) => placeItem(item, lowerRows));
-    // Birthday groups count as one chart and can never consume another day's quota.
-    const birthdayRows = Array.from({length:dayLimit}, (_, row) => row);
-    dayItems.filter(isBirthdayGroup).forEach(item => placeItem(item, birthdayRows));
+    // A birthday group is considered after every other chart, and it only
+    // fits in the bottom lane. Never steal an earlier lane or evict a chart.
+    dayItems.filter(isBirthdayGroup).forEach(item => placeItem(item, [dayLimit - 1]));
     const dayHiddenItems = hidden.filter(item => displayDayKey(item) === dayKey);
     if (!dayHiddenItems.length) continue;
     const marker = {

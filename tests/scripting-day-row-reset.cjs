@@ -11,7 +11,8 @@ const pending=Array.from({length:4},(_,i)=>mk('pending '+i,'reminder',5,0,at(6),
   const m=await view(host,options(at(5,18),input));
   const target=m.items.find(i=>i.identifier===event.identifier||i.isBirthdayGroup);
   assert(target,event.title+' must be visible');
-  assert.equal(target.gridRow,0,event.title+' must start at the first available row of its own day');
+  assert.equal(target.gridRow,event.isBirthday ? target.layoutRows-1 : 0,
+    event.title+' must use the appropriate lane of its own day');
   const firstToday=m.items.find(i=>i.identifier===pending[0].identifier);
   assert.equal(+firstToday.end,+at(6),'The prior date ends at midnight');
   assert.equal(+m.items.find(i=>i.identifier===pending[1].identifier).end,+at(6));

@@ -14,7 +14,23 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  const groups=model.items.filter(i=>i.isBirthdayGroup);
  assert.equal(groups.length,2);
  assert.deepEqual(groups.map(i=>i.birthdayItems.length),[2,1]);
- assert(groups.every(i=>i.color==='#FFFFFF'&&i.isAllDay&&Number.isInteger(i.gridRow)));
+ assert(groups.every(i=>i.color==='#FFFFFF'&&i.isAllDay&&i.gridRow===i.layoutRows-1),
+   'Birthday group always stays in the last physical lane on both dates');
+ for(let count=0;count<=6;count++){
+   const regular=Array.from({length:count},(_,i)=>event(i,5,13+i));
+   const scene=await engine(host,options(at(5,12),[...regular,names[0]]));
+   const shown=scene.items.filter(i=>!i.isOverflow);
+   assert.equal(shown.filter(i=>!i.isBirthdayGroup).length,Math.min(count,5));
+   const bday=shown.find(i=>i.isBirthdayGroup);
+   if(count<5) assert.equal(bday?.gridRow,4,'Use row 5 even if earlier rows are free');
+   else assert(!bday,'At capacity or beyond, do not draw the birthday');
+ }
+ // When the bottom lane is already occupied by a genuine carryover, the
+ // birthday still must not move up, even with unused capacity for that day.
+ const prior=[0,1,2,3,4].map(i=>({...event(30+i,5,14),end:i===4?at(6,3):at(5,19)}));
+ const carry=await engine(host,options(at(5,13),[...prior,names[2]]));
+ assert.equal(carry.items.find(i=>i.identifier==='e34')?.gridRow,4);
+ assert(!carry.items.some(i=>i.isBirthdayGroup),'Never move a birthday into a higher vacant lane');
  const ops=flatten(model.image),frames=ops.filter(o=>o.type==='rainbowFrame'&&o.role==='birthday-chart');
  assert.equal(frames.length,2);
  assert.equal(+groups[0].end,+at(6),'Today birthday ends at civil midnight');

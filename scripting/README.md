@@ -1,3 +1,7 @@
+## Atualização 0.3.107 - aniversários na última linha
+
+Aniversários são avaliados depois dos outros itens do dia. Só aparecem na última linha, quando ela estiver livre e houver espaço dentro do limite de cinco charts.
+
 ## Atualização 0.3.106 - divisória de meia-noite
 
 A linha de mudança de dia usa a mesma espessura da linha de evento, com cinza um pouco mais visível. Horário e posição da divisória, moldura e outras linhas são preservados.
