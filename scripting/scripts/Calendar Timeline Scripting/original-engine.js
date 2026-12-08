@@ -4429,18 +4429,7 @@ function drawTitleWindow(ctx, backdrop) {
   // At the right edge of Saturday, cut the window without rounding its
   // clipped end or wrapping onto the previous Sunday in the first slot.
   const rr=end>clipRight+1e-6?0:r;
-  const rect=new Rect(x,y,right-x,height);
-  const path=glassContour(rect,r,rr);
-  // Keep the native wallpaper independent: only the shared in-widget background
-  // is sampled. Dates and weather are still rendered afterward, at full opacity.
-  ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
-  ctx.flushRects?.();
-  ctx.ops.push({type:'titleGlass',path:path.commands,rect,
-    backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
-}
-
-function glassContour({x,y,width,height},r,rr=r){
-  const right=x+width,bottom=y+height,path=new Path();
+  const bottom=y+height,path=new Path();
   path.move(new Point(x+r,y));
   path.addLine(new Point(right-rr,y));
   appendContourArc(path,right-rr,y+rr,rr,rr,-Math.PI/2,0);
@@ -4451,7 +4440,12 @@ function glassContour({x,y,width,height},r,rr=r){
   path.addLine(new Point(x,y+r));
   appendContourArc(path,x+r,y+r,r,r,Math.PI,Math.PI*1.5);
   path.closeSubpath();
-  return path;
+  // Keep the native wallpaper independent: only the shared in-widget background
+  // is sampled. Dates and weather are still rendered afterward, at full opacity.
+  ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
+  ctx.flushRects?.();
+  ctx.ops.push({type:'titleGlass',path:path.commands,rect:new Rect(x,y,right-x,height),
+    backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
@@ -11603,18 +11597,13 @@ function timelineOverflowOverlay(marker, charts) {
 
 function drawTimelineOverflowBadge(ctx, item) {
   const rect = item.badgeRect;
-  const radius=Math.min(isCompactMode()?scaleVertical(5):scaleVertical(6),rect.width/2,rect.height/2);
-  // The chart lives on a lower Canvas layer. Let its real pixels show through,
-  // rather than replacing them with the shared widget backdrop.
-  ctx.setFillColor(new Color("#313A47")); // Preserve downstream DrawContext state.
-  ctx.flushRects?.();
-  ctx.ops.push({type:'titleGlass',path:glassContour(rect,radius).commands,rect,contrastScrim:true});
+  drawTimelineBar(ctx, rect, new Color(item.color), item);
   const pad = scaleVertical(5);
   const insetY = scaleVertical(2);
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
     Font.mediumSystemFont(timelineChartTitleFontSize(item)),
-    {color:"#F1F4F8", overflowOutline:"#11151C", overflowRight:true});
+    {color:"#FFFFFF", overflowOutline:"#11151C", overflowRight:true});
 }
 
 function timelineChartTitleFontSize(item) {
@@ -11804,8 +11793,12 @@ function recordTimelineChartRect(rect) {
 }
 
 function drawTimelineBar(ctx, rect, color, item) {
-  recordTimelineChartRect(rect);
+  if (!item.isOverflow) recordTimelineChartRect(rect);
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
+  if(item.isOverflow){
+    fillRoundedRect(ctx,rect,radius,new Color("#3D4858"));
+    return;
+  }
   const source=/^[0-9a-f]{6}$/i.test(color.hex)?"#"+color.hex:"#A8B4C5";
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=interpolateHexColor("#151B24",source,running?0.26:0.16);

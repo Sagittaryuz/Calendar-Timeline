@@ -1,6 +1,6 @@
-## Atualização 0.3.99 - indicação de itens extras com efeito de vidro
+## Atualização 0.3.100 - indicação de itens extras mais legível
 
-O indicador +N usa o mesmo brilho e contorno suave da janela do cabeçalho. O chart abaixo continua visível, com uma película escura para preservar o contraste do número. O indicador permanece na última linha, sem ocupar uma linha nova.
+O indicador +N volta ao retângulo sólido, com fundo discretamente mais claro e número branco. Ele permanece com o mesmo tamanho e na última linha, sobre o chart. A janela móvel de 24 horas mantém seu efeito de vidro.
 
 ## Atualização 0.3.98 - janela de 24 horas com efeito de vidro
 
