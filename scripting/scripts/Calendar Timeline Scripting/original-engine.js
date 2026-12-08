@@ -72,7 +72,7 @@ const SETTINGS = {
   blurredWeekdayTimelineOverlayColor: "#565759",
   // Desfoque de foco aplicado somente aos dias posteriores
   // enquanto ainda houver compromissos ou pendências válidas hoje.
-  pendingDayCarryoverEnabled: true,
+  pendingDayCarryoverEnabled: false,
   // Calendar Timeline displays upcoming days without a blur or dimming overlay.
   futureTimelineBlurEnabled: false,
   futureTimelineBlurDownsampleFactor: 0.5,
@@ -982,8 +982,7 @@ async function loadLiveWindow() {
         title: cleanTitle(reminder.title, "Lembrete"),
         calendarTitle: reminder.calendar?.title ?? "Lembretes",
         // No dia seguinte, um lembrete ainda pendente reaparece como
-        // atrasado no intervalo do dia; a representação de dia inteiro
-        // começa visualmente às 06:00.
+        // atrasado no intervalo do dia, sem prolongar o chart anterior.
         start: todayStart,
         end: addDays(todayStart, 1),
         isAllDay: false,
@@ -3179,15 +3178,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       item.end > windowStart &&
       item.start < windowEnd
   );
-  const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout)
-    .map(item => {
-      if (!rollingToday || item.kind !== "event" || !item.isAllDay ||
-          item.start < addDays(startOfDay(windowStart), 1)) return item;
-      const six = dateAtHour(startOfDay(item.start), PENDING_DAY_CARRYOVER_END_HOUR);
-      // This is a display boundary only; the source date and duration stay intact.
-      return item.start < six ? {...item, visualStart: six} : item;
-    })
-    .filter(item => !item.visualStart || (item.visualStart < windowEnd && item.visualStart < item.end));
+  const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
   const byTime = (a, b) =>
     a.start.getTime() - b.start.getTime() ||
     a.end.getTime() - b.end.getTime();

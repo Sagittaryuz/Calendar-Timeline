@@ -1,3 +1,7 @@
+## Atualização 0.3.103 - duração real dos charts
+
+Os charts não são prolongados artificialmente até as 06h. Itens de dia inteiro, incluindo aniversários, acompanham a data civil e terminam à meia-noite. Eventos com horário mantêm a duração real, inclusive quando atravessam a virada do dia.
+
 ## Atualização 0.3.102 - virada do dia mais nítida
 
 A divisória vertical de meia-noite ganhou contraste, mantendo a mesma largura, posição e cor. A grade horária, o degradê solar e as áreas de toque não mudaram.

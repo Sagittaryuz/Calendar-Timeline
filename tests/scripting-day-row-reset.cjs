@@ -11,11 +11,10 @@ const pending=Array.from({length:4},(_,i)=>mk('pending '+i,'reminder',5,0,at(6),
   const m=await view(host,options(at(5,18),input));
   const target=m.items.find(i=>i.identifier===event.identifier||i.isBirthdayGroup);
   assert(target,event.title+' must be visible');
-  const beforeSix=['early','rem'].includes(event.identifier);
-  assert.equal(target.gridRow,beforeSix?4:0,event.title+' must start at the first available row of its own day');
+  assert.equal(target.gridRow,0,event.title+' must start at the first available row of its own day');
   const firstToday=m.items.find(i=>i.identifier===pending[0].identifier);
-  assert.equal(+firstToday.end,+at(6,6),'A free lane preserves carryover until 06:00');
-  assert(+m.items.find(i=>i.identifier===pending[1].identifier).end>+at(6),'Unoccupied continuation lanes are preserved');
+  assert.equal(+firstToday.end,+at(6),'The prior date ends at midnight');
+  assert.equal(+m.items.find(i=>i.identifier===pending[1].identifier).end,+at(6));
   assert.equal(JSON.stringify(input),before);
   assert.equal(m.items.filter(i=>!i.isOverflow).length,5);
  }
@@ -23,6 +22,7 @@ const pending=Array.from({length:4},(_,i)=>mk('pending '+i,'reminder',5,0,at(6),
  const after=mk('after midnight','event',6,1,at(6,2));
  const m=await view(host,options(at(5,18),[night,after,...pending.slice(0,2)]));
  assert.equal(+m.items.find(i=>i.identifier===night.identifier).end,+night.end);
- assert.equal(m.items.find(i=>i.identifier===after.identifier).gridRow,3,'A real overnight event and two pending reminders keep their lanes');
+ const occupied=m.items.find(i=>i.identifier===night.identifier).gridRow;
+ assert.equal(m.items.find(i=>i.identifier===after.identifier).gridRow,occupied===0?1:0,'Only the real overnight event keeps its lane');
  console.log('PASS: next-day ordering resets for timed, all-day, reminder and birthday charts; real overnight occupancy and chart cap preserved.');
 })().catch(e=>{console.error(e);process.exitCode=1});

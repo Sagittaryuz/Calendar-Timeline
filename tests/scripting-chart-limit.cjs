@@ -98,7 +98,7 @@ function assertFullHeight(model) {
   const rowHeight=(pending.band.bottom-pending.band.top)/5;
   assert.equal(pending.actual.length,5);
   for(const {centerY,height,decor} of pending.actual){
-    assert(decor>0,'The carryover border is included');
+    assert.equal(decor,0,'Pending charts no longer get a carryover border');
     near(height+2*decor,rowHeight-pending.band.gap);
     assert(pending.band.panelY+centerY-height/2-decor>=pending.band.top);
     assert(pending.band.panelY+centerY+height/2+decor<=pending.band.bottom);

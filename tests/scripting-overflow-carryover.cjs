@@ -20,7 +20,7 @@ async function main(){
   const [old,m]=await Promise.all([previous(host,options(now,items)),after(host,options(now,items))]);
   assert.equal(JSON.stringify(items),original,'Source agenda unchanged');
   const normal=m.selected.filter(i=>!i.isOverflow),oldNormal=old.selected.filter(i=>!i.isOverflow);
-  assert.deepEqual(normal.map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),oldNormal.slice(0,5).map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),'Bar time, priority and row unchanged');
+  assert.deepEqual(normal.map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),oldNormal.slice(0,5).map(i=>[i.identifier,+i.start,+at(13),i.gridRow]),'Bar selection, start and row unchanged; ends are capped at midnight');
   const badges=m.selected.filter(i=>i.isOverflow);
   const room=m.temporal.midnightX>20;
   assert.equal(badges.length,n>5&&room?1:0,`One daily badge only when there are hidden records and enough width (hour=${hour}, n=${n}, midnight=${m.temporal.midnightX})`);
@@ -32,8 +32,8 @@ async function main(){
    assert(flatten(m.image).some(o=>o.type==='text'&&o.text===badges[0].title),'Badge is painted, not only selected');
   }
   if(n<=5){
-   assert.deepEqual(m.segments,old.segments,'Height change preserves time spans before contour clipping');
-   if(!normal.some(i=>i.isPendingDayCarryover)) {
+   assert(m.segments.flat().every(s=>s.x+s.width<=m.temporal.midnightX+1e-7),'The original civil-day reminders do not leak past midnight');
+   if(!oldNormal.some(i=>i.isPendingDayCarryover)) {
     assert(m.touchSplit.charts.every((r,i)=>r.height>old.touchSplit.charts[i].height),'Undecorated charts grow vertically');
    }
   }

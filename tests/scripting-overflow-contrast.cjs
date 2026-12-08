@@ -1,14 +1,16 @@
-const assert=require('node:assert/strict'), cp=require('node:child_process');
+const assert=require('node:assert/strict');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
-const source='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const probe=s=>compile(s.replace('return {temporal:', 'return {markers:selectedItems.filter(x=>x.isOverflow),temporal:'));
 const luma=hex=>hex.match(/.{2}/g).reduce((sum,x,i)=>{
   const s=parseInt(x,16)/255;return sum+(s<=.04045?s/12.92:((s+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];
 },0);
 (async()=>{
   const {host,options}=await fixture();
-  const before=probe(cp.execFileSync('git',['show','3924c8a:'+source],{encoding:'utf8'})),after=probe(raw);
+  // Isolate the retained badge style from later changes to timeline duration.
+  const before=probe(raw.replace('Color("#3D4858")','Color("#313A47")').replace(
+    '{color:"#FFFFFF", overflowOutline:"#11151C"','{color:"#F1F4F8", overflowOutline:"#11151C"'));
+  const after=probe(raw);
   const rows=(n,day)=>Array.from({length:n},(_,i)=>({kind:'reminder',identifier:day+'-'+i,title:'SYNTHETIC TASK '+i,start:new Date(2026,11,8+day),end:new Date(2026,11,9+day),sourceIsAllDay:true,color:'#0088FF'}));
   const ink=o=>o.type==='text'&&o.ink?.overflowRight&&/^\+\d+$/.test(o.text);
   const badgeFill=(o,fill)=>['fillEllipse','fillRect'].includes(o.type)&&o.state.fill?.hex===fill;
@@ -20,7 +22,7 @@ const luma=hex=>hex.match(/.{2}/g).reduce((sum,x,i)=>{
     assert.deepEqual(a.markers,b.markers);
     assert.deepEqual(a.touchSplit,b.touchSplit);
     assert.deepEqual(a.temporal,b.temporal);
-    assert.deepEqual(ops.filter(o=>o.type==='titleGlass'),old.filter(o=>o.type==='titleGlass'),'The 24h lens is the identical 0.3.98 model');
+    assert.deepEqual(ops.filter(o=>o.type==='titleGlass'),old.filter(o=>o.type==='titleGlass'),'Badge styling does not affect the 24h lens');
     const fills=ops.filter(o=>badgeFill(o,'3D4858'));
     assert.deepEqual(fills.map(fillGeometry),old.filter(o=>badgeFill(o,'313A47')).map(fillGeometry),'Solid badge footprint and opacity unchanged');
     assert.equal(fills.length,a.markers.length*6);
