@@ -812,3 +812,7 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 ## Scripting 0.3.93
 
 - Os titulos ficam mais altos e maiores de novo, com vazios iguais entre os sete rotulos. A segunda linha mantem a mesma altura e acompanha o alinhamento de cada rotulo.
+
+## Scripting 0.3.94
+
+- O cabecalho ganha mais respiro entre as datas e o clima, com temperaturas ligeiramente maiores. As duas linhas sobem para equilibrar as margens verticais da janela translucida.
