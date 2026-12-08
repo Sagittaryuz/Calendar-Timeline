@@ -475,25 +475,37 @@ function replayBirthdayCake(ctx,op){
 }
 
 const birthdayRainbow=[[255,65,96],[255,149,50],[246,203,56],[62,198,122],[62,167,245],[145,93,246],[239,78,183]];
-function rainbowRoundedPath(ctx,x,y,w,h,r){
+function rainbowRoundedPath(ctx,x,y,w,h,r,reverse=false){
   r=Math.max(0,Math.min(r,w/2,h/2));
-  const k=r*0.5522847498;
-  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);
-  ctx.bezierCurveTo(x+w-r+k,y,x+w,y+r-k,x+w,y+r);ctx.lineTo(x+w,y+h-r);
-  ctx.bezierCurveTo(x+w,y+h-r+k,x+w-r+k,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);
-  ctx.bezierCurveTo(x+r-k,y+h,x,y+h-r+k,x,y+h-r);ctx.lineTo(x,y+r);
-  ctx.bezierCurveTo(x,y+r-k,x+r-k,y,x+r,y);ctx.closePath();
+  const k=r*0.5522847498,R=x+w,B=y+h;
+  ctx.moveTo(x+r,y);
+  if(reverse){
+    ctx.bezierCurveTo(x+r-k,y,x,y+r-k,x,y+r);ctx.lineTo(x,B-r);
+    ctx.bezierCurveTo(x,B-r+k,x+r-k,B,x+r,B);ctx.lineTo(R-r,B);
+    ctx.bezierCurveTo(R-r+k,B,R,B-r+k,R,B-r);ctx.lineTo(R,y+r);
+    ctx.bezierCurveTo(R,y+r-k,R-r+k,y,R-r,y);ctx.lineTo(x+r,y);
+  }else{
+    ctx.lineTo(R-r,y);ctx.bezierCurveTo(R-r+k,y,R,y+r-k,R,y+r);ctx.lineTo(R,B-r);
+    ctx.bezierCurveTo(R,B-r+k,R-r+k,B,R-r,B);ctx.lineTo(x+r,B);
+    ctx.bezierCurveTo(x+r-k,B,x,B-r+k,x,B-r);ctx.lineTo(x,y+r);
+    ctx.bezierCurveTo(x,y+r-k,x+r-k,y,x+r,y);
+  }
+  ctx.closePath();
 }
 function replayRainbowFrame(ctx,op){
   const {x,y,width:w,height:h}=op.rect,r=op.radius,b=Math.min(op.border,w/3,h/3);
-  ctx.save();rainbowRoundedPath(ctx,x,y,w,h,r);ctx.clip();
+  const inner=[x+b,y+b,w-2*b,h-2*b,r-b];
+  ctx.save();ctx.beginPath();rainbowRoundedPath(ctx,...inner);
+  ctx.fillStyle=op.role==='birthday-chart'?'rgba(255,255,255,0.80)':'#FFFFFF';ctx.fill();
+  // Opposite winding keeps the rainbow only on the frame, not under the translucent center.
+  ctx.beginPath();rainbowRoundedPath(ctx,x,y,w,h,r);rainbowRoundedPath(ctx,...inner,true);ctx.clip();
   const n=48;
   for(let i=0;i<n;i++){
     const t=i/(n-1)*(birthdayRainbow.length-1),index=Math.min(birthdayRainbow.length-2,Math.floor(t));
     const rgb=birthdayRainbow[index].map((v,c)=>Math.round(v+(birthdayRainbow[index+1][c]-v)*(t-index)));
     ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fillRect(x+w*i/n,y,w/n+0.3,h);
   }
-  rainbowRoundedPath(ctx,x+b,y+b,w-2*b,h-2*b,r-b);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.restore();
+  ctx.restore();
 }
 
 const weekSpacingCache=new WeakMap();

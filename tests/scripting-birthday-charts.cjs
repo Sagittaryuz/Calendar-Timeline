@@ -49,7 +49,15 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  assert(count(28,131,'334155')>10&&count(135,410,'F1F4F8')>10,'Both ink colors are actually visible');
  assert.equal(count(28,131,'F1F4F8'),0,'Light ink never bleeds on white');
  assert.equal(count(135,410,'334155'),0,'Dark ink never bleeds outside');
- assert(count(28,131,'FFFFFF')>40,'White card is preserved');
+ assert(count(28,131,'D0D1D3')>40,'A white tint lets the dark chart background show through');
+ const pixel=(x,y)=>Array.from(img.slice((y*420+x)*4,(y*420+x)*4+4));
+ const stroke=pixel(56,15);assert(Math.max(...stroke.slice(0,3))-Math.min(...stroke.slice(0,3))>70,'Rainbow stays visible on the edge only');
+ const transparent=createCanvas(160,100),sample=transparent.getContext('2d'),framesOnly=new d.DrawContext();
+ framesOnly.drawRainbowFrame(new d.Rect(10,10,100,40),7,3,'birthday-chart');
+ framesOnly.drawRainbowFrame(new d.Rect(10,60,30,30),15,2.5,'birthday-cake');
+ d.replay(sample,framesOnly.ops,160,100,160,100,()=>null);
+ assert.equal(sample.getImageData(66,31,1,1).data[3],204,'Birthday card uses an actual 80% fill');
+ assert.equal(sample.getImageData(25,75,1,1).data[3],255,'Cake badge remains white and opaque');
  const dense=[...Array.from({length:5},(_,i)=>event(i,5,13+i)),...names];
  const full=await engine(host,options(at(5,12),dense));
  assert.equal(full.items.filter(i=>!i.isOverflow&&i.start.getDate()===5).length,5);
