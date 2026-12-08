@@ -3246,19 +3246,12 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     // itens anteriores que ainda atravessam a meia-noite.
     const rows = Array.from({ length: dayLimit }, () => []);
     for (const previous of placed) {
-      const titleContinuesIntoDay =
-        previous.kind === "reminder" &&
-        previous.end <= dayStart &&
-        timelineItemVisualFootprint(previous).right > timeToX(dayStart);
-      if (
-        previous.start >= dayStart ||
-        (previous.end <= dayStart && !titleContinuesIntoDay)
-      ) continue;
+      // Overflowing labels are not active bars and cannot carry lane occupancy.
+      if (previous.start >= dayStart || previous.end <= dayStart) continue;
       if (!rowCounts) {
         const row = Number(previous.gridRow);
         if (row >= 0 && row < dayLimit) rows[row].push({
           ...previous, continuationSource: previous,
-          ...(titleContinuesIntoDay ? {isTimelineTitleReservation: true} : {}),
         });
         continue;
       }
@@ -3272,7 +3265,6 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
         if (top < (row + 1) / dayLimit && bottom > row / dayLimit) {
           rows[row].push({...previous, gridRow: row, continuationSource: previous,
             isContinuationReservation: true,
-            ...(titleContinuesIntoDay ? {isTimelineTitleReservation: true} : {}),
           });
         }
       }
@@ -3284,8 +3276,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       const relevantExisting = rows[row].filter((existing) =>
         !syntheticContinuation(existing.continuationSource, dayStart) &&
         (displayDayKey(existing) === dayKey ||
-          itemsOverlap(item, existing) ||
-          existing.isTimelineTitleReservation === true)
+          itemsOverlap(item, existing))
       );
 
       // Eventos de dia inteiro nunca compartilham linha.
@@ -3376,7 +3367,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       // today's charts. Only truncate extensions that overlap this chart.
       const reclaimed = new Set(rows[availableRow].filter(entry =>
         syntheticContinuation(entry.continuationSource, dayStart) &&
-        (itemsOverlap(item, entry) || entry.isTimelineTitleReservation)
+        itemsOverlap(item, entry)
       ).map(entry => entry.continuationSource));
       for (const source of reclaimed) stopCarryoverAt(source, dayStart);
       if (reclaimed.size) {
@@ -3386,9 +3377,17 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       }
       if (!isBirthdayItem(item)) {
         const limit = timelineItemVisualFootprint(item).left - scaleVertical(4);
-        for (const entry of rows[availableRow]) {
-          const previous = entry.continuationSource;
-          if (!syntheticContinuation(previous, dayStart)) continue;
+        // Keep useful title overflow after midnight, but yield the text (not
+        // the lane) where a chart of the next day actually starts.
+        const top = availableRow / dayLimit;
+        const bottom = (availableRow + 1) / dayLimit;
+        for (const previous of placed) {
+          if (previous.kind !== "reminder" || previous.start >= dayStart ||
+              previous.end > dayStart) continue;
+          const previousTop = previous.gridRow / previous.layoutRows;
+          const previousBottom = (previous.gridRow + 1) / previous.layoutRows;
+          if (previousTop >= bottom || previousBottom <= top ||
+              timelineItemVisualFootprint(previous).titleRight <= limit) continue;
           previous.titleOverflowRight = Math.min(previous.titleOverflowRight ?? Infinity, limit);
         }
       }
@@ -3630,6 +3629,7 @@ function timelineItemVisualFootprint(item) {
     ? badgeLeft - scaleVertical(4)
     : timelineWidth();
   const titleRight = Math.min(estimatedTitleRight, titleClipRight,
+    item.titleOverflowRight ?? timelineWidth(),
     Number.isFinite(item.carryoverClipRight) ? item.carryoverClipRight : timelineWidth());
   return {
     left,

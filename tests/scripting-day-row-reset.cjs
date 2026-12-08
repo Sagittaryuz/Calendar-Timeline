@@ -18,6 +18,32 @@ const pending=Array.from({length:4},(_,i)=>mk('pending '+i,'reminder',5,0,at(6),
   assert.equal(JSON.stringify(input),before);
   assert.equal(m.items.filter(i=>!i.isOverflow).length,5);
  }
+
+ // This matches the reported geometry: four long all-day reminder labels
+ // extend past midnight, but no bar from the preceding day does.
+ const reminderTitle='A long inspection and operations reminder with a long title that extends well beyond midnight';
+ const incident=[
+  ...Array.from({length:4},(_,i)=>mk('long remainder '+i,'reminder',8,0,at(9),{sourceIsAllDay:true,title:reminderTitle+' '+i})),
+  mk('old birthday','event',8,0,at(9),{isBirthday:true,isAllDay:true}),
+  mk('next birthday','event',9,0,at(10),{isBirthday:true,isAllDay:true}),
+  mk('training','event',9,10,at(9,11)),
+  mk('interview','event',9,11,at(9,11,45)),
+  mk('late event','event',9,16,at(9,17))
+ ];
+ const incidentView=process.env.TIMELINE_TEST_OLD_ENGINE
+  ? compile(require('node:child_process').execFileSync('git',['show','HEAD:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}).replace('return {temporal:','return {items:selectedItems,temporal:'))
+  : view;
+ const incidentModel=await incidentView(host,options(at(8,15,6),incident));
+ const incidentItem=id=>incidentModel.items.find(i=>i.identifier===id);
+ assert.equal(incidentItem('training')?.gridRow,0,'10h training takes first line, not a line reserved by yesterday’s text');
+ assert.equal(incidentItem('interview')?.gridRow,1,'11h interview gets next line');
+ assert(!incidentItem('late event'),'16h one lies outside the rolling 24 h window');
+ assert(!incidentModel.items.some(i=>i.isOverflow),'Previous labels do not invent overflow for tomorrow');
+ assert.equal(+incidentItem('long remainder 0').end,+at(9));
+ assert(incidentItem('long remainder 0').titleOverflowRight>incidentModel.temporal.midnightX,
+  'Keep the portion of the prior label that fits before the next chart');
+ assert.equal(incidentItem('long remainder 3').titleOverflowRight,undefined,
+  'A row with no conflicting chart preserves its original label');
  const night=mk('real overnight','event',5,22,at(6,4));
  const after=mk('after midnight','event',6,1,at(6,2));
  const m=await view(host,options(at(5,18),[night,after,...pending.slice(0,2)]));

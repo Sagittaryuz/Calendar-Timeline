@@ -1,3 +1,7 @@
+## Atualização 0.3.105 - linhas independentes na virada do dia
+
+O texto que passa da meia-noite não reserva linhas no dia seguinte. Um evento pode começar na primeira linha livre; a legenda da véspera só é limitada se encostar no próximo chart. Eventos noturnos reais mantêm sua duração.
+
 ## Atualização 0.3.104 - degradê solar atrás dos astros
 
 O fundo solar sobe até o topo visual dos astros, com uma borda suave. O degradê abaixo e os horários de dia/noite ficam como antes, sem trazer de volta o traço grosso.
