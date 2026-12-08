@@ -176,35 +176,57 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth
   ctx.save();
   trace();ctx.clip();
 
-  // A shallow lens: resample the exact same bitmap around the center of the
-  // visible interval. This is one bounded Canvas draw, not a pixel readback.
-  // The bitmap is already decoded for the widget background.
+  // Clear folder-like glass: the center keeps the real background, while the
+  // rim bends a bounded copy of it. No screenshot or wallpaper access is needed.
   if(backdrop){
-    const anchorX=x+width*.5,anchorY=y+height*.52;
-    const zoomX=1.085,zoomY=1.16;
-    ctx.drawImage({image:backdrop},anchorX*(1-zoomX),anchorY*(1-zoomY),
-      canvasWidth*zoomX,canvasHeight*zoomY);
+    const cx=x+width*.5,cy=y+height*.5;
+    const sample=(left,top,w,h,zx,zy)=>{
+      if(w<=0||h<=0)return;
+      ctx.save();
+      ctx.beginPath();ctx.rect(left,top,w,h);ctx.clip();
+      ctx.drawImage({image:backdrop},cx*(1-zx),cy*(1-zy),canvasWidth*zx,canvasHeight*zy);
+      ctx.restore();
+    };
+    const side=Math.min(width*.16,height*.24);
+    const lip=Math.min(height*.15,side);
+    sample(x,y,width,height,1.018,1.035);
+    sample(x,y,side,height,1.14,1.10);
+    sample(x+width-side,y,side,height,1.14,1.10);
+    sample(x+side,y,width-side*2,lip,1.045,1.20);
+    sample(x+side,y+height-lip,width-side*2,lip,1.045,1.20);
   }
-  ctx.fillStyle='rgba(155,186,224,0.20)';
+
+  ctx.fillStyle='rgba(255,255,255,0.048)';
   ctx.fillRect(x,y,width,height);
   const sheen=ctx.createLinearGradient?.(x,y,x,y+height);
   if(sheen?.addColorStop){
-    sheen.addColorStop(0,'rgba(220,237,255,0.17)');
-    sheen.addColorStop(.27,'rgba(220,237,255,0.035)');
-    sheen.addColorStop(.58,'rgba(159,196,245,0.00)');
-    sheen.addColorStop(1,'rgba(15,28,48,0.17)');
+    sheen.addColorStop(0,'rgba(255,255,255,0.115)');
+    sheen.addColorStop(.14,'rgba(255,255,255,0.032)');
+    sheen.addColorStop(.54,'rgba(255,255,255,0.00)');
+    sheen.addColorStop(.90,'rgba(0,0,0,0.13)');
+    sheen.addColorStop(1,'rgba(0,0,0,0.22)');
     ctx.fillStyle=sheen;ctx.fillRect(x,y,width,height);
   }else{
-    // The Scripting Canvas bridge may not expose gradient objects.
-    ctx.fillStyle='rgba(220,237,255,0.065)';
-    ctx.fillRect(x,y,width,height*.26);
+    ctx.fillStyle='rgba(255,255,255,0.043)';
+    ctx.fillRect(x,y,width,height*.15);
+    ctx.fillStyle='rgba(0,0,0,0.09)';
+    ctx.fillRect(x,y+height*.89,width,height*.11);
   }
   trace();
-  ctx.lineWidth=2.4;
-  ctx.strokeStyle='rgba(208,229,255,0.40)';
+  ctx.lineWidth=Math.min(4.6,height*.12);
+  ctx.strokeStyle='rgba(0,0,0,0.20)';
   ctx.stroke();
-  ctx.fillStyle='rgba(245,250,255,0.20)';
-  ctx.fillRect(x,y,width,Math.min(2,height));
+  const rim=ctx.createLinearGradient?.(x,y,x+width,y+height);
+  if(rim?.addColorStop){
+    rim.addColorStop(0,'rgba(255,255,255,0.62)');
+    rim.addColorStop(.32,'rgba(255,255,255,0.30)');
+    rim.addColorStop(.64,'rgba(255,255,255,0.10)');
+    rim.addColorStop(1,'rgba(255,255,255,0.32)');
+  }
+  trace();
+  ctx.lineWidth=Math.min(2.5,height*.08);
+  ctx.strokeStyle=rim?.addColorStop?rim:'rgba(255,255,255,0.36)';
+  ctx.stroke();
   ctx.restore();
 }
 
