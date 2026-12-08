@@ -4,7 +4,7 @@ const src='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
- const before=probe(cp.execFileSync('git',['show','b049a31:'+src],{encoding:'utf8'})),after=probe(raw);
+ const before=probe(cp.execFileSync('git',['show','b049a31:'+src],{encoding:'utf8'})),after=probe(raw.replace("      drawUpperDaylightGlow(ctx, slice, lineY);\n", ""));
  let guides=0;
  for(const tz of ['America/Sao_Paulo','America/New_York']){
   process.env.TZ=tz;

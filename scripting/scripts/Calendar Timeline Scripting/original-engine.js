@@ -9018,6 +9018,24 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   }
 }
 
+function drawUpperDaylightGlow(ctx, slice, lineY) {
+  const top = Math.max(0, weatherIconCenterY() - timelineSunRadius(weatherIconSize()) * 1.15);
+  const bottom = lineY + scaleVertical(1);
+  const span = bottom - top;
+  if (span <= 0) return;
+  // Fade the upper rim rather than introducing a second visible stripe.
+  const feather = Math.min(span, scaleVertical(12));
+  for (let y = top; y < bottom; y += 1) {
+    const height = Math.min(1, bottom - y);
+    const p = (y + height / 2 - top) / span;
+    const edge = Math.min(1, (y + height / 2 - top) / feather);
+    const opacity = 0.78 * (0.60 + 0.40 * p) * edge *
+      slice.daylightStrength * SETTINGS.solarGlowIntensity;
+    ctx.setFillColor(new Color("#FFD000", opacity));
+    ctx.fillRect(new Rect(slice.x, y, slice.width + 1, height));
+  }
+}
+
 function drawFixedDaylightGlow(ctx, weather) {
   const lineY = solarLineY();
   // O brilho chega até a base da faixa térmica, ficando atrás das
@@ -9032,6 +9050,7 @@ function drawFixedDaylightGlow(ctx, weather) {
 
     // A irradiação amarela não sofre mais atenuação pela nebulosidade.
     for (const slice of slices) {
+      drawUpperDaylightGlow(ctx, slice, lineY);
       // Uma faixa de um pixel por vez, sem sobreposição, mantém o
       // gradiente contínuo e elimina as bordas horizontais.
       for (

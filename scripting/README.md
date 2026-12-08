@@ -1,3 +1,7 @@
+## Atualização 0.3.104 - degradê solar atrás dos astros
+
+O fundo solar sobe até o topo visual dos astros, com uma borda suave. O degradê abaixo e os horários de dia/noite ficam como antes, sem trazer de volta o traço grosso.
+
 ## Atualização 0.3.103 - duração real dos charts
 
 Os charts não são prolongados artificialmente até as 06h. Itens de dia inteiro, incluindo aniversários, acompanham a data civil e terminam à meia-noite. Eventos com horário mantêm a duração real, inclusive quando atravessam a virada do dia.
