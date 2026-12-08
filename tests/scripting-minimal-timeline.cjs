@@ -78,12 +78,12 @@ async function main(){
    get(t,k){const v=t[k];return typeof v==='function'?v.bind(t):v},set(t,k,v){t[k]=k==='font'&&typeof v==='object'?(/Heavy/.test(v.name)?'bold ':'')+v.size+'px Segoe UI':v;return true}
  });
  const band=ops.filter(o=>o.type==='header');
- const v91=await compile(cp.execFileSync('git',['show','a66acf6:'+source],{encoding:'utf8'}))(host,opts);
+ const v91=await compile(cp.execFileSync('git',['show','83cb867:'+source],{encoding:'utf8'}))(host,opts);
  const prevBand=v91.image.ops.filter(o=>o.type==='header');
  for(let i=0;i<band.length;i++){
-   assert.equal(band[i].title.state.font.size,prevBand[i].title.state.font.size+1);
+   assert.equal(band[i].title.state.font.size,prevBand[i].title.state.font.size+2);
    const current=d.headerPlan(metricCtx,band[i]), before=d.headerPlan(metricCtx,prevBand[i]);
-   approx(current.word.y,before.word.y-5);
+   approx(current.word.y,before.word.y-6);
    approx(current.weather.y,before.weather.y);
  }
  assert.equal(band.length,7);
@@ -97,7 +97,10 @@ async function main(){
      approx(v.rowTops[1],p[0].rowTops[1]);
      approx((v.block.top+v.block.bottom)/2,header[0].frame.y+header[0].frame.height/2);
    }
-   for(let i=1;i<p.length;i++)assert(p[i].block.left>p[i-1].block.right,'Neighboring header text does not overlap');
+   const gaps=p.slice(1).map((v,i)=>v.title.bounds.left-p[i].title.bounds.right);
+   assert(gaps.every(g=>g>0),'All titles have positive spacing');
+   for(const x of gaps)approx(x,gaps[0]);
+   assert(p.every((v,i)=>i===0||v.weather.bounds.left>p[i-1].weather.bounds.right),'Neighboring weather labels do not overlap');
    const path=model.image.outerClip;
    const inkTop=(o,v)=>{
      metricCtx.font=o.word.state.font;metricCtx.textBaseline='top';

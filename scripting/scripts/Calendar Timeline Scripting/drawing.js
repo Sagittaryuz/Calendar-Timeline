@@ -482,6 +482,31 @@ function replayRainbowFrame(ctx,op){
   rainbowRoundedPath(ctx,x+b,y+b,w-2*b,h-2*b,r-b);ctx.fillStyle='#FFFFFF';ctx.fill();ctx.restore();
 }
 
+const weekSpacingCache=new WeakMap();
+function equalWeekTitleLeft(ctx,op,cache){
+  const s=op.shared;let result=weekSpacingCache.get(s);
+  if(!result){
+    const size=s.titleSize;
+    const box=(name,text)=>{
+      const spec={...op.word,state:{...op.word.state,font:{name,size}}};
+      return headerTextBounds(ctx,spec,text,cache);
+    };
+    const gap=Math.max(1,...['AvenirNextCondensed-DemiBold','AvenirNextCondensed-Heavy'].map(name=>{
+      box(name,'0 0');box(name,'00');return cache.get(name+':'+size+':0 0').width-cache.get(name+':'+size+':00').width;
+    }));
+    const widths=s.headlines.map((label,i)=>{
+      const [word,number]=label.split(' '), name=i===s.weekTodayIndex?'AvenirNextCondensed-Heavy':'AvenirNextCondensed-Medium';
+      const w=box(name,word), n=box(name,number), start=cache.get(name+':'+size+':'+word).width+gap;
+      return Math.max(w.right,n.right+start)-Math.min(w.left,n.left+start);
+    });
+    const total=widths.reduce((a,b)=>a+b,0),padding=s.weekSidePadding;
+    const between=(s.weekWidth-2*padding-total)/(widths.length-1);
+    let x=padding;
+    result=widths.map(w=>{const left=x;x+=w+between;return left;});
+    weekSpacingCache.set(s,result);
+  }
+  return result[headerSlotIndex(op)];
+}
 function twoRowHeaderPlan(ctx,op){
   ctx.save();
   const s=op.shared;let cache=headerMeasureCache.get(s);if(!cache){cache=new Map();headerMeasureCache.set(s,cache)}
@@ -521,11 +546,10 @@ function twoRowHeaderPlan(ctx,op){
   const alignedX=box=>alignment==='right'?weather.right-box.right:alignment==='left'?weather.left-box.left:(weather.left+weather.right-box.left-box.right)/2;
   const layoutRelative=alignedX(layoutTitle);
   const commonLeft=Math.min(weather.left,layoutTitle.left+layoutRelative),commonRight=Math.max(weather.right,layoutTitle.right+layoutRelative);
-  // Fixed edge cards anchor toward the adjacent slot, leaving the rounded
-  // exterior clear; both rows still share exactly the same text edge.
-  const wx=op.fixedWeek&&alignment==='right'?op.frame.x+op.frame.width+12-weather.right
-    :op.fixedWeek&&alignment==='left'?op.frame.x-12-weather.left
-    :center-(commonLeft+commonRight)/2;
+  // Week cells stay fixed for the time window; text uses equal optical gaps.
+  // Keep both lines paired by their shared left, right, or center anchor.
+  const target=op.fixedWeek&&s.weekWidth?equalWeekTitleLeft(ctx,op,cache):null;
+  const wx=target===null?center-(commonLeft+commonRight)/2:target-title.left-alignedX(title);
   const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top;
   const shift=(box,x,y)=>({...box,left:box.left+x,right:box.right+x,top:box.top+y,bottom:box.bottom+y});
   const positionedNumber=shift(number,tx+numberX,top+textY-number.top),positionedInk=shift(numberInk,tx+numberX,top+textY-number.top);
