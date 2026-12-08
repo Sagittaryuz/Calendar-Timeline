@@ -4,7 +4,7 @@ const cp=require('node:child_process');
 const fs=require('node:fs');
 const {compile,fixture,flatten,raw}=require('./scripting-rolling.cjs');
 const engine='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
-const color=o=>o.state?.fill?.hex?.toUpperCase()==='17BAEC'&&o.state.fill.alpha===1;
+const color=o=>o.state?.fill?.hex?.toUpperCase()==='17BAEC'&&o.state.fill.alpha>0;
 const isRainDropStack=o=>o.type==='fillPath'&&color(o)&&o.path.length>0&&o.path.length%6===0&&
   o.path.every((entry,i)=>entry[0]===['moveTo','bezierCurveTo','bezierCurveTo','bezierCurveTo','bezierCurveTo','closePath'][i%6]);
 const isOldRainBar=o=>o.type==='fillRect'&&color(o)&&o.rect.width<=8;

@@ -33,7 +33,7 @@ const SETTINGS = {
   showNightTexture: false,
   showSolarGlow: true,
   // Opacidades visuais reduzidas para manter a agenda em primeiro plano.
-  solarGlowIntensity: 0.35,
+  solarGlowIntensity: 0.19,
   thermalGradientOpacity: 0.55,
   weatherIconOpacity: 0.78,
   nightStartHour: 18,
@@ -64,9 +64,9 @@ const SETTINGS = {
   // Ciano reservado às barras e às gotas de chuva.
   rainLineColor: "#17BAEC",
   backgroundColor: "#0A0A0B",
-  timelineBackgroundColor: "#000000",
+  timelineBackgroundColor: "#101318",
   // Os dias que não são hoje recebem um véu neutro para reduzir seu peso visual.
-  nonTodayTimelineOverlayColor: "#3B3C3E",
+  nonTodayTimelineOverlayColor: "#171B21",
   nonTodayTimelineOverlayOpacity: 0.64,
   // Cartões futuros sem blur usam um tom mais escuro que o véu da timeline.
   nonBlurredFutureCardColor: "#2E2E30",
@@ -81,20 +81,20 @@ const SETTINGS = {
   futureTimelineBlurTintColor: "#111216",
   futureTimelineBlurTintOpacity: 0.2,
   // Fundos de sábado e domingo mais claros e totalmente sólidos.
-  saturdayTimelineBackgroundColor: "#0D3F68",
-  sundayTimelineBackgroundColor: "#521720",
+  saturdayTimelineBackgroundColor: "#17202A",
+  sundayTimelineBackgroundColor: "#211C24",
   blurredSundayCardColor: "#3A151C",
-  holidayTimelineBackgroundColor: "#3A2A00",
+  holidayTimelineBackgroundColor: "#241F18",
   primaryTextColor: "#FFFFFF",
   secondaryTextColor: "#A9A9B0",
-  minimumTemperatureColor: "#64D2FF",
-  maximumTemperatureColor: "#FF6961",
+  minimumTemperatureColor: "#9DCBE1",
+  maximumTemperatureColor: "#F2AA8F",
   fallbackEventColor: "#0A84FF",
   fallbackReminderColor: "#FF9F0A",
   birthdayChartColor: "#000000",
   birthdayTextColor: "#FF69B4",
   birthdayLabelGap: 30,
-  overflowColor: "#636366",
+  overflowColor: "#303843",
   nightMoonColor: "#D7DDE4",
   nightMoonShadowColor: "#343A43",
   nightMoonCraterColor: "#737D88",
@@ -187,7 +187,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.11.11.1";
+const WIDGET_BUILD_VERSION = "2026.12.07.1";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -5377,11 +5377,8 @@ function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
   if(!isSelected){
     const radii={topLeft:slotIndex===0?TITLE_CARD_OUTER_CORNER_RADIUS:0,
       topRight:isLast?TITLE_CARD_OUTER_CORNER_RADIUS:0,bottomLeft:0,bottomRight:0};
-    fillTitleCardShape(ctx,card,radii,new Color('#303136',0.82));
-    fillTitleCardShape(ctx,new Rect(card.x+2,card.y+2,card.width-4,card.height-4),
-      {...radii,topLeft:Math.max(0,radii.topLeft-2),topRight:Math.max(0,radii.topRight-2),bottomLeft:Math.max(0,radii.bottomLeft-2),bottomRight:Math.max(0,radii.bottomRight-2)},
-      new Color(timelineBackgroundColorForDate(date)));
-    drawAdjacentInvertedCorner(ctx,date,card,slotIndex);
+    // No raised card borders: dates read as a single quiet ribbon.
+    fillTitleCardShape(ctx,card,radii,new Color(timelineBackgroundColorForDate(date)));
   }
   const fields=weekHeaderLayout(date,card),shared=weekHeaderStyle();
   const ink=new DrawContext();ink.size=new Size(CANVAS.width,CANVAS.height);ink.opaque=false;ink.respectScreenScale=false;
@@ -5391,11 +5388,11 @@ function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
     return ink.getImage().ops.splice(-1)[0];
   };
   const isToday=dateKey(date)===dateKey(now);
-  const title=text(fields.headline,new Font('AvenirNextCondensed-DemiBold',shared.titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
+  const title=text(fields.headline,new Font('AvenirNextCondensed-Medium',shared.titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
   const weekday=text(shortWeekday(date),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   ink.ops=[];
-  ink.setFont(Font.blackMonospacedSystemFont(shared.temperatureSize));ink.setTextAlignedRight();
+  ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));ink.setTextAlignedRight();
   ink.setTextColor(new Color(SETTINGS.maximumTemperatureColor));
   ink.drawTextInRect(fields.maximum,new Rect(fields.minWidth+fields.gap,20,fields.maxWidth,80));
   drawTitleWeatherIcon(ink,titleForecastForDay(date),fields.minWidth+fields.gap/2,
@@ -6178,7 +6175,7 @@ function drawRainDropStack(ctx, rect, fillColor) {
     path.closeSubpath();
   }
 
-  ctx.setFillColor(fillColor);
+  ctx.setFillColor(new Color(fillColor.hex, fillColor.alpha * 0.58));
   ctx.addPath(path);
   ctx.fillPath();
 }
@@ -9909,17 +9906,17 @@ function drawDaylightGlow(ctx, sunrise, sunset, dayStart) {
     // Halo dourado que ocupa todo o painel, mais forte próximo ao meio-dia.
     // As faixas verticais mantêm o efeito leve sobre charts e linhas.
     ctx.setFillColor(
-      new Color(SETTINGS.daylightSkyColor, 0.10 + 0.17 * strength)
+      new Color(SETTINGS.daylightSkyColor, 0.025 + 0.045 * strength)
     );
     ctx.fillRect(new Rect(x, 0, 2, timelineHeight()));
 
     ctx.setFillColor(
-      new Color(SETTINGS.daylightGlowColor, 0.10 * strength)
+      new Color(SETTINGS.daylightGlowColor, 0.025 * strength)
     );
     ctx.fillRect(new Rect(x, 0, 2, CANVAS.localPlotTop + 56));
 
     ctx.setFillColor(
-      new Color(SETTINGS.daylightCoreColor, 0.11 * strength * strength)
+      new Color(SETTINGS.daylightCoreColor, 0.025 * strength * strength)
     );
     ctx.fillRect(
       new Rect(
@@ -9934,7 +9931,7 @@ function drawDaylightGlow(ctx, sunrise, sunset, dayStart) {
   const noonX = timeToX(noon);
   const daylightWidth = Math.max(1, timeToX(sunset) - timeToX(sunrise));
   const haloWidth = Math.min(timelineWidth() * 0.72, daylightWidth * 0.82);
-  ctx.setFillColor(new Color(SETTINGS.daylightCoreColor, 0.10));
+  ctx.setFillColor(new Color(SETTINGS.daylightCoreColor, 0.025));
   ctx.fillEllipse(
     new Rect(
       noonX - haloWidth / 2,
@@ -9944,7 +9941,7 @@ function drawDaylightGlow(ctx, sunrise, sunset, dayStart) {
     )
   );
 
-  drawDaylightGeometry(ctx, x0, x1);
+  // No decorative arcs behind the timeline; weather stays near its axis.
 }
 
 function drawDaylightGeometry(ctx, x0, x1) {
@@ -10730,7 +10727,7 @@ function todayFrameLineWidth() {
 function hourGridLineColor(tick) {
   return tick.getHours() === 0
     ? dayBoundaryLineColor(tick, loadResult.holidayDates)
-    : new Color("#3A3A3C", 1.0);
+    : new Color("#3A3A3C", 0.55);
 }
 
 function daylightHourColor(tick) {
@@ -11640,14 +11637,14 @@ function drawTimelineOverflowBadge(ctx, item) {
   const insetY = scaleVertical(2);
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
-    Font.blackRoundedSystemFont(timelineChartTitleFontSize(item)),
-    {color:"#FFFFFF", outline:"#101016", overflowRight:true});
+    Font.mediumSystemFont(timelineChartTitleFontSize(item)),
+    {color:"#F1F4F8", overflowOutline:"#11151C", overflowRight:true});
 }
 
 function timelineChartTitleFontSize(item) {
   return isCompactMode()
-    ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
-    : scaleFontSize(item.layoutRows === 5 ? 28 : 26);
+    ? compactTimelineFontSize(item.layoutRows === 5 ? 19 : 18)
+    : scaleFontSize(item.layoutRows === 5 ? 25 : 24);
 }
 
 function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
@@ -11740,12 +11737,9 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   const emphasizedTextColor = item.isStartingSoon
     ? "#FF1F1F"
     : "#FFFFFF";
-  const emphasizedOutlineColor = item.isStartingSoon
-    ? "#FFFFFF"
-    : "#000000";
 
-  const pad = scaleVertical(5);
-  const markerDiameter = item.kind === "reminder" ? scaleVertical(11) : 0;
+  const pad = scaleVertical(8);
+  const markerDiameter = item.kind === "reminder" ? scaleVertical(8) : 0;
   const badgeLeft = Number(item.overflowBadgeLeft),badgeRight = Number(item.overflowBadgeRight);
   const innerLeft = Math.max(visibleLeft + pad, item.kind !== "reminder" && Number.isFinite(badgeRight) ? badgeRight + pad : 0);
   const innerRight = Math.min(visibleRight - pad, Number.isFinite(badgeLeft) ? badgeLeft - pad : visibleRight,
@@ -11758,8 +11752,8 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   }
   const textRect=(x,width)=>new Rect(x,barY+scaleVertical(2),width,barHeight-scaleVertical(4));
   const inkStyle=emphasizedEventText
-    ? {color:emphasizedTextColor,outline:emphasizedOutlineColor}
-    : {color:"#FFFFFF",outline:"#101016"};
+    ? {color:item.isStartingSoon?"#FFD5DA":emphasizedTextColor,overflowOutline:"#11151C"}
+    : {color:"#F1F4F8",overflowOutline:"#11151C"};
   if (statusWidth>0 && innerRight-statusWidth>=innerLeft)
     labelCtx.drawChartText(statusText,textRect(innerRight-statusWidth,statusWidth),Font.blackRoundedSystemFont(statusFontSize),inkStyle);
   if (metadataWidth>0 && right>=innerLeft)
@@ -11767,7 +11761,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
       emphasizedEventText?inkStyle:{color:"#FFCDD1"});
   if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
     const titleSpace=textRect(left,Math.max(1,right-left));
-    labelCtx.drawChartText(visibleTitle,titleSpace,Font.blackRoundedSystemFont(titleFontSize),
+    labelCtx.drawChartText(visibleTitle,titleSpace,Font.mediumSystemFont(titleFontSize),
       {...inkStyle,priorityPrefix,overflowRight:true,overflowLimitX:item.titleOverflowRight});
   }
 }
@@ -11810,7 +11804,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both") {
 
 function drawReminderMarker(ctx, centerX, centerY, diameter) {
   ctx.setStrokeColor(Color.white());
-  ctx.setLineWidth(Math.max(2, scaleVertical(2.5)));
+  ctx.setLineWidth(Math.max(1, scaleVertical(1.55)));
   ctx.strokeEllipse(
     new Rect(
       centerX - diameter / 2,
@@ -11832,11 +11826,23 @@ function recordTimelineChartRect(rect) {
 
 function drawTimelineBar(ctx, rect, color, item) {
   if (!item.isOverflow) recordTimelineChartRect(rect);
-  const radius = isCompactMode() ? scaleVertical(6) : scaleVertical(7);
-  const border = Math.min(scaleVertical(2),Math.max(scaleVertical(0.75),Math.min(rect.width,rect.height)/4));
-  fillRoundedRect(ctx,rect,radius,new Color('#000000'));
-  fillRoundedRect(ctx,new Rect(rect.x+border,rect.y+border,
-    Math.max(1,rect.width-2*border),Math.max(1,rect.height-2*border)),Math.max(1,radius-border),color);
+  const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
+  if(item.isOverflow){
+    fillRoundedRect(ctx,rect,radius,new Color("#313A47"));
+    return;
+  }
+  const source=/^[0-9a-f]{6}$/i.test(color.hex)?"#"+color.hex:"#A8B4C5";
+  const running=item.isCurrentEvent||item.isStartingSoon;
+  const surface=interpolateHexColor("#151B24",source,running?0.26:0.16);
+  fillRoundedRect(ctx,rect,radius,new Color(surface));
+  // Keep the calendar identity in a narrow accent instead of coloring the whole row.
+  const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
+  const inset=Math.min(scaleVertical(3),rect.width*.12);
+  const accentTop=Math.min(scaleVertical(5),rect.height*.22);
+  if(accentWidth>0&&rect.height>2*accentTop){
+    ctx.setFillColor(new Color(interpolateHexColor(source,"#E3E9F0",0.22)));
+    ctx.fillRect(new Rect(rect.x+inset,rect.y+accentTop,accentWidth,rect.height-2*accentTop));
+  }
 }
 
 function reminderPriorityPrefix(item) {
@@ -12397,7 +12403,7 @@ function weekHeaderStyle() {
   if(weekHeaderStyle.cache)return weekHeaderStyle.cache;
   const days=Array.from({length:titleHeaderCardCount()},(_,i)=>weekHeaderFields(addDays(titleRangeStart(),i)));
   const temperatureSize=Math.min(scaleFontSize(21),scaleFontSize(21)*3/Math.max(...days.flatMap(d=>[d.maximum.length,d.minimum.length])));
-  return weekHeaderStyle.cache={titleSize:43,titleLayoutSize:38,titleOffsetY:-12,temperatureSize,
+  return weekHeaderStyle.cache={titleSize:36,titleLayoutSize:36,titleOffsetY:-9,temperatureSize,
     headlines:days.map(d=>d.headline),dates:days.map(d=>d.headline.split(' ')[1]),temperatures:days.flatMap(d=>[d.maximum,d.minimum]),icons:[],gap:0.5,wordGap:2,diskScale:1.375,diskPadding:1.5,circlePadding:2,circleStroke:2};
 }
 function weekHeaderLayout(date,card) {

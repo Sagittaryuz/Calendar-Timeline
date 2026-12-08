@@ -780,3 +780,9 @@ Na janela movel, eventos de dia inteiro e aniversarios de hoje podem chegar ate 
 ## Scripting 0.3.86
 
 O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo com outro titulo sobreposto.
+
+## Scripting 0.3.87
+
+- Visual minimalista: cabeçalho plano, cores de clima discretas e compromissos em superfícies escuras com acentos na cor do calendário.
+- Fontes mais leves, com menos contorno. A intensidade visual da chuva e do brilho solar foi reduzida sem alterar os dados ou horários.
+- Mantém a janela móvel, os toques, a virada, os aniversários e o limite de cinco itens por dia.
