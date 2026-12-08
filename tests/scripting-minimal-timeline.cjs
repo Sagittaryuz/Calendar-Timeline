@@ -75,11 +75,38 @@ async function main(){
  assert.deepEqual(ops.filter(o=>o.type==='header'&&o.title.state.font.name==='AvenirNextCondensed-Heavy').map(o=>o.slotIndex),[1]);
 
  const metricCtx=new Proxy(createCanvas(1092,510).getContext('2d'),{
-   get(t,k){const v=t[k];return typeof v==='function'?v.bind(t):v},set(t,k,v){t[k]=k==='font'&&typeof v==='object'?v.size+'px Segoe UI':v;return true}
+   get(t,k){const v=t[k];return typeof v==='function'?v.bind(t):v},set(t,k,v){t[k]=k==='font'&&typeof v==='object'?(/Heavy/.test(v.name)?'bold ':'')+v.size+'px Segoe UI':v;return true}
  });
  const band=ops.filter(o=>o.type==='header');
  assert.equal(band.length,7);
- assert(band[0].title.state.font.size<band[1].title.state.font.size);
+ for(const model of [b,saturday,sunday,await renderAt(19,13),await renderAt(20,13),await renderAt(26,13),await renderAt(27,13)]){
+   const header=model.image.ops.filter(o=>o.type==='header');
+   assert.equal(new Set(header.map(o=>o.title.state.font.size)).size,1,'Every day shares one point size');
+   const p=header.map(o=>d.headerPlan(metricCtx,o));
+   for(const v of p){
+     approx(v.word.bounds.top,p[0].word.bounds.top);
+     approx(v.number.bounds.top,p[0].number.bounds.top);
+     approx(v.rowTops[1],p[0].rowTops[1]);
+     approx((v.block.top+v.block.bottom)/2,header[0].frame.y+header[0].frame.height/2);
+   }
+   for(let i=1;i<p.length;i++)assert(p[i].block.left>p[i-1].block.right,'Neighboring header text does not overlap');
+   const path=model.image.outerClip;
+   const inkTop=(o,v)=>{
+     metricCtx.font=o.word.state.font;metricCtx.textBaseline='top';
+     return v.word.bounds.top-Math.max(...[o.word,o.number].map(a=>metricCtx.measureText(a.text).actualBoundingBoxAscent));
+   };
+   const top=Math.min(inkTop(header[0],p[0]),inkTop(header[6],p[6]));
+   const hits=path.flatMap((item,i)=>{
+     const last=path[i-1];
+     if(!last||item.length!==3||last.length!==3)return [];
+     const [,a,b]=last,[,x,y]=item;
+     if((b<=top&&y>top)||(y<=top&&b>top))return [a+(x-a)*(top-b)/(y-b)];
+     return [];
+   });
+   assert.equal(hits.length,2);
+   assert(p[0].title.bounds.left>=Math.min(...hits)+1,'Sunday ink clears rounded corner: '+JSON.stringify([model.header[0].date,p[0].title.bounds.left,top,Math.min(...hits)]));
+   assert(p[6].title.bounds.right<=Math.max(...hits)-1,'Saturday ink clears rounded corner: '+JSON.stringify([model.header[6].date,p[6].title.bounds.right,top,Math.max(...hits)]));
+ }
  for(const [index,edge] of [[0,'right'],[6,'left']]){
    const plan=d.headerPlan(metricCtx,band[index]);
    assert(Math.abs(plan.title.bounds[edge]-plan.weather.bounds[edge])<1e-6,'Both rows share the '+edge+' edge');

@@ -800,3 +800,7 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 
 - Janela translucida sem borda, atras dos textos e dos icones, acompanha o mesmo intervalo da timeline de baixo. O dia de hoje fica em negrito.
 - No sabado a janela termina visualmente na borda direita, sem destacar o domingo passado; a nova semana aparece no primeiro refresh de domingo.
+
+## Scripting 0.3.91
+
+- Os sete dias do cabecalho usam o mesmo tamanho de fonte e compartilham as mesmas alturas das duas linhas. Domingo continua alinhado a direita e sabado a esquerda.
