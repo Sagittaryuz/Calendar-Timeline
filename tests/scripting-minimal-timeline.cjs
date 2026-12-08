@@ -37,7 +37,28 @@ async function main(){
  const noImage=await compile(raw)({...host,loadWidgetBackdrop:()=>null},opts);
  assert.equal(noImage.image.ops[0].type,b.image.ops[0].type,'Prior background remains as offline decode fallback');
 
- for(const key of ['windowStart','windowEnd','focusDate','touchSplit','renderedChartRects'])assert.deepEqual(a[key],b[key],key);
+ const geometry=sourceText=>compile(sourceText.replace('return {temporal:', 'return {testBand:{slot:timelineAstroSlotY(),center:weatherIconCenterY(),diameter:weatherIconSize(),top:timelineChartTop(),bottom:timelineChartBottom(),cloudScale:timelineCloudScale(),chartFont:timelineChartTitleFontSize({layoutRows:5})},temporal:'));
+ const priorSource=cp.execFileSync('git',['show','0ab5157:'+source],{encoding:'utf8'});
+ const prior=await geometry(priorSource)(host,opts),current=await geometry(raw)(host,opts);
+ for(const key of ['windowStart','windowEnd','focusDate','header'])assert.deepEqual(prior[key],current[key],key);
+ const h=current.testBand, prev=prior.testBand, within=(x,y)=>assert(Math.abs(x-y)<1e-6);
+ within(h.slot.top,prev.slot.top);
+ assert(h.slot.bottom<prev.slot.bottom&&h.diameter<prev.diameter&&h.cloudScale<prev.cloudScale);
+ within(h.center,(h.slot.top+h.slot.bottom)/2);
+ assert(h.center-h.diameter/2>=h.slot.top-1&&h.center+h.diameter/2<=h.slot.bottom+1,'Astros clear both edges of the compressed band');
+ assert(h.top<prev.top&&h.bottom===prev.bottom&&h.chartFont>prev.chartFont);
+ assert(current.touchSplit.y<prior.touchSplit.y&&current.touchSplit.source==='solar-line');
+ const horizontal=m=>m.touchSplit.charts.map(({x,width})=>({x,width}));
+ assert.deepEqual(horizontal(current),horizontal(prior));
+ assert(current.touchSplit.charts.length>=5);
+ current.touchSplit.charts.forEach((r,i)=>assert(r.height>prior.touchSplit.charts[i].height&&r.y>=current.touchSplit.y));
+ const temperatures=m=>flatten(m.image).filter(o=>o.type==='astroTemperature');
+ const compactAstros=temperatures(current), originalAstros=temperatures(prior);
+ assert(compactAstros.length>0);
+ assert.deepEqual(compactAstros.map(o=>[o.text,o.point.x,o.font.size]),originalAstros.map(o=>[o.text,o.point.x,o.font.size]));
+ assert(compactAstros.every(o=>o.radius===h.diameter/2));
+ const priorOnShared=await compile(priorSource)({...host,loadWidgetBackdrop:()=>({native,size:{width:native.width,height:native.height}})},opts);
+
  const ops=flatten(b.image),old=flatten(a.image);
  const expected=['DOM','SEG','TER','QUA','QUI','SEX','SAB'];
  const shape=model=>model.header.map(({x,y,width,height,edgeAlignment,label,date})=>({x,y,width,height,edgeAlignment,label,date}));
@@ -148,10 +169,10 @@ async function main(){
    const sheet=createCanvas(1160,1190),ctx=sheet.getContext('2d');ctx.fillStyle='#0C1016';ctx.fillRect(0,0,1160,1190);
    ctx.fillStyle='#E8EFF9';ctx.font='600 32px Segoe UI';ctx.fillText('Calendar Timeline',34,49);
    ctx.fillStyle='#A3ACBA';ctx.font='20px Segoe UI';ctx.fillText('SIMULAÇÃO  •  HORÁRIOS E COMPROMISSOS FICTÍCIOS',34,82);
-   ctx.fillText('CABEÇALHO ANTERIOR',34,124);ctx.fillText('JANELA TRANSLÚCIDA  •  SEG 13H ATÉ TER 13H',34,668);
-   for(const [model,y] of [[a,140],[shared,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
+   ctx.fillText('0.3.94 • ANTES',34,124);ctx.fillText('0.3.95 • FAIXA DOS ASTROS MAIS BAIXA',34,668);
+   for(const [model,y] of [[priorOnShared,140],[shared,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
    fs.writeFileSync(process.env.CT_PREVIEW,sheet.toBuffer('image/png'));
  }
- console.log('PASS: sliding 24-hour highlight, no wrap on Saturday, Sunday reset, layer order, unchanged chart and touch geometry.');
+ console.log('PASS: sliding 24-hour highlight, no wrap on Saturday, Sunday reset, layer order, compact astro band, larger charts and fonts, preserved time and hit layers.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

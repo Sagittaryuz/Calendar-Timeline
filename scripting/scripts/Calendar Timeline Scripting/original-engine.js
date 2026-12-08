@@ -185,7 +185,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.07.8";
+const WIDGET_BUILD_VERSION = "2026.12.07.9";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -432,7 +432,9 @@ const TIMELINE_CORNER_PROFILE = {
 };
 const DAY_CHANGE_CIRCLE_DIAMETER = scaleVertical(52);
 // Dimensão única dos astros, reduzida junto com a faixa superior.
-const WEATHER_ICON_SIZE_24H = scaleVertical(44);
+const ASTRO_REFERENCE_DIAMETER = 44;
+const ASTRO_BAND_COMPACTION = 10;
+const WEATHER_ICON_SIZE_24H = scaleVertical(37);
 // A primeira redução subiu a borda inferior em 2,51 px renderizados.
 // O centro dos astros ficou 2,35 unidades da escala legada acima do
 // centro geométrico da faixa reduzida.
@@ -450,7 +452,7 @@ const ASTRO_AREA_CENTERING_REDUCTION_LEGACY =
 const WEATHER_ASTRO_STRIP_HEIGHT_24H = scaleVertical(
   ASTRO_STRIP_BASE_HEIGHT_LEGACY -
     ASTRO_STRIP_REDUCTION_LEGACY -
-    ASTRO_AREA_CENTERING_REDUCTION_LEGACY
+    ASTRO_AREA_CENTERING_REDUCTION_LEGACY - ASTRO_BAND_COMPACTION
 );
 const ASTRO_CENTER_TARGET_24H = scaleVertical(
   (ASTRO_STRIP_BASE_HEIGHT_LEGACY -
@@ -3623,7 +3625,7 @@ function timelineItemVisualFootprint(item) {
     (item.kind === "reminder" ? 5 : 0);
   const titleSize = isCompactMode()
     ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
-    : scaleFontSize(item.layoutRows === 5 ? 28 : 26);
+    : scaleFontSize(item.layoutRows === 5 ? 30 : 28);
   const title = reminderPriorityPrefix(item) +
     String(item.title ?? "").toLocaleUpperCase("pt-BR");
   // A largura estimada não é uma métrica exata da fonte arredondada do iOS.
@@ -6725,7 +6727,7 @@ function weatherIconCenterY() {
   return (top+bottom)/2;
 }
 
-function dividerCloudScale() { return scaleVertical(66)/128; }
+function dividerCloudScale() { return scaleVertical(60)/128; }
 function timelineCloudScale() { return dividerCloudScale() * 1.24; }
 function timelineCloudCenterY() { return solarLineY() + solarLineThickness() / 2; }
 function stripCloudCenterY(scale) { return timelineCloudCenterY() - scaleVertical(3) + scale; }
@@ -6738,7 +6740,7 @@ function timelineRainOriginY() {
 
 function dayBoundaryMoonBorderTopY() {
   // Keep the header/grid seam at its published coordinate when icons move.
-  return CANVAS.timelineTop + ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT - weatherIconSize()/2;
+  return CANVAS.timelineTop + ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT - scaleVertical(ASTRO_REFERENCE_DIAMETER)/2;
 }
 
 function dayBoundaryAstroOuterRadius() {
@@ -6758,8 +6760,8 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
 
 // Preserve the divider independently of the falling raindrops.
 function solarLineY() {
-  // The divider is fixed independently of the astro center.
-  const publishedAstroBase = ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT + weatherIconSize()/2;
+  // Move the divider and chart band together; keep the header seam fixed.
+  const publishedAstroBase = ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT + scaleVertical(ASTRO_REFERENCE_DIAMETER/2 - ASTRO_BAND_COMPACTION);
   return publishedAstroBase + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
 }
 
@@ -6870,7 +6872,7 @@ function compactTimelineFontSize(size) {
 function timelineBarHeight(item) {
   const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
   const rowGap = scaleVertical(4);
-  if (item?.isOverflow) return Math.min(scaleVertical(34), rowHeight - rowGap);
+  if (item?.isOverflow) return Math.min(scaleVertical(36), rowHeight - rowGap);
   // A altura acompanha a faixa inteira; o contorno de uma pendência
   // também precisa caber dentro da sua própria faixa.
   const borderInset = item?.isPendingDayCarryover
@@ -11601,8 +11603,8 @@ function drawTimelineOverflowBadge(ctx, item) {
 
 function timelineChartTitleFontSize(item) {
   return isCompactMode()
-    ? compactTimelineFontSize(item.layoutRows === 5 ? 19 : 18)
-    : scaleFontSize(item.layoutRows === 5 ? 25 : 24);
+    ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
+    : scaleFontSize(item.layoutRows === 5 ? 27 : 26);
 }
 
 function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
@@ -11697,7 +11699,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
     : "#FFFFFF";
 
   const pad = scaleVertical(8);
-  const markerDiameter = item.kind === "reminder" ? scaleVertical(8) : 0;
+  const markerDiameter = item.kind === "reminder" ? scaleVertical(9) : 0;
   const badgeLeft = Number(item.overflowBadgeLeft),badgeRight = Number(item.overflowBadgeRight);
   const innerLeft = Math.max(visibleLeft + pad, item.kind !== "reminder" && Number.isFinite(badgeRight) ? badgeRight + pad : 0);
   const innerRight = Math.min(visibleRight - pad, Number.isFinite(badgeLeft) ? badgeLeft - pad : visibleRight,
@@ -11746,7 +11748,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both") {
     if (phase === "frame") continue;
     const contentStart = left;
     const contentWidth = width;
-    const cakeSize = Math.min(scaleVertical(35), height - scaleVertical(8), contentWidth - scaleVertical(12));
+    const cakeSize = Math.min(scaleVertical(37), height - scaleVertical(8), contentWidth - scaleVertical(12));
     const inset=Math.min(scaleVertical(6),contentWidth/8);
     let textLeft=contentStart+inset;
     if(cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
