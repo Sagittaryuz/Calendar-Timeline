@@ -9006,15 +9006,16 @@ function isRollingTodayBoundary(tick) {
 }
 
 function drawTimelineDayBoundariesOnTop(ctx) {
-  // The day change has its own fine guide, starting from the solar line.
+  // Use the same stroke weight as timed events without changing the frame.
+  const width = timelineEventStartLineWidth();
   const lineTop = solarLineY();
   const lineBottom = CANVAS.height - WIDGET_CONTOUR.strokeInset - CANVAS.timelineTop - scaleVertical(22);
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
-    ctx.setFillColor(new Color("#AEB8C5",0.51));
-    ctx.fillRect(new Rect(Math.round(x-1),lineTop,2,Math.max(1,lineBottom-lineTop)));
+    ctx.setFillColor(new Color("#AEB8C5",0.64));
+    ctx.fillRect(new Rect(Math.round(x - width / 2),lineTop,width,Math.max(1,lineBottom-lineTop)));
   }
 }
 
@@ -11359,9 +11360,13 @@ function eventArrivalGuideTrackCenterY(rowTop, rowHeight, index, count) {
 
 function drawEventArrivalGuides() {}
 
+function timelineEventStartLineWidth() {
+  return scaleVertical(4);
+}
+
 function drawEventStartLines(ctx, items) {
   const events = timelineStartLineItems(items);
-  const lineWidth = scaleVertical(4);
+  const lineWidth = timelineEventStartLineWidth();
   const curveBottom = thermalBandBottomY();
 
   // A linha principal permanece atrás dos charts e chega até a
@@ -11393,7 +11398,7 @@ function drawEventStartLines(ctx, items) {
 
 function drawEventStartLineAnchors(ctx, items) {
   const events = timelineStartLineItems(items);
-  const lineWidth = scaleVertical(4);
+  const lineWidth = timelineEventStartLineWidth();
 
   // Este trecho alcança o centro do chart, mas fica atrás dele.
   // A coordenada da hora de início permanece inalterada.

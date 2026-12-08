@@ -1,3 +1,7 @@
+## Atualização 0.3.106 - divisória de meia-noite
+
+A linha de mudança de dia usa a mesma espessura da linha de evento, com cinza um pouco mais visível. Horário e posição da divisória, moldura e outras linhas são preservados.
+
 ## Atualização 0.3.105 - linhas independentes na virada do dia
 
 O texto que passa da meia-noite não reserva linhas no dia seguinte. Um evento pode começar na primeira linha livre; a legenda da véspera só é limitada se encostar no próximo chart. Eventos noturnos reais mantêm sua duração.
