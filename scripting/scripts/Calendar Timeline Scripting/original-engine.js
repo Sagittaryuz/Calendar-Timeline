@@ -8513,8 +8513,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
 
   // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
   drawTimelineRainOverlay(foreground, hourlyWeather);
-  // A linha passa à frente das gotas. Nuvens e raios mantêm sua camada e posição.
-  if (SETTINGS.showSolarGlow) drawSolarStripe(foreground);
+  // A linha é apenas uma referência de layout; o gradiente permanece na base.
   if (!blurFuture) {
     drawWeatherAlongDivider(foreground, hourlyWeather, astroTicks);
     drawTimelineAstros(foreground, hourlyWeather, astroTicks);
@@ -9098,35 +9097,6 @@ function drawFixedDaylightGlow(ctx, weather) {
           )
         );
       }
-    }
-  }
-}
-
-function drawSolarStripe(ctx) {
-  const lineY = solarLineY();
-  for (const interval of visibleDaylightIntervals()) {
-    for (const slice of daylightSlices(interval)) {
-      // Linha solar única sobre a borda do grid. Ela fica exatamente em
-      // lineY; o preenchimento abaixo continua sem faixas adicionais.
-      ctx.setFillColor(
-        new Color(
-          "#FFD000",
-          Math.min(
-            1,
-            (0.22 + 0.77 * slice.daylightStrength) *
-              SETTINGS.solarGlowIntensity
-          )
-        )
-      );
-      ctx.fillRect(
-        new Rect(
-          slice.x - 1,
-          lineY,
-          slice.width + 3,
-          solarLineThickness()
-        )
-      );
-
     }
   }
 }

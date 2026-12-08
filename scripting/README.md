@@ -1,3 +1,7 @@
+## Atualização 0.3.101 - faixa solar sem traço
+
+O traço solar grosso deixa de ser desenhado. O degradê amarelo do dia, as posições dos elementos da timeline e a divisão entre os toques de clima e calendário não mudaram.
+
 ## Atualização 0.3.100 - indicação de itens extras mais legível
 
 O indicador +N volta ao retângulo sólido, com fundo discretamente mais claro e número branco. Ele permanece com o mesmo tamanho e na última linha, sobre o chart. A janela móvel de 24 horas mantém seu efeito de vidro.

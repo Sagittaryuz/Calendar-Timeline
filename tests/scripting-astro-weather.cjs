@@ -81,15 +81,10 @@ function paint(d,image){
  const drops=ops.filter(isRainDropStack);
  assert(drops.length>0);
  const stripes=ops.filter(o=>o.type==="fillRect"&&o.state.fill.hex.toUpperCase()==="FFD000"&&near(o.rect.y,g.divider)&&near(o.rect.height,g.lineHeight));
- assert(stripes.length>0);
- const candidates=drops.filter(o=>stripes.some(p=>o.path[0][1]>=p.rect.x&&o.path[0][1]<=p.rect.x+p.rect.width));
- assert(candidates.length>0,"Rain occurs during the daylight stripe");
+ assert.equal(stripes.length,0,"The solar rule is a layout reference, not a visible stroke");
  const rainyCloudBottom=Math.max(...clouds.filter(o=>o.state.fill.hex.toUpperCase()==='D7DCE3').map(o=>o.rect.y+o.rect.height));
  assert(Number.isFinite(rainyCloudBottom));
  assert(drops.every(o=>near(o.path[0][2],rainyCloudBottom)),"Every first drop starts at the rain-cloud base, not the solar line");
- for(const o of candidates)for(const p of stripes.filter(p=>o.path[0][1]>=p.rect.x&&o.path[0][1]<=p.rect.x+p.rect.width))
-   assert(ops.indexOf(o)<ops.indexOf(p),"Paint the solar stripe in front of the drop");
- assert(Math.min(...bolts.map(o=>ops.indexOf(o)))>Math.max(...stripes.map(o=>ops.indexOf(o))),"Lightning stays in the independent front cloud layer");
  const stable=compile(execFileSync('git',['show','1463dbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  const previous=await stable(host,config(build(true)));
  const dropGeometry=arr=>arr.map(o=>{const origin=o.path[0][2];return o.path.map(([op,...args])=>[op,...args.map((v,i)=>i%2?Math.round((v-origin)*1e7)/1e7:v)]);});
