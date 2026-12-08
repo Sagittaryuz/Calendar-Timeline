@@ -9022,7 +9022,7 @@ function drawTimelineDayBoundariesOnTop(ctx) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
-    ctx.setFillColor(new Color("#AEB8C5",0.38));
+    ctx.setFillColor(new Color("#AEB8C5",0.51));
     ctx.fillRect(new Rect(Math.round(x-1),lineTop,2,Math.max(1,lineBottom-lineTop)));
   }
 }

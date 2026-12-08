@@ -22,7 +22,8 @@ function visual({state,...op}){
    assert.deepEqual(a.hourLegend,b.hourLegend);
    const layers=m=>m.image.ops.filter(o=>o.type==='image'&&o.image.ops);
    const [base,front]=layers(a),[previousBase,previousFront]=layers(b);
-   assert.deepEqual(base,previousBase,'Lower gradient, grid, charts and future blur are identical');
+   const midnightOpacity=(m)=>JSON.stringify(m,(_,v)=>v?.hex==="AEB8C5"&&v.alpha===.51 ? {...v,alpha:.38}:v);
+   assert.equal(midnightOpacity(base),midnightOpacity(previousBase),'Lower gradient, grid, charts and future blur are identical apart from later midnight treatment');
    const stripe=o=>o.type==='fillRect'&&o.state.fill.hex.toUpperCase()==='FFD000'&&o.rect.y===a.solarY&&o.rect.height===a.solarWidth;
    assert.equal(flatten(front.image).filter(stripe).length,0);
    const old=flatten(previousFront.image);
