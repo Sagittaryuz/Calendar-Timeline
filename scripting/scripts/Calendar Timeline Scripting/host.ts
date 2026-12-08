@@ -2,6 +2,18 @@
 // produces undefined on the installed Scripting host (confirmed on device).
 import * as drawing from './drawing'
 import { encodePNG } from './rect-raster'
+import { sharedBackground } from './shared-background'
+
+let matchedBackground:{native:UIImage,size:{width:number,height:number}}|null|undefined
+function loadWidgetBackdrop(){
+  if(matchedBackground===undefined){
+    try{
+      const native=UIImage.fromBase64String(sharedBackground)
+      matchedBackground=native?{native,size:{width:native.width,height:native.height}}:null
+    }catch{matchedBackground=null}
+  }
+  return matchedBackground
+}
 
 function storedFiles() {
   const key=(p:string)=>'engine-file:'+p
@@ -84,6 +96,7 @@ export function createHost(now=new Date(),options:{background?:boolean}={}) {
     }
   }
   return {
+    loadWidgetBackdrop,
     renderWarnings:()=>({...renderWarnings}),
     ...drawing,DrawContext:BitmapDrawContext,DateFormatter,
     CalendarEvent:{between:(a:Date,b:Date)=>memo('events:'+a.toISOString()+b.toISOString(),async()=>

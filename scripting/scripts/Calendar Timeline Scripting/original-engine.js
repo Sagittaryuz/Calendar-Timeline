@@ -187,7 +187,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.07.1";
+const WIDGET_BUILD_VERSION = "2026.12.07.2";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -550,6 +550,7 @@ const timelineRowCounts = prepareTimelineRowCounts();
 const selectedItems = chooseItems(preparedItems, now, SETTINGS.maxItems, timelineRowCounts);
 options.onPhase?.("preparação do desenho");
 const renderedChartRects = [];
+let sharedBackdropActive = false;
 const widget = options.prepareOnly ? {backgroundImage:null} : isAccessoryFamily(widgetFamily)
   ? makeAccessoryWidget(preparedItems, loadResult, widgetFamily)
   : await makeWidget(selectedItems, loadResult.error);
@@ -3839,14 +3840,15 @@ async function renderWidget(items, loadError) {
   contentCtx.opaque = true;
   contentCtx.respectScreenScale = false;
 
-  // O gradiente precisa ser a primeira camada. O restante do widget é
-  // desenhado depois, sem deslocar o composto inteiro.
-  drawIOSDarkGradient(contentCtx);
-  // Sábados, domingos e feriados atuais usam uma única geometria
-  // contínua entre o cartão e a respectiva faixa da timeline.
-  drawCurrentDaySpecialBackground(contentCtx);
-  // O fundo da timeline é composto dentro do próprio painel,
-  // antes de qualquer astro, linha ou chart.
+  // The exact Ativos/Rings PNG is the only full-widget background.
+  // Retain the existing offline solid/gradient fallback if decoding fails.
+  const backdrop = host.loadWidgetBackdrop?.();
+  sharedBackdropActive = Boolean(backdrop);
+  if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  else {
+    drawIOSDarkGradient(contentCtx);
+    drawCurrentDaySpecialBackground(contentCtx);
+  }
   drawDatePanel(contentCtx, loadResult.holidayDates);
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
@@ -3859,10 +3861,9 @@ async function renderWidget(items, loadError) {
   // O iOS faz o recorte final. Evitar máscaras circulares locais que
   // recortavam conteúdo antes do contorno contínuo calibrado.
 
-  // Paint the full frame before the foreground weather, but after the
-  // opaque timeline background. The native widget contour still clips the result.
-  drawTimelineOuterBorder(contentCtx);
-  drawCurrentDayFrameOverlay(contentCtx);
+  // Highlight only the civil-day card. Keep the iOS silhouette as a clip,
+  // not a second frame, and keep midnight separate from the date card.
+  drawTodayHeaderOutline(contentCtx);
   contentCtx.drawImageInRect(timeline.foreground, timelineRect);
   drawMidnightHourOnForeground(contentCtx);
 
@@ -4294,6 +4295,7 @@ function drawCurrentDaySpecialBackground(ctx) {
 }
 
 function restoreWidgetBackgroundSpan(ctx, x, y, width) {
+  if (sharedBackdropActive) return;
   const color = timelineBackgroundColorForDate(startOfDay(windowStart));
   const special = color !== SETTINGS.timelineBackgroundColor;
   // Os recortes restauram o fundo verdadeiro, nunca uma máscara escura
@@ -4461,6 +4463,22 @@ function titleDayCardRect(index) {
     cardWidth,
     titleCardHeight
   );
+}
+
+function drawTodayHeaderOutline(ctx) {
+  const first = titleRangeStart();
+  const index = Array.from({length:titleHeaderCardCount()},(_,i)=>i)
+    .find(i=>dateKey(addDays(first,i))===dateKey(now));
+  if(index===undefined)return;
+  const card=titleDayCardRect(index);
+  const stroke=todayFrameLineWidth();
+  const inset=WIDGET_CONTOUR.strokeInset+stroke;
+  const left=Math.max(inset,card.x+stroke);
+  const right=Math.min(CANVAS.width-inset,card.x+card.width-stroke);
+  if(right-left<scaleVertical(26))return;
+  const top=card.y+scaleVertical(5),bottom=card.y+card.height-scaleVertical(4);
+  drawRoundedRectOutline(ctx,new Rect(left,top,right-left,bottom-top),
+    scaleVertical(12),new Color("#E5E7EB"),stroke);
 }
 
 function drawDatePanel(ctx, holidayDates) {
@@ -5374,7 +5392,7 @@ function drawCurrentDayFrame(ctx) {
 function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
   const parent=ctx;
   if(!isSelected){ctx=new DrawContext();ctx.size=new Size(CANVAS.width,CANVAS.height);ctx.opaque=false;ctx.respectScreenScale=false;}
-  if(!isSelected){
+  if(!isSelected&&!sharedBackdropActive){
     const radii={topLeft:slotIndex===0?TITLE_CARD_OUTER_CORNER_RADIUS:0,
       topRight:isLast?TITLE_CARD_OUTER_CORNER_RADIUS:0,bottomLeft:0,bottomRight:0};
     // No raised card borders: dates read as a single quiet ribbon.
@@ -8450,7 +8468,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   baseCtx.respectScreenScale = false;
 
   // Primeira camada do painel: o background dos dias.
-  drawTimelineBackground(baseCtx, true);
+  if (!sharedBackdropActive) drawTimelineBackground(baseCtx, true);
 
   drawTimelineNightStars(baseCtx);
   drawHourAxis(baseCtx, items);
@@ -9034,32 +9052,15 @@ function isRollingTodayBoundary(tick) {
 }
 
 function drawTimelineDayBoundariesOnTop(ctx) {
-  // Começa somente depois da borda externa do astro.
-  const lineTop =
-    weatherIconCenterY() + dayBoundaryAstroOuterRadius();
-  const lineBottom = CANVAS.height - WIDGET_CONTOUR.strokeInset - CANVAS.timelineTop;
-  const lineWidth = dayBoundaryLineWidth();
-
-  if (rollingToday) {
-    const x = timeToX(addDays(startOfDay(windowStart), 1));
-    if (x >= 0 && x <= timelineWidth()) drawCurrentDayBoundaryVerticalOverlay(ctx, -CANVAS.timelineTop);
-  }
+  // The day change has its own fine guide, starting from the solar line.
+  const lineTop = solarLineY();
+  const lineBottom = CANVAS.height - WIDGET_CONTOUR.strokeInset - CANVAS.timelineTop - scaleVertical(22);
   for (const tick of hourTicks()) {
-    if (tick.getHours() !== 0 || isRollingTodayBoundary(tick)) continue;
-    const x = timelineLegendCenterX(tick);
-    const rasterWidth = Math.max(1, Math.round(lineWidth));
-    // O início inteiro impede que o antialiasing reduza visualmente
-    // a divisão de meia-noite em uma coluna mais fina.
-    const rasterLeftX = Math.round(x - rasterWidth / 2);
-    ctx.setFillColor(hourGridLineColor(tick));
-    ctx.fillRect(
-      new Rect(
-        rasterLeftX,
-        lineTop,
-        rasterWidth,
-        Math.max(1, lineBottom - lineTop)
-      )
-    );
+    if (tick.getHours() !== 0) continue;
+    const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
+    if (x < 0 || x > timelineWidth()) continue;
+    ctx.setFillColor(new Color("#AEB8C5",0.38));
+    ctx.fillRect(new Rect(Math.round(x-1),lineTop,2,Math.max(1,lineBottom-lineTop)));
   }
 }
 

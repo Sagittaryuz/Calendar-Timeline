@@ -786,3 +786,8 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 - Visual minimalista: cabeçalho plano, cores de clima discretas e compromissos em superfícies escuras com acentos na cor do calendário.
 - Fontes mais leves, com menos contorno. A intensidade visual da chuva e do brilho solar foi reduzida sem alterar os dados ou horários.
 - Mantém a janela móvel, os toques, a virada, os aniversários e o limite de cinco itens por dia.
+
+## Scripting 0.3.88
+
+- Fundo idêntico ao Ativos e ao Anéis de Passos, incorporado ao widget. Dias e clima continuam identificados pelos textos, ícones e pela moldura, sem painéis escuros sobre o fundo.
+- A moldura contorna só o cartão da data de hoje. A divisória da meia-noite é uma linha fina, independente da moldura.

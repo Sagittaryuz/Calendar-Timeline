@@ -1,4 +1,4 @@
-export const VERSION='0.3.87'
+export const VERSION='0.3.88'
 
 export function markPhase(phase:string,started:number){
   // Diagnostics must never turn a successful model into a failure.

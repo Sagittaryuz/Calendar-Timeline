@@ -1,6 +1,6 @@
 // Render the real Scripting pipeline with fictional calendar and weather data.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process');
-const {createCanvas,Image}=require('@napi-rs/canvas');
+const {createCanvas,Image,loadImage}=require('@napi-rs/canvas');
 const {fixture,compile,flatten,raw}=require('../tests/scripting-rolling.cjs');
 const source='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const before=cp.execFileSync('git',['show','ec8a92c:'+source],{encoding:'utf8'});
@@ -14,6 +14,23 @@ async function main(){
  const weather={daily,hours:Array.from({length:49},(_,i)=>{const rain=i>=19&&i<=21;const warm=22+6*Math.sin((i-8)/5);return {timestamp:+now+i*3600000,temperature:warm,cloudiness:rain?92:i%7<3?65:12,symbol:rain?'d5':i%7<3?'d2':'d0',rainChance:rain?90:0,rainMM:rain?2.5:0,rainRate:rain?2.5:0};})};
  const opts=options(now,items,{hourlyWeather:weather,astronomy:{latitude:-17.9,longitude:-51.7}});
  const a=await compile(before)(host,opts),b=await compile(raw)(host,opts);
+ const backgroundPath=path.join(path.dirname(source),'shared-background.js');
+ const asset=Buffer.from(fs.readFileSync(backgroundPath,'utf8').match(/sharedBackground="([^"]+)"/)[1],'base64');
+ assert.equal(require('node:crypto').createHash('sha256').update(asset).digest('hex'),'5d0fc7f05533af6534525cf8f86484028614a01587b717fa7d99836b9c00c094');
+ const native=await loadImage(asset);assert.equal(native.width,474);assert.equal(native.height,474);
+ const shared=await compile(raw)({...host,loadWidgetBackdrop:()=>({native,size:{width:native.width,height:native.height}})},opts);
+ assert.equal(shared.image.ops[0].image.native,native);
+ assert.deepEqual({...shared.image.ops[0].rect},{x:0,y:0,width:shared.width,height:shared.height});
+ for(const key of ['windowStart','windowEnd','focusDate','touchSplit','header','panel'])assert.deepEqual(shared[key],b[key],key);
+ assert(!flatten(shared.image).some(o=>o.type==='fillRect'&&o.state.fill.hex.toUpperCase()==='171B21'),'No opaque day overlay on shared PNG');
+ const todayFrame=flatten(shared.image).filter(o=>o.type==='strokePath'&&o.state.stroke.hex==='E5E7EB');
+ assert.equal(todayFrame.length,1,'Only today gets a frame');
+ assert(todayFrame[0].path.filter(p=>p.length>2).flatMap(p=>p.slice(2).filter((_,i)=>i%2===0)).every(y=>y<shared.touchSplit.y),'Today outline stays in the header');
+ assert(!shared.image.ops.some(o=>o.type==='strokePath'&&['303136','FFFFFF'].includes(o.state.stroke.hex)),'No external or full-day frame');
+ assert(flatten(shared.image).some(o=>o.type==='fillRect'&&o.state.fill.hex==='AEB8C5'&&o.rect.width===2),'Midnight guide remains independent');
+ const noImage=await compile(raw)({...host,loadWidgetBackdrop:()=>null},opts);
+ assert.equal(noImage.image.ops[0].type,b.image.ops[0].type,'Prior background remains as offline decode fallback');
+
  for(const key of ['windowStart','windowEnd','focusDate','touchSplit','header','renderedChartRects'])assert.deepEqual(a[key],b[key],key);
  const ops=flatten(b.image),old=flatten(a.image);
  const slides=ops.filter(o=>o.type==='text'&&o.ink?.overflowRight&&!o.text.startsWith('+'));
@@ -23,6 +40,7 @@ async function main(){
  assert(ops.some(o=>o.type==='fillRect'&&o.state.fill.hex.toUpperCase()==='171B21'));
  const {isRainDropStack}=require('./scripting-rain-drops.cjs');
  const layerCount=v=>v.filter(isRainDropStack).length;
+ assert.equal(layerCount(flatten(shared.image)),layerCount(ops));
  assert(layerCount(ops)>0&&ops.filter(isRainDropStack).every(o=>o.state.fill.alpha===.58));
  assert.equal(layerCount(ops),layerCount(old));
  if(process.env.CT_PREVIEW){
@@ -38,10 +56,10 @@ async function main(){
    const sheet=createCanvas(1160,1190),ctx=sheet.getContext('2d');ctx.fillStyle='#0C1016';ctx.fillRect(0,0,1160,1190);
    ctx.fillStyle='#E8EFF9';ctx.font='600 32px Segoe UI';ctx.fillText('Calendar Timeline',34,49);
    ctx.fillStyle='#A3ACBA';ctx.font='20px Segoe UI';ctx.fillText('SIMULAÇÃO  •  HORÁRIOS E COMPROMISSOS FICTÍCIOS',34,82);
-   ctx.fillText('ANTES',34,124);ctx.fillText('NOVO LAYOUT',34,668);
-   for(const [model,y] of [[a,140],[b,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
+   ctx.fillText('FUNDO ANTERIOR',34,124);ctx.fillText('FUNDO DO ATIVOS E DOS ANÉIS',34,668);
+   for(const [model,y] of [[b,140],[shared,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
    fs.writeFileSync(process.env.CT_PREVIEW,sheet.toBuffer('image/png'));
  }
- console.log('PASS: palette and typography, chart overflow, untouched timeline geometry and touch split.');
+ console.log('PASS: shared PNG bytes, layer order, fallback, charts, touch split and unchanged weather/agenda.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
