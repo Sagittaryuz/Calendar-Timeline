@@ -1,3 +1,7 @@
+## Atualização 0.3.108 - vidro na moldura superior
+
+A janela móvel da semana ganha vidro neutro, centro translúcido e refração discreta nas bordas. A timeline inferior não muda.
+
 ## Atualização 0.3.107 - aniversários na última linha
 
 Aniversários são avaliados depois dos outros itens do dia. Só aparecem na última linha, quando ela estiver livre e houver espaço dentro do limite de cinco charts.
