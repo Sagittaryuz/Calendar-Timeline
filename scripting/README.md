@@ -804,3 +804,7 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 ## Scripting 0.3.91
 
 - Os sete dias do cabecalho usam o mesmo tamanho de fonte e compartilham as mesmas alturas das duas linhas. Domingo continua alinhado a direita e sabado a esquerda.
+
+## Scripting 0.3.92
+
+- Primeira linha dos sete dias ligeiramente maior e mais alta, mantendo a linha de clima no mesmo lugar e os alinhamentos de domingo e sabado.

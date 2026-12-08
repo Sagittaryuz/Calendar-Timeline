@@ -78,6 +78,14 @@ async function main(){
    get(t,k){const v=t[k];return typeof v==='function'?v.bind(t):v},set(t,k,v){t[k]=k==='font'&&typeof v==='object'?(/Heavy/.test(v.name)?'bold ':'')+v.size+'px Segoe UI':v;return true}
  });
  const band=ops.filter(o=>o.type==='header');
+ const v91=await compile(cp.execFileSync('git',['show','a66acf6:'+source],{encoding:'utf8'}))(host,opts);
+ const prevBand=v91.image.ops.filter(o=>o.type==='header');
+ for(let i=0;i<band.length;i++){
+   assert.equal(band[i].title.state.font.size,prevBand[i].title.state.font.size+1);
+   const current=d.headerPlan(metricCtx,band[i]), before=d.headerPlan(metricCtx,prevBand[i]);
+   approx(current.word.y,before.word.y-5);
+   approx(current.weather.y,before.weather.y);
+ }
  assert.equal(band.length,7);
  for(const model of [b,saturday,sunday,await renderAt(19,13),await renderAt(20,13),await renderAt(26,13),await renderAt(27,13)]){
    const header=model.image.ops.filter(o=>o.type==='header');
