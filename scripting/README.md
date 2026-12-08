@@ -791,3 +791,7 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 
 - Fundo idêntico ao Ativos e ao Anéis de Passos, incorporado ao widget. Dias e clima continuam identificados pelos textos, ícones e pela moldura, sem painéis escuros sobre o fundo.
 - A moldura contorna só o cartão da data de hoje. A divisória da meia-noite é uma linha fina, independente da moldura.
+
+## Scripting 0.3.89
+
+- Faixa superior fixa por semana civil, de domingo a sábado. As duas linhas de domingo têm a mesma borda à direita e as duas de sábado, à esquerda. Os demais dias ficam centralizados. A linha do tempo abaixo continua acompanhando a hora atual, independentemente do cabeçalho.

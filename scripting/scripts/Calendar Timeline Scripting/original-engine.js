@@ -45,10 +45,8 @@ const SETTINGS = {
   forecaBaseURL: "https://fnw-us.foreca.com",
   forecaTokenHours: 24,
   openMeteoBaseURL: "https://api.open-meteo.com/v1/forecast",
-  // Cinco dias cobrem os quatro cartões completos, mesmo quando a janela
-  // começa no meio do dia. A API suporta até 16 dias, mas o widget não pede
-  // dados além do necessário.
-  openMeteoForecastDays: 5,
+  // A semana fixa pode exibir seis dias futuros no domingo.
+  openMeteoForecastDays: 7,
   // Margem visual para não transformar uma probabilidade isolada em chuva.
   rainEvidenceMinMM: 0.10,
   // Régua fixa da altura das barras: 10 mm/h alcança o teto visual.
@@ -187,7 +185,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.07.2";
+const WIDGET_BUILD_VERSION = "2026.12.07.3";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -376,32 +374,24 @@ function drawTightTitleText(ctx, text, x, y, size) {
 }
 
 const TITLE_CARD_COUNT = 7;
-// Keep the existing seven-card size while rendering enough civil dates to
-// cover the viewport as the title row moves with the lower timeline.
-const MOVING_HEADER_PAST_DAYS = 8;
-const MOVING_HEADER_FUTURE_DAYS = 7;
-const MOVING_HEADER_CARD_COUNT =
-  MOVING_HEADER_PAST_DAYS + 1 + MOVING_HEADER_FUTURE_DAYS;
+// Weather retains eight prior days; the header itself holds one fixed civil week.
+const WEATHER_HISTORY_DAYS = 8;
 const TODAY_CARD_SOFT_CORNER_RADIUS = scaleVertical(6);
 
 function titleTodayCardIndex() {
-  return rollingToday
-    ? MOVING_HEADER_PAST_DAYS
-    : Math.floor(TITLE_CARD_COUNT / 2);
+  return focusDay.getDay();
 }
 
 function titleHeaderCardCount() {
-  return rollingToday ? MOVING_HEADER_CARD_COUNT : TITLE_CARD_COUNT;
+  return TITLE_CARD_COUNT;
 }
 
 function titleScheduleRangeStart() {
-  return addDays(focusDay, -Math.floor(TITLE_CARD_COUNT / 2));
+  return titleRangeStart();
 }
 
 function titleRangeStart() {
-  // Use local civil dates so the selected card remains anchored to today's
-  // position while the complete moving strip covers both viewport edges.
-  return addDays(focusDay, -titleTodayCardIndex());
+  return addDays(focusDay, -focusDay.getDay());
 }
 
 function localCalendarDayOffset(date, referenceDate) {
@@ -562,7 +552,7 @@ for (let index = 0; index < titleHeaderCardCount(); index++) {
   const rect = titleDayCardRect(index);
   header.push({date: dateKey(date), label: shortWeekday(date),
     x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-    edgeAlignment: titleHeaderEdgeAlignment(rect),
+    edgeAlignment: titleHeaderEdgeAlignment(index),
     selected: dateKey(date) === dateKey(focusDay)});
 }
 const legendHeight=legendTextHeight()+scaleVertical(8);
@@ -1367,8 +1357,9 @@ function weatherCacheCoversPreviousWeekDays(payload) {
 
 function weatherCacheCoversFutureHeaderDays(payload, cacheAge, fallbackFetchedAt) {
   const cutoff = Date.now() - Math.max(0, Number(cacheAge) || 0);
-  for (let offset = 0; offset <= TITLE_CARD_COUNT; offset++) {
-    const day = addDays(startOfDay(windowStart), offset);
+  const first = startOfDay(windowStart);
+  const last = Math.max(+addDays(titleRangeStart(), TITLE_CARD_COUNT-1), +startOfDay(new Date(+windowEnd-1)));
+  for (let day=first; +day<=last; day=addDays(day,1)) {
     const daily = payload?.daily?.[dateKey(day)];
     const minimum = finiteWeatherNumber(daily?.minimum);
     const maximum = finiteWeatherNumber(daily?.maximum);
@@ -1661,7 +1652,7 @@ async function loadOpenMeteoWeather(location) {
     "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day",
     "daily=temperature_2m_min,temperature_2m_max,weather_code",
     `forecast_days=${forecastDays}`,
-    `past_days=${MOVING_HEADER_PAST_DAYS}`,
+    `past_days=${WEATHER_HISTORY_DAYS}`,
     "temperature_unit=celsius",
     "precipitation_unit=mm",
     `timezone=${encodeURIComponent(timezone)}`,
@@ -2065,7 +2056,7 @@ function mergeHourlyWeatherHours(...hourSets) {
   // Mantém o dia anterior para preservar extremos que ainda possam aparecer
   // na faixa dos sete cartões e limita o cache ao período necessário para esses
   // cartões e para a janela máxima de 96 horas.
-  const retentionStart = addDays(startOfDay(windowStart), -MOVING_HEADER_PAST_DAYS).getTime();
+  const retentionStart = addDays(startOfDay(windowStart), -WEATHER_HISTORY_DAYS).getTime();
   const retentionEnd = new Date(
     weatherDataRequiredEnd().getTime() + 2 * 24 * 60 * 60 * 1000
   ).getTime();
@@ -2355,10 +2346,7 @@ async function loadAutomaticHolidays(location) {
   const dates = new Set();
   if (!SETTINGS.automaticHolidays) return dates;
 
-  const titleCardsEnd = addDays(
-    startOfDay(windowStart),
-    titleHeaderCardCount()
-  );
+  const titleCardsEnd = addDays(titleRangeStart(), titleHeaderCardCount());
   const coveredEnd = new Date(
     Math.max(windowEnd.getTime(), titleCardsEnd.getTime()) - 1
   );
@@ -4403,66 +4391,15 @@ function titleCardGap() {
   return TITLE_CARD_SPACING;
 }
 
-function titleCardRowOffset(cardWidth, cardGap) {
-  if (!rollingToday) return 0;
-  const staticTodayLeft =
-    CANVAS.marginX +
-    titleTodayCardIndex() * (cardWidth + cardGap);
-  const todayBoundaryX =
-    CANVAS.plotLeft +
-    timeToX(addDays(startOfDay(windowStart), 1));
-  // The rendered frame centerline is inset from the card rect on both sides.
-  // Align its right edge (card.right - strokeInset) with local midnight.
-  // Every title card keeps the same timeline speed.
-  return todayBoundaryX + WIDGET_CONTOUR.strokeInset - cardWidth - staticTodayLeft;
-}
-
-function titleHeaderEdgeAlignment(card) {
-  const left = WIDGET_CONTOUR.strokeInset;
-  const right = CANVAS.width - WIDGET_CONTOUR.strokeInset;
-  const visibleCards = Array.from({length:titleHeaderCardCount()},(_,index)=>
-    titleDayCardRect(index)
-  ).filter(rect=>rect.x+rect.width>left&&rect.x<right);
-  if (!visibleCards.length) return 'center';
-  if (Math.abs(card.x-visibleCards[0].x)<1e-8) return 'right';
-  if (Math.abs(card.x-visibleCards.at(-1).x)<1e-8) return 'left';
-  return 'center';
+function titleHeaderEdgeAlignment(index) {
+  return index===0?'right':index===TITLE_CARD_COUNT-1?'left':'center';
 }
 
 function titleDayCardRect(index) {
-  const cardCount = TITLE_CARD_COUNT;
-  const cardGap = titleCardGap();
-  const cardsLeft = CANVAS.marginX;
-  const cardsRight = CANVAS.width - CANVAS.marginX;
-  const cardWidth =
-    (cardsRight - cardsLeft - cardGap * (cardCount - 1)) /
-    cardCount;
-  const rowLeft = cardsLeft + titleCardRowOffset(cardWidth, cardGap);
-
-  // A linha superior do dia atual é um traço centrado na borda,
-  // então os demais quadros sobem metade da espessura para alinhar
-  // seus limites visuais superiores.
-  const titleCardTop =
-    index === titleTodayCardIndex()
-      ? WIDGET_CONTOUR.strokeInset
-      : WIDGET_CONTOUR.strokeInset - DAY_BOUNDARY_LAYOUT_INSET / 2;
-  // O cartão atual termina na mesma altura dos demais. Seu topo lógico
-  // fica 2 px abaixo por causa do contorno branco centrado; reduzir sua
-  // altura preserva o alinhamento externo superior sem encurtar o vão.
-  const titleCardHeight =
-    index === titleTodayCardIndex()
-      ? Math.max(
-          1,
-          TITLE_CARD_HEIGHT - DAY_BOUNDARY_LAYOUT_INSET / 2
-        )
-      : TITLE_CARD_HEIGHT;
-
-  return new Rect(
-    rowLeft + index * (cardWidth + cardGap),
-    titleCardTop,
-    cardWidth,
-    titleCardHeight
-  );
+  const cardGap=titleCardGap(),inset=CANVAS.marginX;
+  const width=(CANVAS.width-2*inset-cardGap*(TITLE_CARD_COUNT-1))/TITLE_CARD_COUNT;
+  return new Rect(inset+index*(width+cardGap),
+    WIDGET_CONTOUR.strokeInset-DAY_BOUNDARY_LAYOUT_INSET/2,width,TITLE_CARD_HEIGHT);
 }
 
 function drawTodayHeaderOutline(ctx) {
@@ -5390,8 +5327,6 @@ function drawCurrentDayFrame(ctx) {
 }
 
 function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
-  const parent=ctx;
-  if(!isSelected){ctx=new DrawContext();ctx.size=new Size(CANVAS.width,CANVAS.height);ctx.opaque=false;ctx.respectScreenScale=false;}
   if(!isSelected&&!sharedBackdropActive){
     const radii={topLeft:slotIndex===0?TITLE_CARD_OUTER_CORNER_RADIUS:0,
       topRight:isLast?TITLE_CARD_OUTER_CORNER_RADIUS:0,bottomLeft:0,bottomRight:0};
@@ -5406,7 +5341,8 @@ function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
     return ink.getImage().ops.splice(-1)[0];
   };
   const isToday=dateKey(date)===dateKey(now);
-  const title=text(fields.headline,new Font('AvenirNextCondensed-Medium',shared.titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
+  const titleSize=slotIndex===0||isLast?shared.titleSize-4:shared.titleSize;
+  const title=text(fields.headline,new Font('AvenirNextCondensed-Medium',titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
   const weekday=text(shortWeekday(date),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   ink.ops=[];
@@ -5420,12 +5356,8 @@ function drawTitleDayCard(ctx,date,card,isSelected,isLast,slotIndex) {
   const weather=ink.getImage();ink.ops=[];
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   ctx.op('header',{rect:card,frame:{x:card.x,y:WIDGET_CONTOUR.strokeInset-DAY_BOUNDARY_LAYOUT_INSET/2,width:card.width,height:TITLE_CARD_HEIGHT},
-    weekday:date.getDay(),slotIndex,edgeAlignment:titleHeaderEdgeAlignment(card),
-    title,word:weekday,number,isToday,twoRows:true,weather,shared});
-  if(!isSelected){
-    const image={...ctx.getImage(),outerClip:dayCardNeighbourClip()};
-    parent.drawImageInRect(image,new Rect(0,0,CANVAS.width,CANVAS.height));
-  }
+    weekday:date.getDay(),slotIndex,edgeAlignment:titleHeaderEdgeAlignment(slotIndex),
+    title,word:weekday,number,isToday,twoRows:true,fixedWeek:true,weather,shared});
 }
 
 function titleDailyTemperatureForDay(date) {

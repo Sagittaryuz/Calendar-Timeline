@@ -521,7 +521,12 @@ function twoRowHeaderPlan(ctx,op){
   const alignedX=box=>alignment==='right'?weather.right-box.right:alignment==='left'?weather.left-box.left:(weather.left+weather.right-box.left-box.right)/2;
   const layoutRelative=alignedX(layoutTitle);
   const commonLeft=Math.min(weather.left,layoutTitle.left+layoutRelative),commonRight=Math.max(weather.right,layoutTitle.right+layoutRelative);
-  const wx=center-(commonLeft+commonRight)/2,tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top;
+  // Fixed edge cards use the inside edge of their slot, leaving the rounded
+  // exterior clear; both rows still share exactly the same text edge.
+  const wx=op.fixedWeek&&alignment==='right'?op.frame.x+op.frame.width-5-weather.right
+    :op.fixedWeek&&alignment==='left'?op.frame.x+5-weather.left
+    :center-(commonLeft+commonRight)/2;
+  const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top;
   const shift=(box,x,y)=>({...box,left:box.left+x,right:box.right+x,top:box.top+y,bottom:box.bottom+y});
   const positionedNumber=shift(number,tx+numberX,top+textY-number.top),positionedInk=shift(numberInk,tx+numberX,top+textY-number.top);
   // Preserve the common text line boxes; today has no decoration or extra reservation.

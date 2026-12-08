@@ -31,8 +31,32 @@ async function main(){
  const noImage=await compile(raw)({...host,loadWidgetBackdrop:()=>null},opts);
  assert.equal(noImage.image.ops[0].type,b.image.ops[0].type,'Prior background remains as offline decode fallback');
 
- for(const key of ['windowStart','windowEnd','focusDate','touchSplit','header','renderedChartRects'])assert.deepEqual(a[key],b[key],key);
+ for(const key of ['windowStart','windowEnd','focusDate','touchSplit','renderedChartRects'])assert.deepEqual(a[key],b[key],key);
  const ops=flatten(b.image),old=flatten(a.image);
+ const expected=['DOM','SEG','TER','QUA','QUI','SEX','SAB'];
+ const shape=model=>model.header.map(({x,y,width,height,edgeAlignment,label,date})=>({x,y,width,height,edgeAlignment,label,date}));
+ assert.deepEqual(b.header.map(v=>v.label),expected);
+ assert.deepEqual(b.header.map(v=>v.edgeAlignment),['right','center','center','center','center','center','left']);
+ const b2=await compile(raw)(host,options(new Date(2026,11,7,9,5),items,{hourlyWeather:weather}));
+ assert.deepEqual(shape(b),shape(b2),'Calendar week stays in the same coordinates when the clock changes');
+ assert.notEqual(b.temporal.midnightX,b2.temporal.midnightX,'Hourly timeline still rolls');
+ const saturday=await compile(raw)(host,options(new Date(2026,11,12,23,59)));
+ const sunday=await compile(raw)(host,options(new Date(2026,11,13,0,0)));
+ assert.equal(saturday.header[0].date,'2026-12-06');
+ assert.equal(saturday.header.at(-1).selected,true);
+ assert.equal(sunday.header[0].date,'2026-12-13');
+ assert.equal(sunday.header[0].selected,true);
+ const metricCtx=new Proxy(createCanvas(1092,510).getContext('2d'),{
+   get(t,k){const v=t[k];return typeof v==='function'?v.bind(t):v},set(t,k,v){t[k]=k==='font'&&typeof v==='object'?v.size+'px Segoe UI':v;return true}
+ });
+ const band=ops.filter(o=>o.type==='header');
+ assert.equal(band.length,7);
+ assert(band[0].title.state.font.size<band[1].title.state.font.size);
+ for(const [index,edge] of [[0,'right'],[6,'left']]){
+   const plan=d.headerPlan(metricCtx,band[index]);
+   assert(Math.abs(plan.title.bounds[edge]-plan.weather.bounds[edge])<1e-6,'Both rows share the '+edge+' edge');
+ }
+
  const slides=ops.filter(o=>o.type==='text'&&o.ink?.overflowRight&&!o.text.startsWith('+'));
  assert(slides.length>=4&&slides.every(o=>o.state.font.name==='SFProText-Medium'&&!o.ink.outline));
  assert(slides.some(o=>o.text.includes('REUNIÃO DE ACOMPANHAMENTO')));
@@ -56,8 +80,8 @@ async function main(){
    const sheet=createCanvas(1160,1190),ctx=sheet.getContext('2d');ctx.fillStyle='#0C1016';ctx.fillRect(0,0,1160,1190);
    ctx.fillStyle='#E8EFF9';ctx.font='600 32px Segoe UI';ctx.fillText('Calendar Timeline',34,49);
    ctx.fillStyle='#A3ACBA';ctx.font='20px Segoe UI';ctx.fillText('SIMULAÇÃO  •  HORÁRIOS E COMPROMISSOS FICTÍCIOS',34,82);
-   ctx.fillText('FUNDO ANTERIOR',34,124);ctx.fillText('FUNDO DO ATIVOS E DOS ANÉIS',34,668);
-   for(const [model,y] of [[b,140],[shared,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
+   ctx.fillText('CABEÇALHO ANTERIOR',34,124);ctx.fillText('SEMANA FIXA  •  DOMINGO A SÁBADO',34,668);
+   for(const [model,y] of [[a,140],[shared,687]]){ctx.save();ctx.beginPath();ctx.roundRect(34,y,1092,480,64);ctx.clip();ctx.drawImage(paint(model.image),34,y,1092,480);ctx.restore();}
    fs.writeFileSync(process.env.CT_PREVIEW,sheet.toBuffer('image/png'));
  }
  console.log('PASS: shared PNG bytes, layer order, fallback, charts, touch split and unchanged weather/agenda.');
