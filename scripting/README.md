@@ -1,3 +1,7 @@
+## Scripting 0.3.131
+
+Linha de virada centralizada entre a base das nuvens e o rotulo 0h, mantendo a posicao horizontal de meia-noite e o mesmo material.
+
 ## Scripting 0.3.130
 
 Moldura movel 1,5 ponto mais alta para alinhar visualmente com os divisores. Sem deslocar textos, divisores ou moldura inferior.

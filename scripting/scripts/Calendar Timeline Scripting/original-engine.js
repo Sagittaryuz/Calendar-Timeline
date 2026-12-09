@@ -9150,16 +9150,28 @@ function weekdayDividerWidth() { return scaleVertical(2.2); }
 function weekdayDividerInset() { return scaleVertical(13); }
 function weekdayDividerColor() { return new Color("#FFFFFF",0.26); }
 
+function timelineDayBoundaryBand() {
+  // Center within the visible gap, not the chart lane boundaries.
+  // Reserve the usual cloud footprint even during clear weather.
+  const scale=timelineCloudScale();
+  const cloudBottom=stripCloudBaseY(stripCloudCenterY(scale),scale);
+  const hourTop=dayChangeLegendCenterY()-bottomHourLegendTextHeight()/2;
+  const center=(cloudBottom+hourTop)/2;
+  const chartLength=timelineChartBottom()-timelineChartTop()-2*weekdayDividerInset();
+  const length=Math.min(chartLength,hourTop-cloudBottom-2*scaleVertical(8));
+  return {top:center-length/2,bottom:center+length/2,length};
+}
+
 function drawTimelineDayBoundariesOnTop(ctx) {
   const width = weekdayDividerWidth();
-  const lineTop = timelineChartTop() + weekdayDividerInset();
-  const lineBottom = timelineChartBottom() - weekdayDividerInset();
+  const band = timelineDayBoundaryBand();
+  if (!(band.length > 0)) return;
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
     ctx.setFillColor(weekdayDividerColor());
-    ctx.fillRect(new Rect(x - width / 2,lineTop,width,Math.max(1,lineBottom-lineTop)));
+    ctx.fillRect(new Rect(x - width / 2,band.top,width,band.length));
   }
 }
 
