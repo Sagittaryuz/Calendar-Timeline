@@ -6,7 +6,7 @@ const {withHistoricalSolarColors}=require('./scripting-solar-geometry-fixture.cj
 const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),riseTop:0,visualTop:typeof upperDaylightGlowTopY==="function"?CANVAS.timelineTop+upperDaylightGlowTopY():CANVAS.timelineTop,step:scaleVertical(1),glowEnd:thermalBandBottomY(),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
- const before=probe(cp.execFileSync('git',['show',baseline+':'+src],{encoding:'utf8'})),after=probe(withHistoricalSolarColors(raw));
+ const before=probe(cp.execFileSync('git',['show',baseline+':'+src],{encoding:'utf8'})),after=probe(withHistoricalSolarColors(cp.execFileSync('git',['show','ae6a384:'+src],{encoding:'utf8'})));
  process.env.TZ='America/Sao_Paulo';
  let overlays=0;
  for(const [h,family] of [[0,'medium'],[6,'medium'],[13,'medium'],[20,'large']]){

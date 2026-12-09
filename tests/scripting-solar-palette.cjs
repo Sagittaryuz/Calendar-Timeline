@@ -37,7 +37,7 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
     assert.equal(strip.color,tick.sun,'Same hues in flat sections of the band and in the Sun');
     const shade=op=>op.type==='fillRect'&&op.state?.fill?.hex===tick.legend&&op.rect.x===strip.x&&op.rect.width===strip.width;
     const rows=composed.filter(shade).sort((a,b)=>a.rect.y-b.rect.y);
-    assert(rows.some(o=>o.rect.y<s.solarY)&&rows.some(o=>o.rect.y>s.solarY),'Hue continues through the astro band');
+    assert(rows.some(o=>o.rect.y<s.timelineY)&&rows.some(o=>o.rect.y>s.timelineY+s.solarY),'Hue continues through the astro band');
     assert(rows.every(o=>o.rect.height<=1),'No solid line');
     assert(composed.some(o=>o.type==='text'&&o.text===tick.hour+'h'&&o.state?.text?.hex===tick.legend),'Rendered label matches scale');
   }

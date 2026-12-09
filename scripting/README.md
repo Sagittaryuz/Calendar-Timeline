@@ -1,3 +1,7 @@
+## Atualização 0.3.117 - fundo contínuo sob os astros
+
+A faixa solar e noturna passa pelo cabeçalho e pela timeline em uma única camada, sem corte na junção. O fundo de reserva também entra gradualmente. A paleta por temperatura não muda.
+
 ## Atualização 0.3.116 - um só gradiente térmico diurno
 
 Sol, brilho da faixa e horas diurnas usam a mesma escala de temperatura da previsão. Laranja forte perto de 30 °C e vermelho vivo nos dias mais quentes. A noite e o fade contínuo permanecem como estavam.

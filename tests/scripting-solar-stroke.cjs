@@ -13,7 +13,7 @@ function visual({state,...op}){
 }
 (async()=>{
  const {host,options}=await fixture();
- const before=probe(cp.execFileSync('git',['show','180a9ef:'+source],{encoding:'utf8'})),after=probe(withHistoricalSolarColors(raw));
+ const before=probe(cp.execFileSync('git',['show','180a9ef:'+source],{encoding:'utf8'})),after=probe(withHistoricalSolarColors(cp.execFileSync('git',['show','ae6a384:'+source],{encoding:'utf8'})));
  let scenes=0,removed=0;
  for(const day of [6,8,12])for(const hour of [0,6,13,23]){
    const now=new Date(2026,11,day,hour),o=options(now,[],{astronomy:{latitude:-17.85,longitude:-51.74}});

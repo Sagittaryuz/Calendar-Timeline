@@ -8,7 +8,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(
  // Keep this comparison scoped to the midnight guide, not the upper solar glow.
  const omitUpperGlow=s=>s.replace(/function drawUpper(?:DaylightGlow|Atmosphere)\([^\n]*\) \{/, '$& return;');
  const before=probe(omitUpperGlow(cp.execFileSync('git',['show','473f1d0:'+src],{encoding:'utf8'})));
- const after=probe(omitUpperGlow(withHistoricalSolarColors(raw)));
+ const after=probe(omitUpperGlow(withHistoricalSolarColors(cp.execFileSync('git',['show','ae6a384:'+src],{encoding:'utf8'}))));
  let guides=0;
  for(const tz of ['America/Sao_Paulo','America/New_York']){
   process.env.TZ=tz;

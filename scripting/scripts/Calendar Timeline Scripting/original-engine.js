@@ -3837,12 +3837,13 @@ async function renderWidget(items, loadError) {
   else {
     drawIOSDarkGradient(contentCtx);
     drawCurrentDaySpecialBackground(contentCtx);
+    drawTimelineFallbackTints(contentCtx);
   }
   const atmosphere = SETTINGS.showSolarGlow ? upperAtmosphereStrips(hourlyWeather) : [];
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop, atmosphere);
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
-  const timeline = await renderTimelinePanel(items, loadError, astroTicks, atmosphere);
+  const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
@@ -4308,12 +4309,26 @@ function timelineBackgroundColorForDate(date, holidayDates = loadResult.holidayD
   return SETTINGS.nonTodayTimelineOverlayColor;
 }
 
-function drawTimelineBackground(ctx, localToTimeline = false) {
+function drawTimelineFallbackTints(ctx) {
+  const top = CANVAS.timelineTop;
+  const feather = scaleVertical(30);
+  const bottom = top + timelineHeight();
   for(let day=startOfDay(windowStart);day<windowEnd;day=addDays(day,1)){
     const end=addDays(day,1),x0=Math.max(0,timeToX(day)),x1=Math.min(timelineWidth(),timeToX(end));
     if(x1<=x0)continue;
-    ctx.setFillColor(new Color(timelineBackgroundColorForDate(day)));
-    ctx.fillRect(new Rect((localToTimeline?0:CANVAS.plotLeft)+x0,localToTimeline?0:CANVAS.timelineTop,x1-x0,timelineHeight()));
+    const ink=timelineBackgroundColorForDate(day);
+    const opaqueTop=Math.min(bottom,Math.ceil(top+feather));
+    for(let y=Math.floor(top);y<opaqueTop;y++){
+      const opacity=thermalSmoothstep((y+.5-top)/feather);
+      if(opacity>0){
+        ctx.setFillColor(new Color(ink,opacity));
+        ctx.fillRect(new Rect(CANVAS.plotLeft+x0,y,x1-x0,1));
+      }
+    }
+    if(bottom>opaqueTop){
+      ctx.setFillColor(new Color(ink));
+      ctx.fillRect(new Rect(CANVAS.plotLeft+x0,opaqueTop,x1-x0,bottom-opaqueTop));
+    }
   }
 }
 
@@ -4478,7 +4493,7 @@ function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
     ctx.flushRects?.();
     ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
-  if(SETTINGS.showSolarGlow)drawWeekdayTransitionGlow(ctx, atmosphere);
+  if(SETTINGS.showSolarGlow)drawWidgetAtmosphere(ctx, atmosphere);
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
@@ -8453,7 +8468,7 @@ function drawTimelineRainOverlay(ctx, weather) {
   }
 }
 
-async function renderTimelinePanel(items, loadError, astroTicks, atmosphere) {
+async function renderTimelinePanel(items, loadError, astroTicks) {
   const labelCtx=new DrawContext();
   labelCtx.size=new Size(timelineWidth(),timelineHeight());
   labelCtx.opaque=false;labelCtx.respectScreenScale=false;
@@ -8465,14 +8480,11 @@ async function renderTimelinePanel(items, loadError, astroTicks, atmosphere) {
   baseCtx.opaque = false;
   baseCtx.respectScreenScale = false;
 
-  // Primeira camada do painel: o background dos dias.
-  if (!sharedBackdropActive) drawTimelineBackground(baseCtx, true);
-
   drawTimelineNightStars(baseCtx);
   drawHourAxis(baseCtx, items);
   // O brilho solar permanece atrás dos charts de agenda.
   if (SETTINGS.showSolarGlow) {
-    drawFixedDaylightGlow(baseCtx, hourlyWeather, atmosphere);
+    drawDaylightEndpointGlow(baseCtx, hourlyWeather);
   }
   if (blurFuture) {
     drawWeatherAlongDivider(baseCtx, hourlyWeather, astroTicks);
@@ -9066,14 +9078,6 @@ function upperDaylightGlowTopY() {
   return weekdayShadeBottom()*weekdayShadeTransition()-CANVAS.timelineTop;
 }
 
-function drawWeekdayTransitionGlow(ctx, strips) {
-  const top=upperDaylightGlowTopY();
-  if(top>=0)return;
-  const fill=ctx.state.fill;
-  drawUpperAtmosphere(ctx,solarLineY(),strips,top,0,CANVAS.plotLeft,CANVAS.timelineTop);
-  ctx.setFillColor(fill);
-}
-
 function upperAtmosphereStrips(weather) {
   const width=timelineWidth(), strips=[];
   const sources=timelineRainSourceHours(weather);
@@ -9096,19 +9100,20 @@ function upperAtmosphereStrips(weather) {
   return strips;
 }
 
-function drawUpperAtmosphere(ctx, lineY, strips, start=0, limit=Infinity, dx=0, dy=0) {
-  const top=upperDaylightGlowTopY();
-  const peak=lineY+scaleVertical(1),span=peak-top;
+function drawWidgetAtmosphere(ctx, strips) {
+  // One backdrop raster, on absolute pixel rows; the panel's top is not
+  // an image edge for this layer. Draw it before the lens, icons and labels.
+  const panelY=CANVAS.timelineTop;
+  const top=panelY+upperDaylightGlowTopY();
+  const peak=panelY+solarLineY()+scaleVertical(1),span=peak-top;
   if(span<=0)return;
-  // Both colors fade into the same background over the same, slightly longer band.
+  const fill=ctx.state.fill;
   const feather=Math.min(span,scaleVertical(22));
-  const glowEnd=thermalBandBottomY();
-  const end=Math.min(glowEnd,limit);
-  for(let y=start;y<end;y+=1){
-    const height=Math.min(1,end-y),mid=y+height/2;
+  const glowEnd=panelY+thermalBandBottomY();
+  for(let y=Math.floor(top);y<glowEnd;y++){
+    const height=Math.min(1,glowEnd-y),mid=y+height/2;
     const v=Math.max(0,Math.min(1,(mid-top)/span));
-    const t=Math.max(0,Math.min(1,(mid-top)/feather));
-    const mask=t*t*(3-2*t);
+    const mask=thermalSmoothstep((mid-top)/feather);
     const daylight=mid<=peak ? (.60+.40*v)*mask
       : Math.pow(Math.max(0,(glowEnd-mid)/Math.max(1,glowEnd-peak)),1.05);
     for(const strip of strips){
@@ -9116,19 +9121,17 @@ function drawUpperAtmosphere(ctx, lineY, strips, start=0, limit=Infinity, dx=0, 
       const opacity=strip.night
         ? .26*mask*(1-v)
         : .78*daylight*strip.strength*SETTINGS.solarGlowIntensity;
+      if(opacity<=0)continue;
       ctx.setFillColor(new Color(strip.night?"#030406":strip.color,opacity));
-      ctx.fillRect(new Rect(dx+strip.x,dy+y,strip.width,height));
+      ctx.fillRect(new Rect(CANVAS.plotLeft+strip.x,y,strip.width,height));
     }
   }
+  ctx.setFillColor(fill);
 }
 
-function drawFixedDaylightGlow(ctx, weather, atmosphere) {
+function drawDaylightEndpointGlow(ctx, weather) {
   const lineY = solarLineY();
   const sources = timelineRainSourceHours(weather);
-  // One pass through the astro band and the lower timeline: no separate
-  // rectangles with extra horizontal overlap or a change in row spacing.
-  drawUpperAtmosphere(ctx,lineY,atmosphere);
-
   for (const interval of visibleDaylightIntervals()) {
     // Somente 06:00 e 18:00 recebem a projeção circular das extremidades.
     for (const endpointX of [interval.x0, interval.x1]) {
