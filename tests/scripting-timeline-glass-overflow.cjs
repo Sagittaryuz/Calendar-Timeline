@@ -1,0 +1,77 @@
+const assert=require('node:assert/strict'), cp=require('node:child_process');
+const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
+process.env.TZ='America/Sao_Paulo';
+const at=(d,h=0)=>new Date(2026,11,d,h);
+const item=(kind,identifier,start,end,extra={})=>({
+  kind,identifier,title:identifier,start,end,color:'#4466EE',...extra
+});
+const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selectedItems,temporal:'));
+(async()=>{
+  const {host,d,options}=await fixture();
+  const old=probe(cp.execFileSync('git',['show','0cce691:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+  const render=probe(raw);
+  const agenda=[
+    ...Array.from({length:7},(_,i)=>item('event','LONG TODAY CHART '+i,at(9,20),at(9,23))),
+    ...Array.from({length:2},(_,i)=>item('reminder','REMINDER '+i,at(9),at(10),{sourceIsAllDay:true})),
+    item('event','BIRTHDAY',at(9),at(10),{isAllDay:true,isBirthday:true}),
+    item('event','TOMORROW',at(10,0),at(10,1))
+  ];
+  for(const now of [at(9,16),at(12,23)]){
+    const config=options(now,agenda);
+    const previous=await old(host,config), current=await render(host,config);
+    assert.deepEqual(current.touchSplit,previous.touchSplit,'Hit areas preserved');
+    assert.deepEqual(current.selected,previous.selected,'Selected items, badge positions and colors preserved');
+    const surfaces=current.image.ops.filter(op=>op.type==='titleGlass');
+    assert.equal(surfaces.length,2,'Two separate frames');
+    assert.deepEqual(surfaces[0],previous.image.ops.find(op=>op.type==='titleGlass'),'Top glass unchanged');
+    const [top,lower]=surfaces;
+    assert.equal(lower.role,'timeline');
+    assert(lower.rect.y>top.rect.y+top.rect.height&&lower.rect.y-top.rect.y-top.rect.height<8);
+    const bottom=lower.rect.y+lower.rect.height;
+    assert(bottom>=current.hourLegend.y+current.hourLegend.height/2);
+    assert(bottom<current.height);
+    assert(lower.rect.width>current.width*.95);
+    if(now.getDate()===9){
+      const {createCanvas}=require('@napi-rs/canvas');
+      const source=createCanvas(current.width,current.height);
+      const sourceCtx=source.getContext('2d');
+      sourceCtx.fillStyle='#0B48DC';
+      sourceCtx.fillRect(0,0,current.width,current.height);
+      const paint=backdrop=>{
+        const target=createCanvas(current.width,current.height);
+        const native=target.getContext('2d');
+        native.fillStyle='#B2680A';
+        native.fillRect(0,0,current.width,current.height);
+        const canvasCtx=new Proxy(native,{get(o,k){
+          if(k==='drawImage')return (v,...a)=>o.drawImage(v.image,...a);
+          const v=o[k];return typeof v==='function'?v.bind(o):v;
+        },set(o,k,v){o[k]=v;return true;}});
+        d.replay(canvasCtx,[{...lower,backdrop}],current.width,current.height,current.width,current.height,()=>null);
+        return (x,y)=>Array.from(native.getImageData(x,y,1,1).data);
+      };
+      const plain=paint(undefined),refracted=paint(source);
+      const mid=Math.round(lower.rect.y+lower.rect.height/2);
+      assert.deepEqual(refracted(Math.round(current.width/2),mid),plain(Math.round(current.width/2),mid),'Solar center is not replaced by the refraction sample');
+      const rim=Math.ceil(lower.rect.x+12);
+      assert.notDeepEqual(refracted(rim,mid),plain(rim,mid),'Lower glass rim samples the backdrop');
+      assert.deepEqual(refracted(0,mid),[178,104,10,255],'Glass stays inside its contour');
+    }
+    const li=current.image.ops.indexOf(lower);
+    assert(current.image.ops.slice(li+1).some(op=>op.image?.ops),'Glass is beneath chart and hour composition');
+    const ops=flatten(current.image), prior=flatten(previous.image);
+    if(now.getDate()!==9)continue;
+    const badges=current.selected.filter(i=>i.isOverflow);
+    assert.deepEqual(badges.map(i=>i.category),['E','L','A']);
+    const chartInk=ops.findLastIndex(o=>o.type==='birthdayTitle'||o.ink?.overflowRight);
+    assert(chartInk>=0);
+    for(const badge of badges){
+      const ix=ops.findIndex(o=>o.type==='text'&&o.text===badge.title);
+      assert(ix>chartInk,'Badge text stays above chart titles: '+badge.title);
+      assert.deepEqual(ops[ix],prior.find(o=>o.type==='text'&&o.text===badge.title),'Badge text geometry and styling preserved');
+      const bg=ops.findIndex(o=>(o.type==='rainbowFrame'||o.type==='translucentChart')&&
+        o.rect.x===badge.badgeRect.x&&o.rect.y===badge.badgeRect.y);
+      assert(bg>=0&&bg<ix,'Badge surface stays under its text');
+    }
+  }
+  console.log('PASS: two frames, preserved upper glass and hit areas, +N E./L./A. above chart titles');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -48,7 +48,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
     const headerOnly=ops=>ops.filter(op=>op!==divider&&(!op.image?.ops||op.rect.y===0)&&
-      op.type!=='weekdayShade'&&!(op.type==='fillRect'&&['FFD000','030406'].includes(op.state.fill.hex))).map(op=>{
+      op.role!=='timeline'&&op.type!=='weekdayShade'&&!(op.type==='fillRect'&&['FFD000','030406'].includes(op.state.fill.hex))).map(op=>{
         if(op.type!=='weekdayShade')return op;
         const {transition,...rest}=op;return rest;
       });
@@ -59,7 +59,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert.equal(groups.length,7);
     assert.deepEqual(divider.headers,groups);
     assert(a.image.ops.indexOf(divider)>a.image.ops.findIndex(o=>o.type==='weekdayShade'));
-    const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass');
+    const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass'&&o.role!=='timeline');
     assert(lensIndex<0||a.image.ops.indexOf(divider)>lensIndex,'Glass must not cover a weekday divider');
     assert(groups.every(op=>a.image.ops.indexOf(divider)<a.image.ops.indexOf(op)));
     // Use deliberately different glyph widths so this tests optical, not grid, spacing.
@@ -76,7 +76,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     }
     const unchanged=withoutDividers.filter(op=>op.type!=='weekdayShade');
     assert.deepEqual(unchanged,headerOnly(previous.image.ops),'Only the shade and dividers change in the header');
-    const lens=a.image.ops.find(op=>op.type==='titleGlass'),g=a.glassWindow;
+    const lens=a.image.ops.find(op=>op.type==='titleGlass'&&op.role!=='timeline'),g=a.glassWindow;
     if(!g){assert(!lens);assert(now.getDay()===6&&now.getHours()===23);continue;}
     assert(lens,now.toISOString());assert.equal(lens.backdrop,b.image.ops[0].image.native);
     assert.equal(a.windowEnd-a.windowStart,86400000);
@@ -121,7 +121,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
         fs.writeFileSync(process.env.GLASS_PREVIEW,crop.toBuffer('image/png'));
       }
       const offline=await render(host,o);
-      assert.equal(flatten(offline.image).find(op=>op.type==='titleGlass').backdrop,undefined);
+      assert.equal(flatten(offline.image).find(op=>op.type==='titleGlass'&&op.role!=='timeline').backdrop,undefined);
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }

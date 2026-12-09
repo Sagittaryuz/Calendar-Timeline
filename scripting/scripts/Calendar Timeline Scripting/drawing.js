@@ -246,7 +246,8 @@ function replayWeekdayDividers(ctx,op){
   ctx.restore();
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth,canvasHeight}){
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth,canvasHeight,role}){
+  const isTimeline=role==='timeline';
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
   trace();ctx.clip();
@@ -259,12 +260,14 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth
       if(w<=0||h<=0)return;
       ctx.save();
       ctx.beginPath();ctx.rect(left,top,w,h);ctx.clip();
+      if(isTimeline)ctx.globalAlpha*=.28;
       ctx.drawImage({image:backdrop},cx*(1-zx),cy*(1-zy),canvasWidth*zx,canvasHeight*zy);
       ctx.restore();
     };
-    const side=Math.min(width*.16,height*.24);
+    // Preserve the lower atmosphere by refracting only a narrow rim.
+    const side=isTimeline?Math.min(width*.045,height*.10):Math.min(width*.16,height*.24);
     const lip=Math.min(height*.15,side);
-    sample(x,y,width,height,1.018,1.035);
+    if(!isTimeline)sample(x,y,width,height,1.018,1.035);
     sample(x,y,side,height,1.14,1.10);
     sample(x+width-side,y,side,height,1.14,1.10);
     sample(x+side,y,width-side*2,lip,1.045,1.20);

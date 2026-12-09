@@ -1,3 +1,7 @@
+## Scripting 0.3.123 - vidro na timeline e indicadores em primeiro plano
+
+Moldura de vidro independente da faixa dos dias ate a regua das horas. O texto de +N fica acima dos charts sem alterar os retangulos.
+
 ## Atualização 0.3.122 - cabeçalho preto e fade mais curto
 
 Fundo preto uniforme atrás dos dias da semana. O gradiente solar e noturno começa abaixo dos quadros, com transição vertical mais curta. A moldura de vidro e os fades laterais permanecem.

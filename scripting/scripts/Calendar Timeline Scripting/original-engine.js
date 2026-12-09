@@ -3830,6 +3830,8 @@ async function renderWidget(items, loadError) {
   const atmosphere = SETTINGS.showSolarGlow ? upperAtmosphereStrips(hourlyWeather) : [];
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop, atmosphere);
 
+  drawTimelineGlassWindow(contentCtx, backdrop);
+
   const astroTicks = weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   const timelineRect = new Rect(
@@ -4449,6 +4451,44 @@ function drawTitleWindow(ctx, backdrop) {
   ctx.flushRects?.();
   ctx.ops.push({type:'titleGlass',path:path.commands,rect:new Rect(x,y,right-x,height),
     backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
+}
+
+function drawTimelineGlassWindow(ctx, backdrop) {
+  const header = titleWindowGeometry() ?? titleDayCardRect(0);
+  const top = header.y + header.height + scaleVertical(3);
+  const legendBottom = CANVAS.timelineTop +
+    bottomLegendTextBottomY(dayChangeLegendCenterY(), bottomHourLegendTextHeight());
+  const inset = WIDGET_CONTOUR.strokeInset + scaleVertical(4);
+  const bottom = Math.min(CANVAS.height - inset, legendBottom + scaleVertical(5));
+  const height = bottom - top;
+  const left = CANVAS.plotLeft + inset;
+  const right = CANVAS.plotRight - inset;
+  if (height <= 0 || right <= left) return;
+
+  const radius = Math.min(scaleVertical(12), height / 2, (right - left) / 2);
+  const leftAt = y => Math.max(left, widgetContourInsetAtY(y, inset));
+  const rightAt = y => Math.min(right, CANVAS.width - widgetContourInsetAtY(y, inset));
+  const topLeft = leftAt(top), topRight = rightAt(top);
+  const path = new Path();
+  path.move(new Point(topLeft + radius, top));
+  path.addLine(new Point(topRight - radius, top));
+  appendContourArc(path, topRight - radius, top + radius, radius, radius, -Math.PI / 2, 0);
+  const divisions = 48;
+  for (let i = 1; i <= divisions; i++) {
+    const y = top + radius + (height - radius) * i / divisions;
+    path.addLine(new Point(rightAt(y), y));
+  }
+  path.addLine(new Point(leftAt(bottom), bottom));
+  for (let i = divisions - 1; i >= 0; i--) {
+    const y = top + radius + (height - radius) * i / divisions;
+    path.addLine(new Point(leftAt(y), y));
+  }
+  appendContourArc(path, topLeft + radius, top + radius, radius, radius, Math.PI, Math.PI * 1.5);
+  path.closeSubpath();
+  ctx.flushRects?.();
+  ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
+    rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,
+    canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
@@ -8548,15 +8588,18 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
     const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
     for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");
-    for(const item of items.filter(item=>item.isOverflow)) drawTimelineOverflowBadge(foreground,item);
+    const overflowBadges = items.filter(item => item.isOverflow);
+    for (const item of overflowBadges) drawTimelineOverflowBadgeSurface(foreground, item);
     for(const item of timelineItemsStartingToday(birthdays)){
       paintBirthday(todayLabels,item,"content");
       titleGroups.push({item,ops:todayLabels.ops.splice(0)});
     }
-    // Ink for the current date stays above every future chart, title and
-    // counter. Among today's titles the earlier start is painted last.
+    // Current-day titles stay above future charts and titles.
+    // Among today's titles the earlier start is painted last.
     foreground.flushRects();
     for(const group of todayTimelineTitlePaintOrder(titleGroups))foreground.ops.push(...group.ops);
+    // Badge text has its own top pass so long titles cannot hide the count.
+    for (const item of overflowBadges) drawTimelineOverflowBadgeText(foreground, item);
   }
   drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);
@@ -11557,7 +11600,7 @@ function timelineOverflowOverlay(marker, charts) {
   return best;
 }
 
-function drawTimelineOverflowBadge(ctx, item) {
+function drawTimelineOverflowBadgeSurface(ctx, item) {
   const rect = item.badgeRect;
   const birthday = item.category === "A";
   if (birthday) {
@@ -11566,6 +11609,11 @@ function drawTimelineOverflowBadge(ctx, item) {
   } else {
     drawTimelineBar(ctx, rect, new Color(item.colorRuns[0].color), item);
   }
+}
+
+function drawTimelineOverflowBadgeText(ctx, item) {
+  const rect = item.badgeRect;
+  const birthday = item.category === "A";
   const pad = scaleVertical(3);
   const insetY = scaleVertical(2);
   ctx.drawChartText(item.title,
