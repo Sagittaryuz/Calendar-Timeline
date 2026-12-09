@@ -137,6 +137,14 @@ const SETTINGS = {
 };
 
 
+// One absolute Celsius scale: no special hue just because it is noon.
+const SOLAR_TEMPERATURE_STOPS = [
+  [16, "#FFF1C0"], [22, "#FFE77A"], [26, "#FFD140"],
+  [28, "#FFAD24"], [29, "#FF9412"], [30, "#FF8008"],
+  [31, "#FF6907"], [32, "#FF530D"], [34, "#FF3D19"],
+  [35, "#FA2518"], [37, "#F21B19"],
+];
+
 const THERMAL_COLOR_STOPS = [
   [15, "#1261C9"],
   [18, "#0A84FF"],
@@ -3830,10 +3838,11 @@ async function renderWidget(items, loadError) {
     drawIOSDarkGradient(contentCtx);
     drawCurrentDaySpecialBackground(contentCtx);
   }
-  drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
+  const atmosphere = SETTINGS.showSolarGlow ? upperAtmosphereStrips(hourlyWeather) : [];
+  drawDatePanel(contentCtx, loadResult.holidayDates, backdrop, atmosphere);
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
-  const timeline = await renderTimelinePanel(items, loadError, astroTicks);
+  const timeline = await renderTimelinePanel(items, loadError, astroTicks, atmosphere);
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
@@ -4446,7 +4455,7 @@ function weekdayShadeBottom() {
   return Math.min(CANVAS.timelineTop,first.y+first.height+scaleVertical(12));
 }
 
-function drawDatePanel(ctx, holidayDates, backdrop) {
+function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
   // A área do título agora é uma faixa compacta de previsão. O restante
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
   const cardCount = titleHeaderCardCount();
@@ -4469,7 +4478,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
     ctx.flushRects?.();
     ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
-  if(SETTINGS.showSolarGlow)drawWeekdayTransitionGlow(ctx);
+  if(SETTINGS.showSolarGlow)drawWeekdayTransitionGlow(ctx, atmosphere);
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
@@ -6944,6 +6953,7 @@ function drawBottomHourLegend(ctx) {
   const bottomY = bottomLegendTextBottomY(centerY, hourTextHeight);
   // A fonte permanece exatamente a mesma do widget de 24 horas.
   const hourFontSize = hourLegendFontSize();
+  const sources = timelineRainSourceHours(hourlyWeather);
 
   ctx.setTextAlignedCenter();
   for (const tick of hourTicks()) {
@@ -6960,7 +6970,7 @@ function drawBottomHourLegend(ctx) {
     const labelColor = isSecondaryNightHour
       ? secondaryNightLegendColor()
       : isDaylightHour
-        ? daylightHourColor(tick)
+        ? daylightHourColor(tick, sources)
         : Color.white();
 
     ctx.setFont(labelFont);
@@ -7639,6 +7649,20 @@ function drawWeatherEclipseIcon(
   ctx.strokeEllipse(sunRect);
 }
 
+function solarTemperatureColor(temperature) {
+  const value = finiteWeatherNumber(temperature);
+  if (value === null) return "#FFD000";
+  const stops = SOLAR_TEMPERATURE_STOPS;
+  if (value <= stops[0][0]) return stops[0][1];
+  for (let i = 1; i < stops.length; i++) {
+    const [end, hot] = stops[i];
+    if (value > end) continue;
+    const [start, cool] = stops[i - 1];
+    return interpolateHexColor(cool, hot, (value - start) / (end - start));
+  }
+  return stops[stops.length - 1][1];
+}
+
 function timelineAstroPalette(temperature, moon) {
   // Atmospheric hues only: no false-colour rainbow on a celestial body.
   const heat = temperature == null ? 0.40 : Math.max(0, Math.min(1, (temperature - 12) / 26));
@@ -7648,13 +7672,8 @@ function timelineAstroPalette(temperature, moon) {
       shadow: interpolateHexColor("#232F42", "#3D342F", heat),
     };
   }
-  const ramp = (cool, warm, hot) => heat < 0.58
-    ? interpolateHexColor(cool, warm, heat / 0.58)
-    : interpolateHexColor(warm, hot, (heat - 0.58) / 0.42);
-  return {
-    core: ramp("#FFF1C0", "#FFC344", "#FF5C34"),
-    rays: ramp("#E5B362", "#F7A336", "#DC452A"),
-  };
+  const core = solarTemperatureColor(temperature);
+  return { core, rays: interpolateHexColor(core, "#681C10", 0.13) };
 }
 
 function timelineSunRadius(size) { return size / 2; }
@@ -8434,7 +8453,7 @@ function drawTimelineRainOverlay(ctx, weather) {
   }
 }
 
-async function renderTimelinePanel(items, loadError, astroTicks) {
+async function renderTimelinePanel(items, loadError, astroTicks, atmosphere) {
   const labelCtx=new DrawContext();
   labelCtx.size=new Size(timelineWidth(),timelineHeight());
   labelCtx.opaque=false;labelCtx.respectScreenScale=false;
@@ -8453,7 +8472,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   drawHourAxis(baseCtx, items);
   // O brilho solar permanece atrás dos charts de agenda.
   if (SETTINGS.showSolarGlow) {
-    drawFixedDaylightGlow(baseCtx, hourlyWeather);
+    drawFixedDaylightGlow(baseCtx, hourlyWeather, atmosphere);
   }
   if (blurFuture) {
     drawWeatherAlongDivider(baseCtx, hourlyWeather, astroTicks);
@@ -9047,16 +9066,17 @@ function upperDaylightGlowTopY() {
   return weekdayShadeBottom()*weekdayShadeTransition()-CANVAS.timelineTop;
 }
 
-function drawWeekdayTransitionGlow(ctx) {
+function drawWeekdayTransitionGlow(ctx, strips) {
   const top=upperDaylightGlowTopY();
   if(top>=0)return;
   const fill=ctx.state.fill;
-  drawUpperAtmosphere(ctx,solarLineY(),top,0,CANVAS.plotLeft,CANVAS.timelineTop);
+  drawUpperAtmosphere(ctx,solarLineY(),strips,top,0,CANVAS.plotLeft,CANVAS.timelineTop);
   ctx.setFillColor(fill);
 }
 
-function upperAtmosphereStrips() {
+function upperAtmosphereStrips(weather) {
   const width=timelineWidth(), strips=[];
+  const sources=timelineRainSourceHours(weather);
   let rightmost=0;
   for(const interval of visibleDaylightIntervals()) {
     const left=Math.max(rightmost,0,interval.x0),right=Math.min(width,interval.x1);
@@ -9064,7 +9084,11 @@ function upperAtmosphereStrips() {
     if(left>rightmost)strips.push({x:rightmost,width:left-rightmost,night:true});
     for(const slice of daylightSlices(interval)){
       const l=Math.max(left,slice.x),r=Math.min(right,slice.x+slice.width);
-      if(r>l)strips.push({x:l,width:r-l,night:false,strength:slice.daylightStrength});
+      if(r>l) {
+        const temperature=temperatureAtTimestamp(sources,+timelineDateAtX((l+r)/2))?.temperature;
+        strips.push({x:l,width:r-l,night:false,strength:slice.daylightStrength,
+          color:solarTemperatureColor(temperature)});
+      }
     }
     rightmost=right;
   }
@@ -9072,7 +9096,7 @@ function upperAtmosphereStrips() {
   return strips;
 }
 
-function drawUpperAtmosphere(ctx, lineY, start=0, limit=Infinity, dx=0, dy=0) {
+function drawUpperAtmosphere(ctx, lineY, strips, start=0, limit=Infinity, dx=0, dy=0) {
   const top=upperDaylightGlowTopY();
   const peak=lineY+scaleVertical(1),span=peak-top;
   if(span<=0)return;
@@ -9080,7 +9104,6 @@ function drawUpperAtmosphere(ctx, lineY, start=0, limit=Infinity, dx=0, dy=0) {
   const feather=Math.min(span,scaleVertical(22));
   const glowEnd=thermalBandBottomY();
   const end=Math.min(glowEnd,limit);
-  const strips=upperAtmosphereStrips();
   for(let y=start;y<end;y+=1){
     const height=Math.min(1,end-y),mid=y+height/2;
     const v=Math.max(0,Math.min(1,(mid-top)/span));
@@ -9093,22 +9116,23 @@ function drawUpperAtmosphere(ctx, lineY, start=0, limit=Infinity, dx=0, dy=0) {
       const opacity=strip.night
         ? .26*mask*(1-v)
         : .78*daylight*strip.strength*SETTINGS.solarGlowIntensity;
-      ctx.setFillColor(new Color(strip.night?"#030406":"#FFD000",opacity));
+      ctx.setFillColor(new Color(strip.night?"#030406":strip.color,opacity));
       ctx.fillRect(new Rect(dx+strip.x,dy+y,strip.width,height));
     }
   }
 }
 
-function drawFixedDaylightGlow(ctx, weather) {
+function drawFixedDaylightGlow(ctx, weather, atmosphere) {
   const lineY = solarLineY();
+  const sources = timelineRainSourceHours(weather);
   // One pass through the astro band and the lower timeline: no separate
   // rectangles with extra horizontal overlap or a change in row spacing.
-  drawUpperAtmosphere(ctx,lineY);
+  drawUpperAtmosphere(ctx,lineY,atmosphere);
 
   for (const interval of visibleDaylightIntervals()) {
     // Somente 06:00 e 18:00 recebem a projeção circular das extremidades.
     for (const endpointX of [interval.x0, interval.x1]) {
-      const visibility = 1;
+      const temperature = temperatureAtTimestamp(sources, +timelineDateAtX(endpointX))?.temperature;
       for (const [radius, opacity] of [
         [scaleVertical(12), 0.10],
         [scaleVertical(8), 0.18],
@@ -9116,10 +9140,10 @@ function drawFixedDaylightGlow(ctx, weather) {
       ]) {
         ctx.setFillColor(
           new Color(
-            "#FFD000",
+            solarTemperatureColor(temperature),
             Math.min(
               1,
-              opacity * visibility * SETTINGS.solarGlowIntensity
+              opacity * SETTINGS.solarGlowIntensity
             )
           )
         );
@@ -10700,22 +10724,9 @@ function hourGridLineColor(tick) {
     : new Color("#3A3A3C", 0.55);
 }
 
-function daylightHourColor(tick) {
-  const hour = tick.getHours() + tick.getMinutes() / 60;
-  const strength = daylightStrengthAtHour(hour);
-  const edgeStrength = 0.28;
-  const peakProgress = Math.max(
-    0,
-    Math.min(1, (strength - edgeStrength) / (1 - edgeStrength))
-  );
-  return new Color(
-    interpolateHexColor(
-      SETTINGS.daylightEdgeColor,
-      SETTINGS.daylightPeakColor,
-      peakProgress
-    ),
-    1.0
-  );
+function daylightHourColor(tick, sources) {
+  const temperature = temperatureAtTimestamp(sources, +tick)?.temperature;
+  return new Color(solarTemperatureColor(temperature), 1);
 }
 
 function isSecondaryNightLegendHour(hour) {

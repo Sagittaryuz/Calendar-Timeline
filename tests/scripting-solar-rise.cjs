@@ -2,10 +2,20 @@ const assert=require('node:assert/strict'),cp=require('node:child_process');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 const src='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const baseline='d26f71a';
+// Keep the historical geometry test independent of the newer color scale.
+const oldColors=cp.execFileSync('git',['show','665ce91:' + src],{encoding:'utf8'});
+function withHistoricalSolarColors(source){
+  for(const name of ['timelineAstroPalette','daylightHourColor']){
+    const start='function '+name+'(';
+    const block=s=>s.slice(s.indexOf(start),s.indexOf('\n}',s.indexOf(start))+2);
+    source=source.replace(block(source),block(oldColors));
+  }
+  return source;
+}
 const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),riseTop:0,visualTop:typeof upperDaylightGlowTopY==="function"?CANVAS.timelineTop+upperDaylightGlowTopY():CANVAS.timelineTop,step:scaleVertical(1),glowEnd:thermalBandBottomY(),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
- const before=probe(cp.execFileSync('git',['show',baseline+':'+src],{encoding:'utf8'})),after=probe(raw);
+ const before=probe(cp.execFileSync('git',['show',baseline+':'+src],{encoding:'utf8'})),after=probe(withHistoricalSolarColors(raw));
  process.env.TZ='America/Sao_Paulo';
  let overlays=0;
  for(const [h,family] of [[0,'medium'],[6,'medium'],[13,'medium'],[20,'large']]){

@@ -1,3 +1,7 @@
+## Atualização 0.3.116 - um só gradiente térmico diurno
+
+Sol, brilho da faixa e horas diurnas usam a mesma escala de temperatura da previsão. Laranja forte perto de 30 °C e vermelho vivo nos dias mais quentes. A noite e o fade contínuo permanecem como estavam.
+
 ## Atualização 0.3.115 - luz contínua na faixa dos astros
 
 O degradê solar usa a mesma pintura acima e abaixo dos astros, sem a emenda onde começavam as antigas faixas sobrepostas. A borda superior, o fundo noturno e os ícones ficam como estavam.
