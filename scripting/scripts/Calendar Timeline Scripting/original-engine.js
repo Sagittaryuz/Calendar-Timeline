@@ -476,7 +476,7 @@ const CANVAS = {
   headerHeight: scaleVertical(128),
   // Layout full-bleed: as margens externas anteriores foram incorporadas
   // à área útil, horizontal e verticalmente, sem alterar a proporção.
-  marginX: assetsWidgetSideInset(),
+  marginX: compactAssetsSideInset(),
   plotLeft: timelinePlotInset(),
   plotRight: 1092 - timelinePlotInset(),
   // Coordenadas verticais mapeadas para a caixa completa do widget.
@@ -4460,19 +4460,18 @@ function timelineGlassContourInset() {
   return WIDGET_CONTOUR.strokeInset + scaleVertical(4);
 }
 
-// Ativos 0.2.71 (popular-scripting/draw.js, 22d27b65): the medium
-// widget centers 304 design points, capped at 1x with 12/16 pt reserved.
-function assetsWidgetSideInset() {
+// Match the physical margin of the compact (2x2) Ativos widget, not
+// the centered 304 pt block of its medium layout. Screen calibration:
+// the row dividers start about 27-28 pixels in from the compact widget
+// at 3x scale; the medium Timeline must reserve the same ~9 points.
+function compactAssetsSideInset() {
   const size = options.displaySize;
-  if (!size || size.family !== 'systemMedium' || !(size.width > 12) || !(size.height > 16)) return 0;
-  const {width,height} = size;
-  const contentWidth = 304, contentHeight = 146;
-  const scale = Math.min(1, (width - 12) / contentWidth, (height - 16) / contentHeight);
-  return (width - contentWidth * scale) / 2 * 1092 / width;
+  if (!size || size.family !== 'systemMedium' || !Number.isFinite(size.width) || size.width <= 18) return 0;
+  return 9 * 1092 / size.width;
 }
 
 function timelineGlassSideInset() {
-  return assetsWidgetSideInset() || timelineGlassContourInset() + scaleVertical(9);
+  return compactAssetsSideInset() || timelineGlassContourInset() + scaleVertical(9);
 }
 
 function timelinePlotInset() {

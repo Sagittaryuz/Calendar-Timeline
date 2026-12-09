@@ -95,13 +95,13 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
       assert(bg>=0&&bg<ix,'Badge surface stays under its text');
     }
   }
-  for(const [width,height] of [[364,170],[360,169],[310,145]]){
+  for(const [width,height] of [[349.33,163.67],[364,170],[360,169],[310,145]]){
     const model=await render(host,options(at(9,13),[],{displaySize:{width,height,family:'systemMedium'}}));
-    const assetsWidth=304*Math.min(1,(width-12)/304,(height-16)/146);
-    const margin=(width-assetsWidth)/2;
+    const margin=9;
     const lower=flatten(model.image).find(op=>op.role==='timeline');
     const toPoints=x=>x*width/model.width;
-    assert(Math.abs(toPoints(lower.rect.x)-margin)<1e-8,'Frame matches the Ativos widget margin');
+    assert(Math.abs(toPoints(lower.rect.x)-margin)<1e-8,'Frame matches the physical margin of compact Ativos');
+    assert(Math.abs(3*toPoints(lower.rect.x)-28)<=1,'Within one screenshot pixel of the Ativos divider');
     assert(Math.abs(toPoints(model.header[0].x)-margin)<1e-8,'Sunday starts on the same margin');
     const last=model.header.at(-1);
     assert(Math.abs(width-toPoints(last.x+last.width)-margin)<1e-8,'Saturday ends on the same margin');

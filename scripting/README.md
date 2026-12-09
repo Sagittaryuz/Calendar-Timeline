@@ -1,3 +1,7 @@
+## Scripting 0.3.127
+
+A margem de referencia e a do Ativos compacto 2x2, medida na tela do iPhone: cerca de 9 pontos por lado. A largura do widget medio nao aumenta essa margem.
+
 ## Scripting 0.3.126
 
 No tamanho medio, os quadros e a moldura inferior seguem a margem do Ativos calculada para o tamanho real. A timeline mantem uma folga interna sem alterar altura ou duracao.
