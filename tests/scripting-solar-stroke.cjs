@@ -2,16 +2,7 @@ const assert=require('node:assert/strict'),cp=require('node:child_process');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
 const source='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
-// Keep the historical geometry test independent of the newer color scale.
-const oldColors=cp.execFileSync('git',['show','665ce91:' + source],{encoding:'utf8'});
-function withHistoricalSolarColors(source){
-  for(const name of ['timelineAstroPalette','daylightHourColor']){
-    const start='function '+name+'(';
-    const block=s=>s.slice(s.indexOf(start),s.indexOf('\n}',s.indexOf(start))+2);
-    source=source.replace(block(source),block(oldColors));
-  }
-  return source;
-}
+const {withHistoricalSolarColors}=require('./scripting-solar-geometry-fixture.cjs');
 const probe=s=>compile(s.replace('return {temporal:', 'return {solarY:solarLineY(),solarWidth:solarLineThickness(),temporal:'));
 function visual({state,...op}){
  if(!state)return op;

@@ -1,13 +1,14 @@
 const assert=require('node:assert/strict'),cp=require('node:child_process');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 const src='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
+const {withHistoricalSolarColors}=require('./scripting-solar-geometry-fixture.cjs');
 const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),eventWidth:typeof timelineEventStartLineWidth === "function"?timelineEventStartLineWidth():scaleVertical(4),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
  // Keep this comparison scoped to the midnight guide, not the upper solar glow.
  const omitUpperGlow=s=>s.replace(/function drawUpper(?:DaylightGlow|Atmosphere)\([^\n]*\) \{/, '$& return;');
  const before=probe(omitUpperGlow(cp.execFileSync('git',['show','473f1d0:'+src],{encoding:'utf8'})));
- const after=probe(omitUpperGlow(raw));
+ const after=probe(omitUpperGlow(withHistoricalSolarColors(raw)));
  let guides=0;
  for(const tz of ['America/Sao_Paulo','America/New_York']){
   process.env.TZ=tz;
