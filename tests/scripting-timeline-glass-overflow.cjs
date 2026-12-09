@@ -9,6 +9,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
 (async()=>{
   const {host,d,options}=await fixture();
   const old=probe(cp.execFileSync('git',['show','0cce691:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+  const priorFrame=probe(cp.execFileSync('git',['show','c443271:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const render=probe(raw);
   const agenda=[
     ...Array.from({length:7},(_,i)=>item('event','LONG TODAY CHART '+i,at(9,20),at(9,23))),
@@ -26,6 +27,11 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert.deepEqual(surfaces[0],previous.image.ops.find(op=>op.type==='titleGlass'),'Top glass unchanged');
     const [top,lower]=surfaces;
     assert.equal(lower.role,'timeline');
+    const prevLower=(await priorFrame(host,config)).image.ops.find(op=>op.role==='timeline');
+    assert(lower.rect.x>prevLower.rect.x+5);
+    assert(Math.abs(lower.rect.x*2+lower.rect.width-current.width)<1e-6);
+    assert.equal(lower.rect.y,prevLower.rect.y);
+    assert.equal(lower.rect.height,prevLower.rect.height);
     assert(lower.rect.y>top.rect.y+top.rect.height&&lower.rect.y-top.rect.y-top.rect.height<8);
     const bottom=lower.rect.y+lower.rect.height;
     assert(bottom>=current.hourLegend.y+current.hourLegend.height/2);

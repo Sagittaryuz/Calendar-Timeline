@@ -1,3 +1,7 @@
+## Scripting 0.3.124
+
+Mais margem nas duas laterais da moldura inferior, sem alterar sua altura.
+
 ## Scripting 0.3.123 - vidro na timeline e indicadores em primeiro plano
 
 Moldura de vidro independente da faixa dos dias ate a regua das horas. O texto de +N fica acima dos charts sem alterar os retangulos.

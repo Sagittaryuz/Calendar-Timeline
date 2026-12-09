@@ -4461,8 +4461,9 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   const inset = WIDGET_CONTOUR.strokeInset + scaleVertical(4);
   const bottom = Math.min(CANVAS.height - inset, legendBottom + scaleVertical(5));
   const height = bottom - top;
-  const left = CANVAS.plotLeft + inset;
-  const right = CANVAS.plotRight - inset;
+  const sideInset = inset + scaleVertical(9);
+  const left = CANVAS.plotLeft + sideInset;
+  const right = CANVAS.plotRight - sideInset;
   if (height <= 0 || right <= left) return;
 
   const radius = Math.min(scaleVertical(12), height / 2, (right - left) / 2);
