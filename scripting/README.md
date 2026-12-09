@@ -1,3 +1,7 @@
+## Atualização 0.3.115 - luz contínua na faixa dos astros
+
+O degradê solar usa a mesma pintura acima e abaixo dos astros, sem a emenda onde começavam as antigas faixas sobrepostas. A borda superior, o fundo noturno e os ícones ficam como estavam.
+
 ## Atualização 0.3.114 - transição única para dia e noite
 
 Preto e amarelo entram a partir da mesma altura, com uma faixa de transição um pouco mais longa para baixo. Cada trecho usa só a sua cor, sem sobreposição entre dia e noite.

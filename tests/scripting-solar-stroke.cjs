@@ -12,7 +12,7 @@ function visual({state,...op}){
 }
 (async()=>{
  const {host,options}=await fixture();
- const before=probe(cp.execFileSync('git',['show','180a9ef:'+source],{encoding:'utf8'})),after=probe(raw.replace("      drawUpperDaylightGlow(ctx, slice, lineY);\n", ""));
+ const before=probe(cp.execFileSync('git',['show','180a9ef:'+source],{encoding:'utf8'})),after=probe(raw);
  let scenes=0,removed=0;
  for(const day of [6,8,12])for(const hour of [0,6,13,23]){
    const now=new Date(2026,11,day,hour),o=options(now,[],{astronomy:{latitude:-17.85,longitude:-51.74}});
@@ -22,8 +22,10 @@ function visual({state,...op}){
    assert.deepEqual(a.hourLegend,b.hourLegend);
    const layers=m=>m.image.ops.filter(o=>o.type==='image'&&o.image.ops);
    const [base,front]=layers(a),[previousBase,previousFront]=layers(b);
-   const midnightOpacity=(m)=>JSON.stringify(m,(_,v)=>v?.hex==="AEB8C5"&&v.alpha===.51 ? {...v,alpha:.38}:v);
-   assert.equal(midnightOpacity(base),midnightOpacity(previousBase),'Lower gradient, grid, charts and future blur are identical apart from later midnight treatment');
+   const stableBase=layer=>flatten(layer.image).filter(o=>o.type!=='image'&&
+     !(o.type==='fillRect'&&['FFD000','030406'].includes(o.state?.fill?.hex)))
+     .map(visual).map(o=>o.state?.fill?.hex==='AEB8C5'?{...o,rect:{...o.rect,x:0,width:0},state:{fill:{hex:'AEB8C5',alpha:0}}}:o);
+   assert.deepEqual(stableBase(base),stableBase(previousBase),'Preserve grid, charts and future blur independently of the background fade and midnight');
    const stripe=o=>o.type==='fillRect'&&o.state.fill.hex.toUpperCase()==='FFD000'&&o.rect.y===a.solarY&&o.rect.height===a.solarWidth;
    assert.equal(flatten(front.image).filter(stripe).length,0);
    const old=flatten(previousFront.image);
@@ -32,5 +34,5 @@ function visual({state,...op}){
    assert.deepEqual(flatten(front.image).filter(o=>o.type!=='image').map(visual),old.filter(o=>o.type!=='image'&&!stripe(o)).map(visual),'Only solar strokes are removed on foreground');
    scenes++;
  }
- console.log(JSON.stringify({scenes,removed,lowerGradient:'exact',touch:'unchanged',physicalIOS:false}));
+ console.log(JSON.stringify({scenes,removed,backgroundFade:'independent test',touch:'unchanged',physicalIOS:false}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

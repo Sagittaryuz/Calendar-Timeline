@@ -9074,20 +9074,25 @@ function upperAtmosphereStrips() {
 
 function drawUpperAtmosphere(ctx, lineY, start=0, limit=Infinity, dx=0, dy=0) {
   const top=upperDaylightGlowTopY();
-  const bottom=lineY+scaleVertical(1),span=bottom-top;
+  const peak=lineY+scaleVertical(1),span=peak-top;
   if(span<=0)return;
   // Both colors fade into the same background over the same, slightly longer band.
   const feather=Math.min(span,scaleVertical(22));
-  const end=Math.min(bottom,limit);
+  const glowEnd=thermalBandBottomY();
+  const end=Math.min(glowEnd,limit);
   const strips=upperAtmosphereStrips();
   for(let y=start;y<end;y+=1){
-    const height=Math.min(1,end-y),v=(y+height/2-top)/span;
-    const t=Math.max(0,Math.min(1,(y+height/2-top)/feather));
+    const height=Math.min(1,end-y),mid=y+height/2;
+    const v=Math.max(0,Math.min(1,(mid-top)/span));
+    const t=Math.max(0,Math.min(1,(mid-top)/feather));
     const mask=t*t*(3-2*t);
+    const daylight=mid<=peak ? (.60+.40*v)*mask
+      : Math.pow(Math.max(0,(glowEnd-mid)/Math.max(1,glowEnd-peak)),1.05);
     for(const strip of strips){
+      if(strip.night&&v>=1)continue;
       const opacity=strip.night
-        ?.26*mask*(1-v)
-        :.78*(.60+.40*v)*mask*strip.strength*SETTINGS.solarGlowIntensity;
+        ? .26*mask*(1-v)
+        : .78*daylight*strip.strength*SETTINGS.solarGlowIntensity;
       ctx.setFillColor(new Color(strip.night?"#030406":"#FFD000",opacity));
       ctx.fillRect(new Rect(dx+strip.x,dy+y,strip.width,height));
     }
@@ -9096,49 +9101,11 @@ function drawUpperAtmosphere(ctx, lineY, start=0, limit=Infinity, dx=0, dy=0) {
 
 function drawFixedDaylightGlow(ctx, weather) {
   const lineY = solarLineY();
-  // O brilho chega até a base da faixa térmica, ficando atrás das
-  // temperaturas, do preenchimento e da curva desenhados depois.
-  const glowEndY = thermalBandBottomY();
+  // One pass through the astro band and the lower timeline: no separate
+  // rectangles with extra horizontal overlap or a change in row spacing.
   drawUpperAtmosphere(ctx,lineY);
 
   for (const interval of visibleDaylightIntervals()) {
-    // A luz solar é uniforme em relação às nuvens. Mantém apenas a
-    // progressão natural do amanhecer ao meio-dia e ao entardecer.
-    const slices = daylightSlices(interval);
-    if (slices.length === 0) continue;
-
-    // A irradiação amarela não sofre mais atenuação pela nebulosidade.
-    for (const slice of slices) {
-      // Uma faixa de um pixel por vez, sem sobreposição, mantém o
-      // gradiente contínuo e elimina as bordas horizontais.
-      for (
-        let y = lineY + scaleVertical(1);
-        y < glowEndY;
-        y += scaleVertical(1)
-      ) {
-        const verticalProgress =
-          (y - lineY) / Math.max(1, glowEndY - lineY);
-        const verticalStrength = Math.pow(
-          Math.max(0, 1 - verticalProgress),
-          1.05
-        );
-        const opacity =
-          0.78 *
-          verticalStrength *
-          slice.daylightStrength *
-          SETTINGS.solarGlowIntensity;
-        ctx.setFillColor(
-          new Color("#FFD000", Math.min(0.92, opacity))
-        );
-        ctx.fillRect(
-          new Rect(slice.x, y, slice.width + 1, 1)
-        );
-      }
-
-      // O gradiente contínuo fornece a intensidade abaixo da linha, sem
-      // retângulos sobrepostos com bordas rígidas.
-    }
-
     // Somente 06:00 e 18:00 recebem a projeção circular das extremidades.
     for (const endpointX of [interval.x0, interval.x1]) {
       const visibility = 1;
