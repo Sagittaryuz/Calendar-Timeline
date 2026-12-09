@@ -95,7 +95,7 @@ export class DrawContext {
     this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,
       ink:{color:'#334155',overflowRight:true,surfaceRightX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
-  drawTranslucentChart(rect,radius,fill){this.op('translucentChart',{rect,radius,fill});}
+  drawTranslucentChart(rect,radius,bands){this.op('translucentChart',{rect,radius,bands});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
@@ -130,7 +130,18 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='translucentChart'){
       const {x,y,width,height}=op.rect;
       ctx.save();ctx.beginPath();rainbowRoundedPath(ctx,x,y,width,height,Math.min(op.radius,width/2,height/2));
-      ctx.fillStyle=op.fill.css();ctx.fill();ctx.restore();
+      if(op.bands.length===1){ctx.fillStyle=op.bands[0].fill.css();ctx.fill();}
+      else{
+        ctx.clip();
+        const total=op.bands.reduce((n,band)=>n+band.count,0);
+        let done=0;
+        for(const band of op.bands){
+          const left=x+width*done/total;done+=band.count;
+          const right=x+width*done/total;
+          ctx.fillStyle=band.fill.css();ctx.fillRect(left,y,right-left,height);
+        }
+      }
+      ctx.restore();
     }
     else if(op.type==='fillRect'||op.type==='strokeRect')ctx[op.type](r.x,r.y,r.width,r.height);
     else if(op.type==='fillEllipse'||op.type==='strokeEllipse'){

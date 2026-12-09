@@ -1,17 +1,18 @@
 
 const assert=require('node:assert/strict'),cp=require('node:child_process');
+const {createCanvas}=require('@napi-rs/canvas');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
-const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selectedItems,edges:selectedItems.filter(i=>i.isOverflow).map(i=>({left:timeToX(i.overflowDayStart)+timelineDayBoundaryGap(),right:timeToX(i.overflowDayEnd)-timelineDayBoundaryGap()})),temporal:'));
+const probe=s=>compile(s.replace('return {temporal:', 'return {probeColors:typeof timelineOverflowCategories==="function"?timelineOverflowCategories(options.testItems??[]):[],selected:selectedItems,edges:selectedItems.filter(i=>i.isOverflow).map(i=>({left:timeToX(i.overflowDayStart)+timelineDayBoundaryGap(),right:timeToX(i.overflowDayEnd)-timelineDayBoundaryGap()})),temporal:'));
 const at=(d,h=0)=>new Date(2026,11,d,h);
 const items=(day,e,l,a)=>[
- ...Array.from({length:e},(_,i)=>({kind:'event',identifier:'e'+day+'-'+i,title:'EVENT '+i,start:at(day,21),end:at(day,23),color:'#2277EE'})),
+ ...Array.from({length:e},(_,i)=>({kind:'event',identifier:'e'+day+'-'+i,title:'EVENT '+i,start:at(day,21),end:at(day,23),color:i===5?'#FF8800':'#2277EE'})),
  ...Array.from({length:l},(_,i)=>({kind:'reminder',identifier:'l'+day+'-'+i,title:'REMINDER '+i,start:at(day),end:at(day+1),sourceIsAllDay:true,color:'#8844EE'})),
  ...Array.from({length:a},(_,i)=>({kind:'event',identifier:'a'+day+'-'+i,title:'BIRTHDAY '+i,start:at(day),end:at(day+1),isAllDay:true,isBirthday:true,color:'#FF00FF'})),
 ];
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
 (async()=>{
- const {host,options}=await fixture(),render=probe(raw);
+ const {d,host,options}=await fixture(),render=probe(raw);
  const before=probe(cp.execFileSync('git',['show','86e6a67:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  let scenes=0;
  for(const now of [at(8),at(8,6),at(8,12),at(8,20),at(9)]){
@@ -40,9 +41,11 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
          assert(ops.some(o=>o.type==='rainbowFrame'&&o.role==='birthday-chart'&&o.rect.x===r.x&&o.rect.y===r.y));
        }else{
          const fill=ops.find(o=>o.type==="translucentChart"&&o.rect.x===r.x&&o.rect.y===r.y);
-         assert(fill&&fill.fill.alpha<1);
+         assert(fill?.bands.every(band=>band.fill.alpha<1));
+         assert.equal(fill.bands.reduce((sum,band)=>sum+band.count,0),b.count);
+         assert.deepEqual(b.colorRuns,b.category==="E"?[{color:"#FF8800",count:1},...(b.count>1?[{color:"#2277EE",count:b.count-1}]:[])]:[{color:"#8844EE",count:b.count}]);
          const line=ops.find(o=>o.type==="fillRect"&&o.rect.x>r.x&&o.rect.x<r.x+5&&o.rect.y>r.y&&o.rect.y<r.y+9&&o.rect.height>r.height/2&&o.rect.width<5&&(b.category==="E"?parseInt(o.state.fill.hex.slice(0,2),16)>210:parseInt(o.state.fill.hex.slice(4,6),16)>210));
-         assert(line, "The corresponding left red/blue chart accent is visible");
+         assert(line, "The left accent follows the earliest hidden item");
        }
      });
      scenes++;
@@ -56,5 +59,27 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
  assert(tomorrow.length>0&&tomorrow.every(i=>i.category!=='E'));
  assert(today.every(i=>i.badgeRect.x+i.badgeRect.width<=both.temporal.midnightX));
  assert(tomorrow.every(i=>i.badgeRect.x>=both.temporal.midnightX));
- console.log('PASS: '+scenes+' scenes; typed counts, matching sizes, birthday style, midnight and unchanged chart geometry');
+ const entry=(kind,h,color,extra={})=>({kind,color,start:at(8,h),end:at(8,h+1),...extra});
+ const typed=(await render(host,options(at(8),[],{testItems:[
+   entry("event",18,"#0000FF"),entry("event",8,"#FF8800"),entry("event",10,"#ff8800"),
+   entry("reminder",18,"#00FF00"),entry("reminder",15,"#1111FF"),
+   entry("reminder",15,"#FF8800",{overflowScheduledAt:+at(8,9)}),
+   entry("reminder",22,"#1111FF"),entry("event",12,"#FF33DD",{isBirthday:true}),
+ ]}))).probeColors;
+ assert.deepEqual(typed.map(t=>[t.category,t.colorRuns]),[
+   ["E",[{color:"#FF8800",count:2},{color:"#0000FF",count:1}]],
+   ["L",[{color:"#FF8800",count:1},{color:"#1111FF",count:1},{color:"#00FF00",count:1},{color:"#1111FF",count:1}]],
+   ["A",undefined],
+ ],"Chronological color order, including original due for overdue and nonconsecutive repeats");
+ const paint=new d.DrawContext();paint.drawTranslucentChart(new d.Rect(6,6,90,20),5,[
+   {count:2,fill:new d.Color("#FF8800",0.88)},{count:1,fill:new d.Color("#0000FF",0.88)}
+ ]);
+ const canvas=createCanvas(110,40),ctx=canvas.getContext("2d");
+ d.replay(ctx,paint.ops,110,40,110,40,()=>null);
+ const px=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+ assert(px(65,16)[0]>200&&px(65,16)[2]<20&&px(66,16)[2]>200&&px(66,16)[0]<20,
+   "Same colors occupy proportional space with a hard edge at two thirds");
+ assert(px(30,16)[3]>210&&px(30,16)[3]<245&&px(80,16)[3]>210&&px(80,16)[3]<245);
+ assert.equal(px(6,6)[3],0,"Color bands stay inside rounded corners");
+ console.log('PASS: '+scenes+' scenes; count, chronology, rgba stripes, midnight and chart widths');
 })().catch(e=>{console.error(e);process.exitCode=1});

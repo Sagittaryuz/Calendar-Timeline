@@ -1000,6 +1000,7 @@ async function loadLiveWindow() {
         identifier: reminder.identifier ?? `${reminder.title}-${reminder.dueDate}`,
         priority: Number(reminder.priority) || 0,
         isOverdue: true,
+        overflowScheduledAt: +reminder.dueDate,
         color: safeCalendarColor(
           reminder.calendar,
           SETTINGS.fallbackReminderColor
@@ -8485,10 +8486,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   baseCtx.respectScreenScale = false;
 
   drawTimelineNightStars(baseCtx);
-  // O brilho solar permanece atrás dos charts de agenda.
-  if (SETTINGS.showSolarGlow) {
-    drawDaylightEndpointGlow(baseCtx, hourlyWeather);
-  }
   if (blurFuture) {
     drawWeatherAlongDivider(baseCtx, hourlyWeather, astroTicks);
     drawTimelineAstros(baseCtx, hourlyWeather, astroTicks);
@@ -9081,20 +9078,30 @@ function upperDaylightGlowTopY() {
   return weekdayShadeBottom()*weekdayShadeTransition()-CANVAS.timelineTop;
 }
 
+function atmosphereFeatherWidth() { return scaleVertical(22); }
+
 function upperAtmosphereStrips(weather) {
   const width=timelineWidth(), strips=[];
   const sources=timelineRainSourceHours(weather);
   let rightmost=0;
   for(const interval of visibleDaylightIntervals()) {
-    const left=Math.max(rightmost,0,interval.x0),right=Math.min(width,interval.x1);
+    const left=Math.max(rightmost,0,Math.round(interval.x0));
+    const right=Math.min(width,Math.round(interval.x1));
     if(right<=left)continue;
     if(left>rightmost)strips.push({x:rightmost,width:left-rightmost,night:true});
+    const feather=Math.min(atmosphereFeatherWidth(),(interval.x1-interval.x0)/2);
     for(const slice of daylightSlices(interval)){
-      const l=Math.max(left,slice.x),r=Math.min(right,slice.x+slice.width);
-      if(r>l) {
-        const temperature=temperatureAtTimestamp(sources,+timelineDateAtX((l+r)/2))?.temperature;
-        strips.push({x:l,width:r-l,night:false,strength:slice.daylightStrength,
-          color:solarTemperatureColor(temperature)});
+      const l=Math.max(left,Math.round(slice.x)),r=Math.min(right,Math.round(slice.x+slice.width));
+      if(r<=l)continue;
+      const center=(l+r)/2;
+      const temperature=temperatureAtTimestamp(sources,+timelineDateAtX(center))?.temperature;
+      const color=solarTemperatureColor(temperature);
+      const add=(x,w,edge)=>strips.push({x,width:w,night:false,
+        strength:daylightStrengthAtX(x+w/2,interval.x0,interval.x1),color,edge});
+      if(l>=interval.x0+feather&&r<=interval.x1-feather) add(l,r-l,1);
+      else for(let x=l;x<r;x++){
+        const distance=Math.min(x+.5-interval.x0,interval.x1-x-.5);
+        add(x,1,thermalSmoothstep(distance/feather));
       }
     }
     rightmost=right;
@@ -9111,7 +9118,7 @@ function drawWidgetAtmosphere(ctx, strips) {
   const peak=panelY+solarLineY()+scaleVertical(1),span=peak-top;
   if(span<=0)return;
   const fill=ctx.state.fill;
-  const feather=Math.min(span,scaleVertical(22));
+  const feather=Math.min(span,atmosphereFeatherWidth());
   const glowEnd=panelY+thermalBandBottomY();
   for(let y=Math.floor(top);y<glowEnd;y++){
     const height=Math.min(1,glowEnd-y),mid=y+height/2;
@@ -9120,12 +9127,16 @@ function drawWidgetAtmosphere(ctx, strips) {
     const daylight=mid<=peak ? (.60+.40*v)*mask
       : Math.pow(Math.max(0,(glowEnd-mid)/Math.max(1,glowEnd-peak)),1.05);
     for(const strip of strips){
-      if(strip.night&&v>=1)continue;
-      const opacity=strip.night
-        ? .26*mask*(1-v)
-        : .78*daylight*strip.strength*SETTINGS.solarGlowIntensity;
+      const solarMask=strip.night?0:strip.edge;
+      const solarOpacity=solarMask>0 ? .78*daylight*strip.strength*SETTINGS.solarGlowIntensity*solarMask : 0;
+      // Keep the nighttime/header surface continuous through both ends.
+      // Compose the complementary alpha once, on the same raster.
+      const nightOpacity=.26*mask*(1-v)*(1-solarMask)*(1-solarOpacity);
+      const opacity=solarOpacity+nightOpacity;
       if(opacity<=0)continue;
-      ctx.setFillColor(new Color(strip.night?"#030406":strip.color,opacity));
+      const color=solarOpacity<=0?"#030406":nightOpacity<=0?strip.color
+        :interpolateHexColor("#030406",strip.color,solarOpacity/opacity);
+      ctx.setFillColor(new Color(color,opacity));
       ctx.fillRect(new Rect(CANVAS.plotLeft+strip.x,y,strip.width,height));
     }
   }
@@ -11481,15 +11492,38 @@ function timelineItemDisplayStart(item) {
   return timelineItemCollisionStart(item);
 }
 
+function timelineChartSourceColor(color) {
+  const hex = typeof color === "string" ? color.replace(/^#/, "").toUpperCase() : "";
+  return /^[0-9A-F]{6}$/.test(hex) ? "#" + hex : "#A8B4C5";
+}
+
 function timelineOverflowCategories(items) {
-  const totals = {E: 0, L: 0, A: 0};
+  const groups = {E: [], L: []};
+  let birthdays = 0;
   for (const item of items) {
-    if (isBirthdayItem(item)) totals.A += item.birthdayItems?.length || 1;
-    else if (item.kind === "reminder") totals.L++;
-    else if (item.kind === "event") totals.E++;
+    if (isBirthdayItem(item)) birthdays += item.birthdayItems?.length || 1;
+    else if (item.kind === "reminder") groups.L.push(item);
+    else if (item.kind === "event") groups.E.push(item);
   }
-  return Object.entries(totals).filter(([, count]) => count > 0).map(([category, count]) =>
-    ({category, count, title: `+${count} ${category}.`}));
+  const badges = [];
+  for (const [category, group] of Object.entries(groups)) {
+    if (!group.length) continue;
+    // Placement favors some item types first; the colors instead follow
+    // actual start/due time. Ties keep the agenda's selection order.
+    const ordered = group.sort((a,b) =>
+      +(a.overflowScheduledAt ?? a.start) - +(b.overflowScheduledAt ?? b.start) ||
+      +a.end - +b.end);
+    const colorRuns = [];
+    for (const item of ordered) {
+      const color = timelineChartSourceColor(item.color);
+      const previous = colorRuns[colorRuns.length-1];
+      if(previous?.color === color) previous.count++;
+      else colorRuns.push({color,count:1});
+    }
+    badges.push({category,count:group.length,title:"+"+group.length+" "+category+".",colorRuns});
+  }
+  if(birthdays) badges.push({category:"A",count:birthdays,title:"+"+birthdays+" A."});
+  return badges;
 }
 
 function timelineOverflowOverlay(marker, charts) {
@@ -11547,7 +11581,7 @@ function drawTimelineOverflowBadge(ctx, item) {
     ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), rect.height / 2, rect.width / 2),
       Math.min(scaleVertical(3), rect.width / 4), "birthday-chart");
   } else {
-    drawTimelineBar(ctx, rect, new Color(item.category === "L" ? "#0A84FF" : "#FF453A"), item);
+    drawTimelineBar(ctx, rect, new Color(item.colorRuns[0].color), item);
   }
   const pad = scaleVertical(3);
   const insetY = scaleVertical(2);
@@ -11746,11 +11780,13 @@ function recordTimelineChartRect(rect) {
 function drawTimelineBar(ctx, rect, color, item) {
   if (!item.isOverflow) recordTimelineChartRect(rect);
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
-  const source=/^[0-9a-f]{6}$/i.test(color.hex)?"#"+color.hex:"#A8B4C5";
+  const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=interpolateHexColor("#151B24",source,item.isOverflow?0.32:running?0.26:0.16);
-  if(item.isOverflow) ctx.drawTranslucentChart(rect,radius,new Color(surface,0.88));
-  else fillRoundedRect(ctx,rect,radius,new Color(surface));
+  if(item.isOverflow) {
+    const bands=item.colorRuns.map(run=>({count:run.count,fill:new Color(interpolateHexColor("#151B24",run.color,0.32),0.88)}));
+    ctx.drawTranslucentChart(rect,radius,bands);
+  } else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
   const inset=Math.min(scaleVertical(3),rect.width*.12);
