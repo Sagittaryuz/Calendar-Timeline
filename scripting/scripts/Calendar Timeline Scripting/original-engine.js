@@ -4459,7 +4459,7 @@ function drawTitleWindow(ctx, backdrop) {
   if(right-x<.25 || height<=0)return;
   // Match the lower frame's continuous contour. In the shorter weekly
   // lens, scale the pair proportionally so the arcs do not overlap.
-  const corners = fitGlassCorners(timelineGlassReferenceCorners(), width, height);
+  const corners = fitGlassCorners(timelineGlassReferenceCorners(), width, height, 0.25);
   const path = glassFramePath(x, y, right, y + height, corners, end > clipRight + 1e-6);
   // Keep the native wallpaper independent: only the shared in-widget background
   // is sampled. Dates and weather are still rendered afterward, at full opacity.
@@ -4499,8 +4499,8 @@ function timelineGlassReferenceCorners() {
   };
 }
 
-function fitGlassCorners({rx, ry}, width, height) {
-  const scale = Math.min(1, width / (2 * rx), height / (2 * ry));
+function fitGlassCorners({rx, ry}, width, height, cornerHeightFraction = 0.5) {
+  const scale = Math.min(1, width / (2 * rx), height * cornerHeightFraction / ry);
   return {rx: rx * scale, ry: ry * scale};
 }
 
@@ -6844,13 +6844,23 @@ function weatherIconCenterY() {
 function dividerCloudScale() { return scaleVertical(60)/128; }
 function timelineCloudScale() { return dividerCloudScale() * 1.24; }
 function timelineCloudCenterY() { return solarLineY() + solarLineThickness() / 2; }
-function stripCloudCenterY(scale) { return timelineCloudCenterY() - scaleVertical(3) + scale; }
+function baseStripCloudCenterY(scale) { return timelineCloudCenterY() - scaleVertical(3) + scale; }
+function stripCloudCenterY(scale) {
+  const base = baseStripCloudCenterY(scale);
+  if (!WIDGET_CONTENT_TOP_MARGIN) return base;
+  // The digit strokes occupy at most 44% of the astro radius vertically.
+  // Keep their halo and a small margin clear, even for a fully opaque cloud.
+  const temperatureBottom = weatherIconCenterY() + 0.44 * weatherIconSize() / 2;
+  const minimumBase = temperatureBottom + scaleVertical(3) + 32 * scale * 1.22;
+  const maximumLift = stripCloudBaseY(base, scale) - minimumBase;
+  return base - Math.min(scaleVertical(8), Math.max(0, maximumLift));
+}
 function stripCloudBaseY(centerY, scale) { return centerY + (32 - 34 / 2) * scale; }
 function weatherPrecipitationGap() { return scaleVertical(3); }
 function timelineRainOriginY() {
   // Leave a little clear space below a full-size rain cloud.
   const scale = timelineCloudScale();
-  return stripCloudBaseY(stripCloudCenterY(scale), scale) + weatherPrecipitationGap();
+  return stripCloudBaseY(baseStripCloudCenterY(scale), scale) + weatherPrecipitationGap();
 }
 
 function dayBoundaryMoonBorderTopY() {
@@ -6909,14 +6919,14 @@ function thermalTemperatureLabelTopY() {
 function thermalBandBottomY() {
   // A expansão inferior fecha a folga e alinha o grid ao topo do círculo.
   return (
-    bottomLegendCenterY() -
+    legacyBottomLegendCenterY() -
     DAY_CHANGE_CIRCLE_DIAMETER / 2 -
     2 +
     TIMELINE_GRID_BOTTOM_EXTENSION
   );
 }
 
-function bottomLegendCenterY() {
+function legacyBottomLegendCenterY() {
   // O conteúdo inferior acompanha a redução do cabeçalho. A moldura mantém
   // sua própria âncora; não compensar aqui a subida do círculo e da legenda.
   return (
@@ -6927,6 +6937,18 @@ function bottomLegendCenterY() {
     DAY_CHANGE_CIRCLE_DIAMETER / 2 -
     TIMELINE_LOWER_CONTENT_LIFT
   );
+}
+
+function chartToHoursGap() {
+  return scaleVertical(4);
+}
+
+function bottomLegendCenterY() {
+  if (!WIDGET_CONTENT_BOTTOM_MARGIN) return legacyBottomLegendCenterY();
+  // A regular chart is inset by half its 4 px row gap at the lower edge.
+  const visualGap = chartToHoursGap() + scaleVertical(2);
+  return CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN - CANVAS.timelineTop -
+    visualGap - bottomHourLegendTextHeight() / 2 - DAY_CHANGE_CIRCLE_VERTICAL_OFFSET;
 }
 
 function dayChangeLegendCenterY() {
@@ -6944,13 +6966,17 @@ function timelineBaseChartTop() {
 }
 
 function timelineChartTop() {
-  return timelineBaseChartTop();
+  if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
+  const shift = bottomLegendCenterY() - legacyBottomLegendCenterY();
+  const cloudScale = timelineCloudScale();
+  const cloudBottom = stripCloudBaseY(stripCloudCenterY(cloudScale), cloudScale);
+  return Math.max(timelineBaseChartTop() + shift, cloudBottom + scaleVertical(5));
 }
 
 function timelineChartBottom() {
   // The bottom legend defines the only lower reserve. The removed thermal
   // curve and capsules no longer take space away from the five chart lanes.
-  return dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2 - scaleVertical(4);
+  return dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2 - chartToHoursGap();
 }
 
 function timelineRowHeight(date = null, rowCount = null) {
@@ -7836,7 +7862,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
       // The visible cloud spans y=0..32 in its 34-unit icon box.
       const centerY = stripCloudCenterY(scale);
       drawStripCloud(ctx, x + 1.5 * scale, centerY, scale, state.rain || storm, 1.22);
-      if (storm) drawTimelineLightning(ctx, x, stripCloudBaseY(centerY, scale) + weatherPrecipitationGap());
+      if (storm) drawTimelineLightning(ctx, x, stripCloudBaseY(baseStripCloudCenterY(scale), scale) + weatherPrecipitationGap());
     }
     if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), otherWeatherScale * 128 * 0.12, "#64D2FF");
     if (state.fog) drawWeatherFog(ctx, x, cloudY, otherWeatherScale * 128 * 0.40);

@@ -1,3 +1,7 @@
+## Scripting 0.3.134
+
+A moldura superior mantem o perfil continuo, com cada curva limitada a 25% da altura. A moldura inferior fica intacta. A legenda e os charts descem, e as nuvens sobem sem tocar nas temperaturas.
+
 ## Scripting 0.3.133
 
 Mesmo contorno continuo nas duas molduras. A inferior espelha o raio de baixo no topo; a movel usa a mesma curva em escala para caber no cabecalho.

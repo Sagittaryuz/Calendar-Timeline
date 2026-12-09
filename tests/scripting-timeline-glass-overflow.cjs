@@ -6,11 +6,17 @@ const item=(kind,identifier,start,end,extra={})=>({
   kind,identifier,title:identifier,start,end,color:'#4466EE',...extra
 });
 const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selectedItems,temporal:'));
+const safeProbe=s=>compile(s.replace('return {temporal:', `return {metrics:{edge:CANVAS.height-WIDGET_CONTENT_BOTTOM_MARGIN-CANVAS.timelineTop,
+  chartTop:timelineChartTop(),chartBottom:timelineChartBottom(),h:bottomHourLegendTextHeight(),cy:dayChangeLegendCenterY(),offset:CANVAS.timelineTop,
+  astroY:weatherIconCenterY(),astroSize:weatherIconSize(),cloudScale:timelineCloudScale(),cloudBase:stripCloudBaseY(stripCloudCenterY(timelineCloudScale()),timelineCloudScale()),
+  oldCloudBase:stripCloudBaseY(baseStripCloudCenterY(timelineCloudScale()),timelineCloudScale()),rainY:timelineRainOriginY(),
+  priorLegend:legacyBottomLegendCenterY()+DAY_CHANGE_CIRCLE_VERTICAL_OFFSET, gap:chartToHoursGap(),thermal:thermalBandBottomY()},temporal:`));
 (async()=>{
   const {host,d,options}=await fixture();
   const old=probe(cp.execFileSync('git',['show','0cce691:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const priorFrame=probe(cp.execFileSync('git',['show','c443271:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const render=probe(raw);
+  const roundBaseline=probe(cp.execFileSync('git',['show','becec65:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const beforeHeaderFix=probe(cp.execFileSync('git',['show','cca6f32:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const agenda=[
     ...Array.from({length:7},(_,i)=>item('event','LONG TODAY CHART '+i,at(9,20),at(9,23))),
@@ -39,6 +45,8 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert.deepEqual(surfaces[0].rect,previous.image.ops.find(op=>op.type==='titleGlass').rect,'Top glass position and size unchanged');
     const [top,lower]=surfaces;
     assert.equal(lower.role,'timeline');
+    const baselineGlass=flatten((await roundBaseline(host,config)).image).find(op=>op.role==='timeline');
+    assert.deepEqual(lower.path,baselineGlass.path,'Lower frame path is unchanged');
     const prevLower=(await priorFrame(host,config)).image.ops.find(op=>op.role==='timeline');
     assert(lower.rect.x>prevLower.rect.x+5);
     assert.deepEqual(clipGroup.image.outerClip,lower.path);
@@ -111,7 +119,15 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert(Math.abs(toYPoints(model.header[0].y)-8)<1e-8,'Weekday block starts at the 8pt Ativos top inset');
     const bottom=lower.rect.y+lower.rect.height;
     assert(Math.abs(height-toYPoints(bottom)-8)<1e-8,'Lower glass ends at the 8pt Ativos bottom inset');
-    assert(model.hourLegend.y+model.hourLegend.height<bottom,'Hours fit above the lower rim');
+    assert(model.hourLegend.y+model.hourLegend.height<bottom,'Hour touch target fits above the lower rim');
+    const layout=await safeProbe(raw)(host,options(at(9,13),[],{displaySize:{width,height,family:'systemMedium'}}));
+    const {edge,chartTop,chartBottom,h,cy,astroY,astroSize,cloudScale,cloudBase,oldCloudBase,rainY,priorLegend,gap}=layout.metrics;
+    assert(cy>priorLegend,'Hour legend moves down');
+    assert(Math.abs((edge-cy-h/2)-(cy-h/2-chartBottom+gap/2))<1e-6,'Equal visible gaps around hour labels');
+    assert(chartTop>cloudBase,'First chart row clears the clouds');
+    assert(cloudBase<oldCloudBase,'Clouds moved upward');
+    assert(cloudBase-32*1.22*cloudScale>astroY+.44*astroSize/2,'Cloud top clears temperature ink');
+    assert(rainY>cloudBase,'Precipitation retains space below the clouds');
     const {createCanvas}=require('@napi-rs/canvas');
     const ctx=createCanvas(model.width,model.height).getContext('2d');
     ctx.beginPath();for(const [method,...args] of lower.path)ctx[method](...args);
@@ -132,7 +148,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert(Math.abs(lowerR.rx-(102-lower.rect.x))<1e-6,'Preserves the lower horizontal radius at both ends');
     assert(Math.abs(lowerR.ry-(101-8*model.height/height))<1e-6,'Preserves the lower vertical radius at both ends');
     assert(Math.abs(upperR.rx/upperR.ry-lowerR.rx/lowerR.ry)<1e-6,'Header uses the same curve proportions');
-    assert(upperR.ry*2<=glass.rect.height+1e-6,'Header arcs fit without overlap');
+    assert(Math.abs(upperR.ry-glass.rect.height*.25)<1e-6,'Upper corners leave the middle half of the side straight');
     const headers=ops.filter(op=>op.type==='header');
     assert.equal(headers.length,7);
     assert(Math.abs(toYPoints(glass.rect.y)-6.5)<1e-8,'Only the moving lens rises 1.5pt from the anchored header');
