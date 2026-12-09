@@ -1,3 +1,7 @@
+## Scripting 0.3.133
+
+Mesmo contorno continuo nas duas molduras. A inferior espelha o raio de baixo no topo; a movel usa a mesma curva em escala para caber no cabecalho.
+
 ## Scripting 0.3.132
 
 Titulos dos charts com no maximo 40 caracteres visiveis, contando as reticencias. Nomes originais no calendario e nos lembretes sao preservados.

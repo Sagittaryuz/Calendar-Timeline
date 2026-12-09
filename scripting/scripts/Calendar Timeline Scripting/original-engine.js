@@ -4457,21 +4457,10 @@ function drawTitleWindow(ctx, backdrop) {
   const {x,y,width,height,clipRight}=window;
   const end=x+width, right=Math.min(end,clipRight);
   if(right-x<.25 || height<=0)return;
-  const r=Math.min(scaleVertical(12),height/2,width/2,right-x);
-  // At the right edge of Saturday, cut the window without rounding its
-  // clipped end or wrapping onto the previous Sunday in the first slot.
-  const rr=end>clipRight+1e-6?0:r;
-  const bottom=y+height,path=new Path();
-  path.move(new Point(x+r,y));
-  path.addLine(new Point(right-rr,y));
-  appendContourArc(path,right-rr,y+rr,rr,rr,-Math.PI/2,0);
-  path.addLine(new Point(right,bottom-rr));
-  appendContourArc(path,right-rr,bottom-rr,rr,rr,0,Math.PI/2);
-  path.addLine(new Point(x+r,bottom));
-  appendContourArc(path,x+r,bottom-r,r,r,Math.PI/2,Math.PI);
-  path.addLine(new Point(x,y+r));
-  appendContourArc(path,x+r,y+r,r,r,Math.PI,Math.PI*1.5);
-  path.closeSubpath();
+  // Match the lower frame's continuous contour. In the shorter weekly
+  // lens, scale the pair proportionally so the arcs do not overlap.
+  const corners = fitGlassCorners(timelineGlassReferenceCorners(), width, height);
+  const path = glassFramePath(x, y, right, y + height, corners, end > clipRight + 1e-6);
   // Keep the native wallpaper independent: only the shared in-widget background
   // is sampled. Dates and weather are still rendered afterward, at full opacity.
   ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
@@ -4502,6 +4491,38 @@ function timelinePlotInset() {
   return Math.ceil(timelineGlassSideInset() + scaleVertical(7));
 }
 
+function timelineGlassReferenceCorners() {
+  const inset = timelineGlassContourInset();
+  return {
+    rx: Math.max(scaleVertical(12), WIDGET_CONTOUR.extentX - timelineGlassSideInset()),
+    ry: Math.max(scaleVertical(12), WIDGET_CONTOUR.extentY - (WIDGET_CONTENT_BOTTOM_MARGIN || inset)),
+  };
+}
+
+function fitGlassCorners({rx, ry}, width, height) {
+  const scale = Math.min(1, width / (2 * rx), height / (2 * ry));
+  return {rx: rx * scale, ry: ry * scale};
+}
+
+function glassFramePath(left, top, right, bottom, {rx, ry}, cutRight = false) {
+  // The Saturday lens can be clipped by the end of the fixed week.
+  const leftRx = Math.min(rx, right - left);
+  const rightRx = cutRight ? 0 : rx;
+  const rightRy = cutRight ? 0 : ry;
+  const path = new Path();
+  path.move(new Point(left + leftRx, top));
+  path.addLine(new Point(right - rightRx, top));
+  if (!cutRight) appendContourArc(path, right - rightRx, top + rightRy, rightRx, rightRy, -Math.PI / 2, 0);
+  path.addLine(new Point(right, bottom - rightRy));
+  if (!cutRight) appendContourArc(path, right - rightRx, bottom - rightRy, rightRx, rightRy, 0, Math.PI / 2);
+  path.addLine(new Point(left + leftRx, bottom));
+  appendContourArc(path, left + leftRx, bottom - ry, leftRx, ry, Math.PI / 2, Math.PI);
+  path.addLine(new Point(left, top + ry));
+  appendContourArc(path, left + leftRx, top + ry, leftRx, ry, Math.PI, Math.PI * 1.5);
+  path.closeSubpath();
+  return path;
+}
+
 function drawTimelineGlassWindow(ctx, backdrop) {
   const firstCard=titleDayCardRect(0);
   const header=WIDGET_CONTENT_TOP_MARGIN
@@ -4518,38 +4539,8 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   const right = CANVAS.width - left;
   if (height <= 0 || right <= left) return;
 
-  const radius = Math.min(scaleVertical(12), height / 2, (right - left) / 2);
-  const leftAt = y => Math.max(left, widgetContourInsetAtY(y, inset));
-  const rightAt = y => Math.min(right, CANVAS.width - widgetContourInsetAtY(y, inset));
-  const topLeft = leftAt(top), topRight = rightAt(top);
-  const path = new Path();
-  path.move(new Point(topLeft + radius, top));
-  path.addLine(new Point(topRight - radius, top));
-  appendContourArc(path, topRight - radius, top + radius, radius, radius, -Math.PI / 2, 0);
-  if (WIDGET_CONTENT_BOTTOM_MARGIN) {
-    // Continuous inset of the widget contour: same exponent and tangent
-    // points as the outside, with independent physical X and Y margins.
-    const rx = Math.min((right - left) / 2, Math.max(radius, WIDGET_CONTOUR.extentX - left));
-    const ry = Math.min(height - radius, Math.max(radius, WIDGET_CONTOUR.extentY - WIDGET_CONTENT_BOTTOM_MARGIN));
-    path.addLine(new Point(right, bottom-ry));
-    appendContourArc(path,right-rx,bottom-ry,rx,ry,0,Math.PI/2);
-    path.addLine(new Point(left+rx,bottom));
-    appendContourArc(path,left+rx,bottom-ry,rx,ry,Math.PI/2,Math.PI);
-    path.addLine(new Point(topLeft,top+radius));
-  } else {
-    const divisions = 48;
-    for (let i = 1; i <= divisions; i++) {
-      const y = top + radius + (height - radius) * i / divisions;
-      path.addLine(new Point(rightAt(y), y));
-    }
-    path.addLine(new Point(leftAt(bottom), bottom));
-    for (let i = divisions - 1; i >= 0; i--) {
-      const y = top + radius + (height - radius) * i / divisions;
-      path.addLine(new Point(leftAt(y), y));
-    }
-  }
-  appendContourArc(path, topLeft + radius, top + radius, radius, radius, Math.PI, Math.PI * 1.5);
-  path.closeSubpath();
+  const corners = fitGlassCorners(timelineGlassReferenceCorners(), right - left, height);
+  const path = glassFramePath(left, top, right, bottom, corners);
   ctx.flushRects?.();
   ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
     rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,

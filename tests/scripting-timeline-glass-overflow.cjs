@@ -36,7 +36,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert.equal(current.hourLegend.y,previous.hourLegend.y);
     assert.equal(current.hourLegend.height,previous.hourLegend.height);
     assert.equal(surfaces.length,2,'Two separate frames');
-    assert.deepEqual(surfaces[0],previous.image.ops.find(op=>op.type==='titleGlass'),'Top glass unchanged');
+    assert.deepEqual(surfaces[0].rect,previous.image.ops.find(op=>op.type==='titleGlass').rect,'Top glass position and size unchanged');
     const [top,lower]=surfaces;
     assert.equal(lower.role,'timeline');
     const prevLower=(await priorFrame(host,config)).image.ops.find(op=>op.role==='timeline');
@@ -119,6 +119,20 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert(!ctx.isPointInPath(lower.rect.x+2,bottom-2),'Lower corners leave their outer curve clear');
     assert(ctx.isPointInPath(lower.rect.x+2,model.height-102),'Glass corner stays tangent at the outer contour shoulder');
     const ops=flatten(model.image),glass=ops.find(op=>op.type==='titleGlass'&&!op.role);
+    const radii=op=>{
+      const points=op.path;
+      const rx=points[0][1]-op.rect.x;
+      const ry=points[65][2]-op.rect.y;
+      const reflected=points[66];
+      assert(Math.abs(reflected[2]-(op.rect.y+op.rect.height-ry))<1e-6,'Top and bottom corners use equal vertical radii');
+      assert(Math.abs(points[1][1]-(op.rect.x+op.rect.width-rx))<1e-6,'Left and right corners use equal horizontal radii');
+      return {rx,ry};
+    };
+    const lowerR=radii(lower), upperR=radii(glass);
+    assert(Math.abs(lowerR.rx-(102-lower.rect.x))<1e-6,'Preserves the lower horizontal radius at both ends');
+    assert(Math.abs(lowerR.ry-(101-8*model.height/height))<1e-6,'Preserves the lower vertical radius at both ends');
+    assert(Math.abs(upperR.rx/upperR.ry-lowerR.rx/lowerR.ry)<1e-6,'Header uses the same curve proportions');
+    assert(upperR.ry*2<=glass.rect.height+1e-6,'Header arcs fit without overlap');
     const headers=ops.filter(op=>op.type==='header');
     assert.equal(headers.length,7);
     assert(Math.abs(toYPoints(glass.rect.y)-6.5)<1e-8,'Only the moving lens rises 1.5pt from the anchored header');
@@ -146,5 +160,5 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert(cornerYs.length>30,'Lower corner is sampled as a continuous curve, not a square or bevel');
     assert.equal(model.windowEnd-model.windowStart,86400000);
   }
-  console.log('PASS: two frames, preserved upper glass and hit areas, +N E./L./A. above chart titles');
+  console.log('PASS: two frames, matched continuous corners and preserved hit areas, +N E./L./A. above chart titles');
 })().catch(e=>{console.error(e);process.exitCode=1});

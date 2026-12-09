@@ -21,6 +21,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
   assert(fontCalls.length>=4&&fontCalls.every(v=>v===22));
   assert.deepEqual(d.canvasFont(new d.Font('SFMono-Regular',22)),{name:'Menlo-Regular',size:22});
   const render=compile(raw.replace('return {temporal:','return {glassWindow:titleWindowGeometry(),temporal:'));
+  const geometryBaseline=compile(cp.execFileSync('git',['show','c44bc76:'+engine],{encoding:'utf8'}));
   const prior=compile(cp.execFileSync('git',['show',baseline+':'+engine],{encoding:'utf8'}));
   const prevRelease=compile(cp.execFileSync('git',['show','f1f9b25:'+engine],{encoding:'utf8'}));
   const dividerBaseline=compile(cp.execFileSync('git',['show','8999555:'+engine],{encoding:'utf8'}));
@@ -47,7 +48,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
-    const headerOnly=ops=>ops.filter(op=>op.role!=='timeline'&&(op.type==='header'||op.type==='titleGlass'));
+    const headerOnly=ops=>ops.filter(op=>op.role!=='timeline'&&(op.type==='header'||op.type==='titleGlass')).map(op=>op.type==='titleGlass'?{...op,path:undefined}:op);
     assert(!a.image.ops.some(op=>op.type==='timelineBackdropTrim'));
     const withoutDividers=headerOnly(a.image.ops);
     assert.deepEqual(withoutDividers,headerOnly((await dividerBaseline(localHost,o)).image.ops),'Header content remains unchanged outside the backdrop and dividers');
@@ -71,12 +72,12 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       }
     }
     const unchanged=withoutDividers.filter(op=>op.type!=='weekdayShade');
-    assert.deepEqual(unchanged,headerOnly(previous.image.ops),'Only the shade and dividers change in the header');
+    assert.deepEqual(unchanged,headerOnly(previous.image.ops),'Shade, dividers and lens corners may change, not header geometry');
     const lens=a.image.ops.find(op=>op.type==='titleGlass'&&op.role!=='timeline'),g=a.glassWindow;
     if(!g){assert(!lens);assert(now.getDay()===6&&now.getHours()===23);continue;}
     assert(lens,now.toISOString());assert.equal(lens.backdrop,b.image.ops[0].image.native);
     assert.equal(a.windowEnd-a.windowStart,86400000);
-    assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,b.temporal);
+    assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,(await geometryBaseline(localHost,o)).temporal);
     const shade=a.image.ops.find(op=>op.type==='weekdayShade');
     assert(shade);assert.equal(shade.rect.x,0);assert.equal(shade.rect.width,a.image.size.width);
     assert(shade.opaque && shade.rect.height>=lens.rect.y+lens.rect.height);
