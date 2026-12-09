@@ -477,8 +477,8 @@ const CANVAS = {
   // Layout full-bleed: as margens externas anteriores foram incorporadas
   // à área útil, horizontal e verticalmente, sem alterar a proporção.
   marginX: 0,
-  plotLeft: 0,
-  plotRight: 1092,
+  plotLeft: timelinePlotInset(),
+  plotRight: 1092 - timelinePlotInset(),
   // Coordenadas verticais mapeadas para a caixa completa do widget.
   timelineTop: mapLegacyContentY(120),
   // O painel termina na borda inferior do canvas, alinhado ao círculo.
@@ -3817,33 +3817,36 @@ async function renderWidget(items, loadError) {
   contentCtx.opaque = true;
   contentCtx.respectScreenScale = false;
 
-  // The exact Ativos/Rings PNG is the only full-widget background.
-  // Retain the existing offline solid/gradient fallback if decoding fails.
+  // Same solid black as the weekday cards. Only the lower glass contains
+  // the weather backdrop, charts and scale.
   const backdrop = host.loadWidgetBackdrop?.();
   sharedBackdropActive = Boolean(backdrop);
-  if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  else {
-    drawIOSDarkGradient(contentCtx);
-    drawCurrentDaySpecialBackground(contentCtx);
-    drawTimelineFallbackTints(contentCtx);
-  }
-  const atmosphere = SETTINGS.showSolarGlow ? upperAtmosphereStrips(hourlyWeather) : [];
-  drawDatePanel(contentCtx, loadResult.holidayDates, backdrop, atmosphere);
+  contentCtx.setFillColor(Color.black());
+  contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
+  drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
-  drawTimelineGlassWindow(contentCtx, backdrop);
+  const lower = new DrawContext();
+  lower.size = contentCtx.size;
+  lower.opaque = false;
+  lower.respectScreenScale = false;
+  if (backdrop) lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  else {
+    drawIOSDarkGradient(lower);
+    drawCurrentDaySpecialBackground(lower);
+    drawTimelineFallbackTints(lower);
+  }
+  if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
+  const lowerClip = drawTimelineGlassWindow(lower, backdrop);
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
-  contentCtx.drawImageInRect(timeline.base, timelineRect);
-
-  // O iOS faz o recorte final. Evitar máscaras circulares locais que
-  // recortavam conteúdo antes do contorno contínuo calibrado.
-
-  contentCtx.drawImageInRect(timeline.foreground, timelineRect);
-  drawMidnightHourOnForeground(contentCtx);
+  lower.drawImageInRect(timeline.base, timelineRect);
+  lower.drawImageInRect(timeline.foreground, timelineRect);
+  drawMidnightHourOnForeground(lower);
+  if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
 
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -4453,17 +4456,28 @@ function drawTitleWindow(ctx, backdrop) {
     backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
+function timelineGlassContourInset() {
+  return WIDGET_CONTOUR.strokeInset + scaleVertical(4);
+}
+
+function timelineGlassSideInset() {
+  return timelineGlassContourInset() + scaleVertical(9);
+}
+
+function timelinePlotInset() {
+  return Math.ceil(timelineGlassSideInset() + scaleVertical(7));
+}
+
 function drawTimelineGlassWindow(ctx, backdrop) {
   const header = titleWindowGeometry() ?? titleDayCardRect(0);
   const top = header.y + header.height + scaleVertical(3);
   const legendBottom = CANVAS.timelineTop +
     bottomLegendTextBottomY(dayChangeLegendCenterY(), bottomHourLegendTextHeight());
-  const inset = WIDGET_CONTOUR.strokeInset + scaleVertical(4);
+  const inset = timelineGlassContourInset();
   const bottom = Math.min(CANVAS.height - inset, legendBottom + scaleVertical(5));
   const height = bottom - top;
-  const sideInset = inset + scaleVertical(9);
-  const left = CANVAS.plotLeft + sideInset;
-  const right = CANVAS.plotRight - sideInset;
+  const left = timelineGlassSideInset();
+  const right = CANVAS.width - left;
   if (height <= 0 || right <= left) return;
 
   const radius = Math.min(scaleVertical(12), height / 2, (right - left) / 2);
@@ -4490,9 +4504,10 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
     rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,
     canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
+  return path.commands;
 }
 
-function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
+function drawDatePanel(ctx, holidayDates, backdrop) {
   // A área do título agora é uma faixa compacta de previsão. O restante
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
   const cardCount = titleHeaderCardCount();
@@ -4505,7 +4520,6 @@ function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
     ctx.flushRects?.();
     ctx.ops.push({type:'weekdayShade',opaque:true,rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
-  if(SETTINGS.showSolarGlow)drawWidgetAtmosphere(ctx, atmosphere);
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
@@ -10966,9 +10980,8 @@ function hourLegendVisibleBounds(rect) {
 }
 
 function hourLegendVisibleBoundsAtY(y) {
-  const inset = widgetContourInsetAtY(
-    CANVAS.timelineTop + y, WIDGET_CONTOUR.strokeInset
-  );
+  const edge = widgetContourInsetAtY(CANVAS.timelineTop + y, timelineGlassContourInset());
+  const inset = Math.max(0, edge + scaleVertical(3) - CANVAS.plotLeft);
   return { left: inset, right: timelineWidth() - inset, inset };
 }
 

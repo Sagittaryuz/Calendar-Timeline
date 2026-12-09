@@ -35,7 +35,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       const v=o[k];return typeof v==='function'?v.bind(o):v;
     },set(o,k,v){o[k]=k==='font'?(typeof v==='number'?v+'px Arial':'bold '+v.size+'px Arial'):v;return true;}});
     const {width,height}=model.image.size;
-    const headerOps=model.image.ops.filter(o=>o.type!=='image'||o.rect.y===0);
+    const headerOps=model.image.ops.filter(o=>o.type!=='image'||o.rect.y===0&&!o.image?.outerClip);
     const segs=d.segments({size:model.image.size,ops:headerOps});
     for(const seg of segs){if(seg.type==='canvas')d.replay(ctx,seg.ops,width,height,width,height,()=>null);}
     return rawCtx;
@@ -47,11 +47,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
-    const headerOnly=ops=>ops.filter(op=>op!==divider&&(!op.image?.ops||op.rect.y===0)&&
-      op.role!=='timeline'&&op.type!=='weekdayShade'&&!(op.type==='fillRect'&&['FFD000','030406'].includes(op.state.fill.hex))).map(op=>{
-        if(op.type!=='weekdayShade')return op;
-        const {transition,...rest}=op;return rest;
-      });
+    const headerOnly=ops=>ops.filter(op=>op.role!=='timeline'&&(op.type==='header'||op.type==='titleGlass'));
     assert(!a.image.ops.some(op=>op.type==='timelineBackdropTrim'));
     const withoutDividers=headerOnly(a.image.ops);
     assert.deepEqual(withoutDividers,headerOnly((await dividerBaseline(localHost,o)).image.ops),'Header content remains unchanged outside the backdrop and dividers');

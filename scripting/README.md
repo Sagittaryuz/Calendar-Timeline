@@ -1,3 +1,7 @@
+## Scripting 0.3.125
+
+Timeline mais estreita, sem mudar altura nem janela de 24 horas. O fundo solar/noturno e os elementos ficam dentro da moldura inferior; fora dela, o fundo e preto.
+
 ## Scripting 0.3.124
 
 Mais margem nas duas laterais da moldura inferior, sem alterar sua altura.

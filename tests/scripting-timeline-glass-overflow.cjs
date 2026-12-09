@@ -20,15 +20,31 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
   for(const now of [at(9,16),at(12,23)]){
     const config=options(now,agenda);
     const previous=await old(host,config), current=await render(host,config);
-    assert.deepEqual(current.touchSplit,previous.touchSplit,'Hit areas preserved');
-    assert.deepEqual(current.selected,previous.selected,'Selected items, badge positions and colors preserved');
-    const surfaces=current.image.ops.filter(op=>op.type==='titleGlass');
+    assert.equal(current.touchSplit.y,previous.touchSplit.y,'Hit band height stays fixed');
+    assert.deepEqual(current.selected.map(i=>[i.identifier,i.category,i.count]),previous.selected.map(i=>[i.identifier,i.category,i.count]));
+    const clipGroup=current.image.ops.find(op=>op.image?.outerClip);
+    assert(clipGroup,'The full lower timeline is masked to the frame');
+    const surfaces=flatten(current.image).filter(op=>op.type==='titleGlass');
+    const outside=current.image.ops[0];
+    assert.equal(outside.type,'fillRect');
+    assert.equal(outside.state.fill.hex,'000000');
+    assert.equal(outside.rect.width,current.width);
+    assert.equal(outside.rect.height,current.height);
+    assert.equal(current.windowStart,previous.windowStart);
+    assert.equal(current.windowEnd-current.windowStart,24*3600000);
+    assert.equal(current.hourLegend.y,previous.hourLegend.y);
+    assert.equal(current.hourLegend.height,previous.hourLegend.height);
     assert.equal(surfaces.length,2,'Two separate frames');
     assert.deepEqual(surfaces[0],previous.image.ops.find(op=>op.type==='titleGlass'),'Top glass unchanged');
     const [top,lower]=surfaces;
     assert.equal(lower.role,'timeline');
     const prevLower=(await priorFrame(host,config)).image.ops.find(op=>op.role==='timeline');
     assert(lower.rect.x>prevLower.rect.x+5);
+    assert.deepEqual(clipGroup.image.outerClip,lower.path);
+    assert(current.hourLegend.x>lower.rect.x);
+    assert(current.hourLegend.x+current.hourLegend.width<lower.rect.x+lower.rect.width);
+    assert(current.hourLegend.width<previous.hourLegend.width);
+    for(const r of current.touchSplit.charts)assert(r.x>=current.hourLegend.x&&r.x+r.width<=current.hourLegend.x+current.hourLegend.width+1e-8);
     assert(Math.abs(lower.rect.x*2+lower.rect.width-current.width)<1e-6);
     assert.equal(lower.rect.y,prevLower.rect.y);
     assert.equal(lower.rect.height,prevLower.rect.height);
@@ -62,8 +78,8 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
       assert.notDeepEqual(refracted(rim,mid),plain(rim,mid),'Lower glass rim samples the backdrop');
       assert.deepEqual(refracted(0,mid),[178,104,10,255],'Glass stays inside its contour');
     }
-    const li=current.image.ops.indexOf(lower);
-    assert(current.image.ops.slice(li+1).some(op=>op.image?.ops),'Glass is beneath chart and hour composition');
+    const li=clipGroup.image.ops.indexOf(lower);
+    assert(li>=0&&clipGroup.image.ops.slice(li+1).some(op=>op.image?.ops),'Glass is beneath chart and hour composition');
     const ops=flatten(current.image), prior=flatten(previous.image);
     if(now.getDate()!==9)continue;
     const badges=current.selected.filter(i=>i.isOverflow);
@@ -73,7 +89,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     for(const badge of badges){
       const ix=ops.findIndex(o=>o.type==='text'&&o.text===badge.title);
       assert(ix>chartInk,'Badge text stays above chart titles: '+badge.title);
-      assert.deepEqual(ops[ix],prior.find(o=>o.type==='text'&&o.text===badge.title),'Badge text geometry and styling preserved');
+      assert.deepEqual(ops[ix].ink,prior.find(o=>o.type==='text'&&o.text===badge.title).ink,'Badge text styling preserved');
       const bg=ops.findIndex(o=>(o.type==='rainbowFrame'||o.type==='translucentChart')&&
         o.rect.x===badge.badgeRect.x&&o.rect.y===badge.badgeRect.y);
       assert(bg>=0&&bg<ix,'Badge surface stays under its text');

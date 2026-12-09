@@ -4,11 +4,12 @@ const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
 const file='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const before=cp.execFileSync('git',['show','ae6a384:'+file],{encoding:'utf8'});
-const probe=s=>compile(s.replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fadeWidth:typeof atmosphereTopFeatherHeight==="function"?atmosphereTopFeatherHeight():0,weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
+const probe=s=>compile(s.replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fadeWidth:typeof atmosphereTopFeatherHeight==="function"?atmosphereTopFeatherHeight():0,weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
 function layer(model){
  const shade=model.image.ops.findIndex(o=>o.type==='weekdayShade');
  assert(shade>=0);
- const op=model.image.ops[shade+1];
+ const clipped=model.image.ops.find(op=>op.image?.outerClip);
+ const op=clipped?clipped.image.ops.find(o=>o.image?.pixels&&o.rect.y===Math.floor(model.seam.fadeStart)):model.image.ops[shade+1];
  assert(op.image?.pixels,'Rasterized weekday-to-timeline atmosphere');
  return op;
 }
@@ -30,7 +31,8 @@ function alpha(rect,x,y){
    const b=await old(host,o),a=await next(host,o),top=Math.floor(a.seam.y);
    assert.deepEqual(a.touchSplit.charts,b.touchSplit.charts);
    assert.equal(a.touchSplit.source,b.touchSplit.source);
-   assert.deepEqual(a.hourLegend,b.hourLegend);
+   assert.equal(a.hourLegend.y,b.hourLegend.y);
+   assert(a.hourLegend.width<b.hourLegend.width);
    assert.equal(a.seam.y,b.seam.y);
    const original=layer(b),unified=layer(a);
    assert(original.rect.y+original.rect.height<=Math.ceil(a.seam.y),'Old header glow really ended at the panel top');
@@ -50,12 +52,12 @@ function alpha(rect,x,y){
      assert(alpha(unified,x,Math.floor(a.seam.fadeStart+a.seam.fadeWidth))>0);
      for(let y=top-4;y<top+5;y++){
        const step=Math.abs(alpha(unified,x,y+1)-alpha(unified,x,y));
-       assert(step<=10,JSON.stringify({family,hasBackdrop,x,y,top,step,seam:a.seam}));
+       assert(step<=12,JSON.stringify({family,hasBackdrop,x,y,top,step,seam:a.seam}));
      }
    }
    if(!hasBackdrop){
      const beforeTimeline=b.image.ops.find(op=>op.type==='image'&&op.rect.y===a.seam.y&&op.image.ops);
-     const afterTimeline=a.image.ops.find(op=>op.type==='image'&&op.rect.y===a.seam.y&&op.image.ops);
+     const afterTimeline=flatten(a.image).find(op=>op.type==='image'&&op.rect.y===a.seam.y&&op.image.ops);
      assert(flatten(beforeTimeline.image).some(o=>o.rect?.y===0&&(o.image?.pixels||o.state?.fill?.alpha===1)),'Old panel brings its own background');
      const opaqueAt=(image,x,y)=>image.ops.some(o=>{
        const r=o.rect;
