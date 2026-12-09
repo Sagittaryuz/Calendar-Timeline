@@ -1,3 +1,7 @@
+## Atualização 0.3.113 - amarelo na transição do fundo
+
+O amarelo começa onde o fundo escuro da faixa semanal passa a clarear. O degradê segue sem emenda até a área dos astros, mantendo o vidro e os rótulos por cima.
+
 ## Atualização 0.3.112 - degradê solar mais alto
 
 O fundo escuro volta a preencher a timeline como antes. O degradê amarelo sobe até o topo dessa área, sem invadir a faixa semanal. A fonte e a moldura móvel são mantidas; as divisórias continuam visíveis quando ficam sob o vidro.

@@ -4439,6 +4439,13 @@ function drawTitleWindow(ctx, backdrop) {
     backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
+// This stop is where the black header veil starts visibly fading out.
+function weekdayShadeTransition() { return .77; }
+function weekdayShadeBottom() {
+  const first=titleDayCardRect(0);
+  return Math.min(CANVAS.timelineTop,first.y+first.height+scaleVertical(12));
+}
+
 function drawDatePanel(ctx, holidayDates, backdrop) {
   // A área do título agora é uma faixa compacta de previsão. O restante
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
@@ -4456,11 +4463,13 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   // Darken the weekday strip only; the lens is painted over it using the
   // original shared bitmap and retains its own unmodified glass treatment.
   const firstCard=titleDayCardRect(0);
-  const shadeBottom=Math.min(CANVAS.timelineTop,firstCard.y+firstCard.height+scaleVertical(12));
+  const shadeBottom=weekdayShadeBottom();
   if(shadeBottom>0){
     ctx.flushRects?.();
-    ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
+    ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom),
+      transition:weekdayShadeTransition()});
   }
+  if(SETTINGS.showSolarGlow)drawWeekdayTransitionGlow(ctx);
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
@@ -9034,22 +9043,42 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   }
 }
 
-function drawUpperDaylightGlow(ctx, slice, lineY) {
-  // Coordinates are local to the timeline; leave the week header untouched.
-  const top = 0;
+function upperDaylightGlowTopY() {
+  return weekdayShadeBottom()*weekdayShadeTransition()-CANVAS.timelineTop;
+}
+
+function drawWeekdayTransitionGlow(ctx) {
+  const top=upperDaylightGlowTopY();
+  if(top>=0)return;
+  const fill=ctx.state.fill;
+  const line=solarLineY();
+  for(const interval of visibleDaylightIntervals()) {
+    for(const slice of daylightSlices(interval)) {
+      const left=Math.max(0,slice.x);
+      const right=Math.min(timelineWidth(),slice.x+slice.width+1);
+      if(right<=left)continue;
+      drawUpperDaylightGlow(ctx,{...slice,x:left,width:right-left-1},line,top,0,CANVAS.plotLeft,CANVAS.timelineTop);
+    }
+  }
+  ctx.setFillColor(fill);
+}
+
+function drawUpperDaylightGlow(ctx, slice, lineY, start=0, limit=Infinity, dx=0, dy=0) {
+  const top = upperDaylightGlowTopY();
   const bottom = lineY + scaleVertical(1);
   const span = bottom - top;
   if (span <= 0) return;
-  // Fade the upper rim rather than introducing a second visible stripe.
+  // The same curve crosses the panel boundary without a seam.
   const feather = Math.min(span, scaleVertical(12));
-  for (let y = top; y < bottom; y += 1) {
-    const height = Math.min(1, bottom - y);
+  const end=Math.min(bottom,limit);
+  for (let y = start; y < end; y += 1) {
+    const height = Math.min(1, end - y);
     const p = (y + height / 2 - top) / span;
     const edge = Math.min(1, (y + height / 2 - top) / feather);
     const opacity = 0.78 * (0.60 + 0.40 * p) * edge *
       slice.daylightStrength * SETTINGS.solarGlowIntensity;
     ctx.setFillColor(new Color("#FFD000", opacity));
-    ctx.fillRect(new Rect(slice.x, y, slice.width + 1, height));
+    ctx.fillRect(new Rect(dx+slice.x, dy+y, slice.width + 1, height));
   }
 }
 

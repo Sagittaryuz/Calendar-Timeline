@@ -47,7 +47,11 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
-    const headerOnly=ops=>ops.filter(op=>op!==divider&&(!op.image?.ops||op.rect.y===0));
+    const headerOnly=ops=>ops.filter(op=>op!==divider&&(!op.image?.ops||op.rect.y===0)&&
+      !(op.type==='fillRect'&&op.state.fill.hex==='FFD000')).map(op=>{
+        if(op.type!=='weekdayShade')return op;
+        const {transition,...rest}=op;return rest;
+      });
     assert(!a.image.ops.some(op=>op.type==='timelineBackdropTrim'));
     const withoutDividers=headerOnly(a.image.ops);
     assert.deepEqual(withoutDividers,headerOnly((await dividerBaseline(localHost,o)).image.ops),'Only dividers change in the header');
@@ -120,5 +124,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({version:'0.3.112',dividers:'six optical gaps visible over the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({version:'0.3.113',dividers:'six optical gaps visible over the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -118,7 +118,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r);
+    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
@@ -177,8 +177,8 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
   ctx.restore();
 }
 
-function replayWeekdayShade(ctx,{x,y,width,height}){
-  const stops=[[0,.88],[.62,.86],[.77,.76],[.88,.40],[.96,.08],[1,0]];
+function replayWeekdayShade(ctx,{x,y,width,height},transition=.77){
+  const stops=[[0,.88],[.62,.86],[transition,.76],[.88,.40],[.96,.08],[1,0]];
   const ink=alpha=>'rgba(3,4,6,'+alpha+')';
   ctx.save();
   const gradient=ctx.createLinearGradient?.(x,y,x,y+height);

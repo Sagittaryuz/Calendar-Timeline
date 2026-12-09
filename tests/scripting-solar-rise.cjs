@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),cp=require('node:child_process');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 const src='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const baseline='d26f71a';
-const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),riseTop:0,step:scaleVertical(1),temporal:'));
+const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),riseTop:0,visualTop:typeof upperDaylightGlowTopY==="function"?CANVAS.timelineTop+upperDaylightGlowTopY():CANVAS.timelineTop,step:scaleVertical(1),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
  const before=probe(cp.execFileSync('git',['show',baseline+':'+src],{encoding:'utf8'})),after=probe(raw);
@@ -22,6 +22,13 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(
    assert(Math.abs(Math.min(...extra.map(o=>o.rect.y))-a.riseTop)<1e-7);
    assert(Math.abs(Math.max(...extra.map(o=>o.rect.y+o.rect.height))-(a.solar+a.step))<1e-7);
    assert(extra.every(o=>o.rect.height<=1&&o.state.fill.alpha<.15),'No thick opaque stroke introduced');
+   const shade=a.image.ops.find(o=>o.type==='weekdayShade');
+   const extension=a.image.ops.filter(o=>o.type==='fillRect'&&o.state.fill.hex==='FFD000');
+   assert(extension.length>0);
+   assert(Math.abs(Math.min(...extension.map(o=>o.rect.y))-a.visualTop)<1e-7);
+   assert(Math.abs(a.visualTop-shade.rect.height*shade.transition)<1e-7);
+   assert(Math.abs(Math.max(...extension.map(o=>o.rect.y+o.rect.height))-base1.rect.y)<1e-7);
+   assert(extension.every(o=>o.rect.x>=0&&o.rect.x+o.rect.width<=a.image.size.width+1e-7));
    const stable=newOps.filter(o=>!rise(o));
    assert.equal(stable.length,oldOps.length);
    // Midnight has an independent style regression against the current release.

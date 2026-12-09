@@ -4,10 +4,10 @@ const src='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),eventWidth:typeof timelineEventStartLineWidth === "function"?timelineEventStartLineWidth():scaleVertical(4),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
- const before=probe(cp.execFileSync('git',['show','473f1d0:'+src],{encoding:'utf8'})),after=probe(raw.replace(
-   '  // Coordinates are local to the timeline; leave the week header untouched.\n  const top = 0;',
-   '  const top = Math.max(0, weatherIconCenterY() - timelineSunRadius(weatherIconSize()) * 1.15);'
- )); // The independently tested solar rise is not part of the midnight guide.
+ // Keep this comparison scoped to the midnight guide, not the upper solar glow.
+ const omitUpperGlow=s=>s.replace(/function drawUpperDaylightGlow\([^\n]*\) \{/, '$& return;');
+ const before=probe(omitUpperGlow(cp.execFileSync('git',['show','473f1d0:'+src],{encoding:'utf8'})));
+ const after=probe(omitUpperGlow(raw));
  let guides=0;
  for(const tz of ['America/Sao_Paulo','America/New_York']){
   process.env.TZ=tz;
