@@ -1,3 +1,7 @@
+## Scripting 0.3.128
+
+Margens verticais de 8 pontos, iguais ao Ativos 2x2. Os cantos inferiores do vidro seguem o contorno continuo do widget, sem deslocar a janela de 24 horas.
+
 ## Scripting 0.3.127
 
 A margem de referencia e a do Ativos compacto 2x2, medida na tela do iPhone: cerca de 9 pontos por lado. A largura do widget medio nao aumenta essa margem.

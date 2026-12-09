@@ -106,6 +106,19 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     const last=model.header.at(-1);
     assert(Math.abs(width-toPoints(last.x+last.width)-margin)<1e-8,'Saturday ends on the same margin');
     assert(model.hourLegend.x>lower.rect.x,'Timeline draws inside its glass rim');
+    const toYPoints=y=>y*height/model.height;
+    assert(Math.abs(toYPoints(model.header[0].y)-8)<1e-8,'Weekday block starts at the 8pt Ativos top inset');
+    const bottom=lower.rect.y+lower.rect.height;
+    assert(Math.abs(height-toYPoints(bottom)-8)<1e-8,'Lower glass ends at the 8pt Ativos bottom inset');
+    assert(model.hourLegend.y+model.hourLegend.height<bottom,'Hours fit above the lower rim');
+    const {createCanvas}=require('@napi-rs/canvas');
+    const ctx=createCanvas(model.width,model.height).getContext('2d');
+    ctx.beginPath();for(const [method,...args] of lower.path)ctx[method](...args);
+    assert(ctx.isPointInPath(model.width/2,bottom-1),'Bottom edge is straight across its center');
+    assert(!ctx.isPointInPath(lower.rect.x+2,bottom-2),'Lower corners leave their outer curve clear');
+    assert(ctx.isPointInPath(lower.rect.x+2,model.height-102),'Glass corner stays tangent at the outer contour shoulder');
+    const cornerYs=lower.path.filter(([m,x,y])=>m==='lineTo'&&x<102-1e-8&&y>model.height-101);
+    assert(cornerYs.length>30,'Lower corner is sampled as a continuous curve, not a square or bevel');
     assert.equal(model.windowEnd-model.windowStart,86400000);
   }
   console.log('PASS: two frames, preserved upper glass and hit areas, +N E./L./A. above chart titles');

@@ -197,8 +197,16 @@ const WIDGET_BUILD_VERSION = "2026.12.07.9";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
-const WIDGET_CONTENT_TOP_MARGIN = 0;
-const WIDGET_CONTENT_BOTTOM_MARGIN = 0;
+// Ativos 2x2 reserves eight UIKit points at each vertical edge
+// (draw.js layout(): y=8, scaleY=(height-16)/146).
+const ASSETS_VERTICAL_INSET_PT = 8;
+const displayHeight = options.displaySize?.height;
+const WIDGET_CONTENT_TOP_MARGIN =
+  options.displaySize?.family === 'systemMedium' &&
+  Number.isFinite(displayHeight) && displayHeight > 32
+    ? ASSETS_VERTICAL_INSET_PT * WIDGET_CANVAS_HEIGHT / displayHeight
+    : 0;
+const WIDGET_CONTENT_BOTTOM_MARGIN = WIDGET_CONTENT_TOP_MARGIN;
 // Perfil medido na captura de 22/09/2026: aproximação, não raio nativo
 // universal. Coordenadas do canvas lógico; sem WebView ou rede adicional.
 const WIDGET_CONTOUR = Object.freeze({
@@ -4406,7 +4414,8 @@ function titleDayCardRect(index) {
   const cardGap=titleCardGap(),inset=CANVAS.marginX;
   const width=(CANVAS.width-2*inset-cardGap*(TITLE_CARD_COUNT-1))/TITLE_CARD_COUNT;
   return new Rect(inset+index*(width+cardGap),
-    WIDGET_CONTOUR.strokeInset-DAY_BOUNDARY_LAYOUT_INSET/2,width,TITLE_CARD_HEIGHT);
+    WIDGET_CONTENT_TOP_MARGIN || WIDGET_CONTOUR.strokeInset-DAY_BOUNDARY_LAYOUT_INSET/2,
+    width,TITLE_CARD_HEIGHT);
 }
 
 // Map the very same interval as the lower timeline onto the fixed civil week.
@@ -4484,7 +4493,9 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   const legendBottom = CANVAS.timelineTop +
     bottomLegendTextBottomY(dayChangeLegendCenterY(), bottomHourLegendTextHeight());
   const inset = timelineGlassContourInset();
-  const bottom = Math.min(CANVAS.height - inset, legendBottom + scaleVertical(5));
+  const bottom = WIDGET_CONTENT_BOTTOM_MARGIN
+    ? CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN
+    : Math.min(CANVAS.height - inset, legendBottom + scaleVertical(5));
   const height = bottom - top;
   const left = timelineGlassSideInset();
   const right = CANVAS.width - left;
@@ -4498,15 +4509,27 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   path.move(new Point(topLeft + radius, top));
   path.addLine(new Point(topRight - radius, top));
   appendContourArc(path, topRight - radius, top + radius, radius, radius, -Math.PI / 2, 0);
-  const divisions = 48;
-  for (let i = 1; i <= divisions; i++) {
-    const y = top + radius + (height - radius) * i / divisions;
-    path.addLine(new Point(rightAt(y), y));
-  }
-  path.addLine(new Point(leftAt(bottom), bottom));
-  for (let i = divisions - 1; i >= 0; i--) {
-    const y = top + radius + (height - radius) * i / divisions;
-    path.addLine(new Point(leftAt(y), y));
+  if (WIDGET_CONTENT_BOTTOM_MARGIN) {
+    // Continuous inset of the widget contour: same exponent and tangent
+    // points as the outside, with independent physical X and Y margins.
+    const rx = Math.min((right - left) / 2, Math.max(radius, WIDGET_CONTOUR.extentX - left));
+    const ry = Math.min(height - radius, Math.max(radius, WIDGET_CONTOUR.extentY - WIDGET_CONTENT_BOTTOM_MARGIN));
+    path.addLine(new Point(right, bottom-ry));
+    appendContourArc(path,right-rx,bottom-ry,rx,ry,0,Math.PI/2);
+    path.addLine(new Point(left+rx,bottom));
+    appendContourArc(path,left+rx,bottom-ry,rx,ry,Math.PI/2,Math.PI);
+    path.addLine(new Point(topLeft,top+radius));
+  } else {
+    const divisions = 48;
+    for (let i = 1; i <= divisions; i++) {
+      const y = top + radius + (height - radius) * i / divisions;
+      path.addLine(new Point(rightAt(y), y));
+    }
+    path.addLine(new Point(leftAt(bottom), bottom));
+    for (let i = divisions - 1; i >= 0; i--) {
+      const y = top + radius + (height - radius) * i / divisions;
+      path.addLine(new Point(leftAt(y), y));
+    }
   }
   appendContourArc(path, topLeft + radius, top + radius, radius, radius, Math.PI, Math.PI * 1.5);
   path.closeSubpath();
