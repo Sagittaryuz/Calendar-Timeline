@@ -1,3 +1,7 @@
+## Scripting 0.3.132
+
+Titulos dos charts com no maximo 40 caracteres visiveis, contando as reticencias. Nomes originais no calendario e nos lembretes sao preservados.
+
 ## Scripting 0.3.131
 
 Linha de virada centralizada entre a base das nuvens e o rotulo 0h, mantendo a posicao horizontal de meia-noite e o mesmo material.

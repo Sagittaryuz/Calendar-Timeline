@@ -227,6 +227,8 @@ const WIDGET_LEFT_EDGE_RETRACTION = 1;
 // O topo acompanha a borda inferior da Lua; a base alcança o topo do círculo.
 const TIMELINE_GRID_TOP_EXTENSION = 6;
 const TIMELINE_GRID_BOTTOM_EXTENSION = 4;
+const TIMELINE_CHART_TITLE_LIMIT = 40;
+let chartTitleSegmenter;
 const HOUR_LEGEND_HEIGHT_REDUCTION = 2;
 const THERMAL_LABEL_GAP_MAX_HEIGHT = 0.34;
 const THERMAL_CURVE_MAX_HEIGHT = 30.67;
@@ -11699,6 +11701,20 @@ function drawTimelineOverflowBadgeText(ctx, item) {
     {color:birthday ? "#334155" : "#FFFFFF", singleLine:true});
 }
 
+function visibleTimelineChartTitle(title) {
+  const text = title.normalize("NFC");
+  if (text.length <= TIMELINE_CHART_TITLE_LIMIT) return text;
+  // Count user-visible characters; keep accents and compound emoji together
+  // when the native locale implementation exposes grapheme segmentation.
+  chartTitleSegmenter ??= typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("pt-BR",{granularity:"grapheme"}) : false;
+  const chars = chartTitleSegmenter
+    ? Array.from(chartTitleSegmenter.segment(text), part => part.segment)
+    : Array.from(text);
+  return chars.length <= TIMELINE_CHART_TITLE_LIMIT
+    ? text : chars.slice(0,TIMELINE_CHART_TITLE_LIMIT-1).join("").trimEnd()+"\u2026";
+}
+
 function timelineChartTitleFontSize(item) {
   return isCompactMode()
     ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
@@ -11741,7 +11757,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   }
 
   const priorityPrefix = reminderPriorityPrefix(item);
-  const title = priorityPrefix + item.title.toLocaleUpperCase("pt-BR");
+  const title = visibleTimelineChartTitle(priorityPrefix + item.title.toLocaleUpperCase("pt-BR"));
   const textBounds = timelineVisibleContentBounds(barY, barHeight, 4);
   const visibleLeft = Math.max(
     textBounds.left,
@@ -11834,7 +11850,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both") {
   const bounds = timelineVisibleContentBounds(y, height, 2);
   const dayEndX = timeToX(item.end);
   const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
-  const title = birthdayChartTitle(item).toLocaleUpperCase("pt-BR");
+  const title = visibleTimelineChartTitle(birthdayChartTitle(item).toLocaleUpperCase("pt-BR"));
   for (const segment of timelineItemBarSegmentsForDisplay(item)) {
     const left = Math.max(bounds.left, segment.x);
     const right = Math.min(bounds.right, segment.x + segment.width, dayEndX);
