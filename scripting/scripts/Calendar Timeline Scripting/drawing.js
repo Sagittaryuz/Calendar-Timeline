@@ -226,17 +226,20 @@ function replayWeekdayShade(ctx,{x,y,width,height},transition=.77,opaque=false){
   ctx.restore();
 }
 
-export function weekdayDividerRects(ctx,{rect,headers,width,inset}){
+export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
   const blocks=headers.map(op=>{
     const plan=headerPlan(ctx,op);
     return unionHeaderBounds([plan.word.bounds,plan.number.bounds,plan.weather.bounds]);
   });
-  const height=rect.height-2*inset;
+  // On iPhone use the same measured row block that is actually painted.
+  const y=followRows ? Math.max(rect.y+width,Math.min(...blocks.map(b=>b.top))) : rect.y+inset;
+  const bottom=followRows ? Math.min(rect.y+rect.height-width,Math.max(...blocks.map(b=>b.bottom))) : rect.y+rect.height-inset;
+  const height=bottom-y;
   if(height<=0)return [];
   return blocks.slice(1).flatMap((right,i)=>{
     const left=blocks[i],gap=right.left-left.right;
     if(!Number.isFinite(gap)||gap<width)return [];
-    return [{x:(left.right+right.left-width)/2,y:rect.y+inset,width,height}];
+    return [{x:(left.right+right.left-width)/2,y,width,height}];
   });
 }
 function replayWeekdayDividers(ctx,op){

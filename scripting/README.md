@@ -1,3 +1,7 @@
+## Scripting 0.3.129
+
+Os dois textos do cabecalho, os divisores da semana e a moldura movel compartilham a mesma faixa ancorada na margem superior. A moldura de baixo conserva seu contorno e posicao.
+
 ## Scripting 0.3.128
 
 Margens verticais de 8 pontos, iguais ao Ativos 2x2. Os cantos inferiores do vidro seguem o contorno continuo do widget, sem deslocar a janela de 24 horas.

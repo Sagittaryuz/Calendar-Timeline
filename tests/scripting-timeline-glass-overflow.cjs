@@ -11,6 +11,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
   const old=probe(cp.execFileSync('git',['show','0cce691:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const priorFrame=probe(cp.execFileSync('git',['show','c443271:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const render=probe(raw);
+  const beforeHeaderFix=probe(cp.execFileSync('git',['show','75bf954:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
   const agenda=[
     ...Array.from({length:7},(_,i)=>item('event','LONG TODAY CHART '+i,at(9,20),at(9,23))),
     ...Array.from({length:2},(_,i)=>item('reminder','REMINDER '+i,at(9),at(10),{sourceIsAllDay:true})),
@@ -117,6 +118,24 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {selected:selected
     assert(ctx.isPointInPath(model.width/2,bottom-1),'Bottom edge is straight across its center');
     assert(!ctx.isPointInPath(lower.rect.x+2,bottom-2),'Lower corners leave their outer curve clear');
     assert(ctx.isPointInPath(lower.rect.x+2,model.height-102),'Glass corner stays tangent at the outer contour shoulder');
+    const ops=flatten(model.image),glass=ops.find(op=>op.type==='titleGlass'&&!op.role);
+    const headers=ops.filter(op=>op.type==='header');
+    assert.equal(headers.length,7);
+    assert(Math.abs(toYPoints(glass.rect.y)-8)<1e-8,'The moving upper glass starts at the 8pt margin');
+    const glassBottom=glass.rect.y+glass.rect.height;
+    for(const h of headers){
+      assert.equal(h.frame.y,glass.rect.y,'Drawn text uses the same anchor as its card and glass');
+      const plan=d.headerPlan(ctx,h);
+      assert(plan.word.bounds.top>=glass.rect.y);
+      assert(plan.weather.bounds.top>=plan.word.bounds.bottom);
+      assert(plan.weather.bounds.bottom<=glassBottom,'Second line stays inside the vertical glass band');
+    }
+    const dividers=d.weekdayDividerRects(ctx,ops.find(op=>op.type==='weekdayDividers'));
+    assert.equal(dividers.length,6,'One divider for each day gap including under the moving lens');
+    for(const r of dividers) assert(r.y>=glass.rect.y&&r.y+r.height<=glassBottom);
+    const prev=await beforeHeaderFix(host,options(at(9,13),[],{displaySize:{width,height,family:'systemMedium'}}));
+    const prevLower=flatten(prev.image).find(op=>op.role==='timeline');
+    for(const key of ['x','y','height','width'])assert(Math.abs(lower.rect[key]-prevLower.rect[key])<1e-7,'Lower glass keeps '+key);
     const cornerYs=lower.path.filter(([m,x,y])=>m==='lineTo'&&x<102-1e-8&&y>model.height-101);
     assert(cornerYs.length>30,'Lower corner is sampled as a continuous curve, not a square or bevel');
     assert.equal(model.windowEnd-model.windowStart,86400000);

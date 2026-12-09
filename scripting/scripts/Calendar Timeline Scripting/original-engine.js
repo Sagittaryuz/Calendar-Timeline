@@ -4432,8 +4432,16 @@ function titleWindowGeometry() {
   const last=titleDayCardRect(titleHeaderCardCount()-1);
   const clipRight=last.x+last.width;
   if(left===null||right===null||right<=left||left>=clipRight)return null;
-  const y=card.y+scaleVertical(2),height=card.height-scaleVertical(7);
+  const band=weekdayHeaderBand(card);
+  const y=WIDGET_CONTENT_TOP_MARGIN ? band.y : band.y+scaleVertical(2);
+  const height=band.y+band.height-y;
   return {x:left,y,width:right-left,height,clipRight};
+}
+
+function weekdayHeaderBand(card) {
+  // Keep the existing lower glass seam. The visible header and moving lens
+  // now share the vertical content margin instead of a legacy text origin.
+  return {y:card.y,height:card.height-scaleVertical(5)};
 }
 
 function drawTitleWindow(ctx, backdrop) {
@@ -4488,7 +4496,8 @@ function timelinePlotInset() {
 }
 
 function drawTimelineGlassWindow(ctx, backdrop) {
-  const header = titleWindowGeometry() ?? titleDayCardRect(0);
+  const header = titleWindowGeometry() ?? (WIDGET_CONTENT_TOP_MARGIN
+    ? weekdayHeaderBand(titleDayCardRect(0)) : titleDayCardRect(0));
   const top = header.y + header.height + scaleVertical(3);
   const legendBottom = CANVAS.timelineTop +
     bottomLegendTextBottomY(dayChangeLegendCenterY(), bottomHourLegendTextHeight());
@@ -4573,9 +4582,11 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   // Paint after the glass so a rule remains visible when the window crosses it.
   // Keep it behind the labels, using their measured two-row bounds.
   const headers=ctx.ops.slice(headerStart);
+  const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(firstCard) : firstCard;
   ctx.ops.splice(headerStart,0,{type:'weekdayDividers',
-    rect:new Rect(0,firstCard.y,CANVAS.width,firstCard.height),
-    headers,width:weekdayDividerWidth(),color:weekdayDividerColor(),inset:weekdayDividerInset()});
+    rect:new Rect(0,band.y,CANVAS.width,band.height),
+    headers,width:weekdayDividerWidth(),color:weekdayDividerColor(),inset:weekdayDividerInset(),
+    followRows:!!WIDGET_CONTENT_TOP_MARGIN});
 }
 
 
@@ -5485,7 +5496,8 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
   const weather=ink.getImage();ink.ops=[];
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
-  ctx.op('header',{rect:card,frame:{x:card.x,y:WIDGET_CONTOUR.strokeInset-DAY_BOUNDARY_LAYOUT_INSET/2,width:card.width,height:TITLE_CARD_HEIGHT},
+  const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
+  ctx.op('header',{rect:card,frame:{x:card.x,y:band.y,width:card.width,height:band.height},
     weekday:date.getDay(),slotIndex,edgeAlignment:titleHeaderEdgeAlignment(slotIndex),
     title,word:weekday,number,isToday,twoRows:true,fixedWeek:true,weather,shared});
 }
@@ -12433,7 +12445,7 @@ function weekHeaderStyle() {
   if(weekHeaderStyle.cache)return weekHeaderStyle.cache;
   const days=Array.from({length:titleHeaderCardCount()},(_,i)=>weekHeaderFields(addDays(titleRangeStart(),i)));
   const temperatureSize=Math.min(scaleFontSize(22),scaleFontSize(22)*3/Math.max(...days.flatMap(d=>[d.maximum.length,d.minimum.length])));
-  return weekHeaderStyle.cache={titleSize:37,titleLayoutSize:36,titleOffsetY:-9,weatherOffsetY:-4,temperatureSize,weekWidth:CANVAS.width,weekSidePadding:scaleVertical(61),weekTodayIndex:days.findIndex((_,i)=>dateKey(addDays(titleRangeStart(),i))===dateKey(now)),
+  return weekHeaderStyle.cache={titleSize:37,titleLayoutSize:36,titleOffsetY:-9,weatherOffsetY:WIDGET_CONTENT_TOP_MARGIN?-7:-4,temperatureSize,weekWidth:CANVAS.width,weekSidePadding:scaleVertical(61),weekTodayIndex:days.findIndex((_,i)=>dateKey(addDays(titleRangeStart(),i))===dateKey(now)),
     headlines:days.map(d=>d.headline),dates:days.map(d=>d.headline.split(' ')[1]),temperatures:days.flatMap(d=>[d.maximum,d.minimum]),icons:[],gap:0.5,wordGap:2,diskScale:1.375,diskPadding:1.5,circlePadding:2,circleStroke:2};
 }
 function weekHeaderLayout(date,card) {
