@@ -4461,6 +4461,19 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
     ctx.flushRects?.();
     ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
+  // Keep these fixed dividers behind the moving glass, inside the weekday strip.
+  const dividerInset=scaleVertical(13),dividerWidth=scaleVertical(2.2);
+  const dividerHeight=firstCard.height-2*dividerInset;
+  if(dividerHeight>0){
+    const previousFill=ctx.state.fill;
+    ctx.setFillColor(new Color("#FFFFFF",.26));
+    for(let index=1;index<cardCount;index++){
+      const {x}=titleDayCardRect(index);
+      ctx.fillRect(new Rect(x-(titleCardGap()+dividerWidth)/2,
+        firstCard.y+dividerInset,dividerWidth,dividerHeight));
+    }
+    ctx.setFillColor(previousFill);
+  }
   drawTitleWindow(ctx, backdrop);
 
   for (let index = 0; index < cardCount; index++) {

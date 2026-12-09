@@ -10,6 +10,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
   const render=compile(raw.replace('return {temporal:','return {glassWindow:titleWindowGeometry(),temporal:'));
   const prior=compile(cp.execFileSync('git',['show',baseline+':'+engine],{encoding:'utf8'}));
   const prevRelease=compile(cp.execFileSync('git',['show','f1f9b25:'+engine],{encoding:'utf8'}));
+  const dividerBaseline=compile(cp.execFileSync('git',['show','8999555:'+engine],{encoding:'utf8'}));
   const bgSource=fs.readFileSync(path.join(__dirname,'../scripting/scripts/Calendar Timeline Scripting/shared-background.js'),'utf8');
   const png=bgSource.match(/iVBORw0KGgo[A-Za-z0-9+/=]+/)[0];
   const bg=await canvas.loadImage(Buffer.from(png,'base64'));
@@ -32,7 +33,19 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const localHost={...host,loadWidgetBackdrop:()=>field},o=options(now);
     o.hourlyWeather.daily=Object.fromEntries(Array.from({length:7},(_,i)=>['2026-12-'+String(6+i).padStart(2,'0'),{minimum:20,maximum:30,symbol:'d0'}]));
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
-    const unchanged=a.image.ops.filter(op=>op.type!=='weekdayShade');
+    const dividers=a.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.css()==='rgba(255,255,255,0.26)');
+    assert.equal(dividers.length,6,'Exactly one divider per gap and none at the outer edges');
+    const withoutDividers=a.image.ops.filter(op=>!dividers.includes(op));
+    assert.deepEqual(withoutDividers,(await dividerBaseline(localHost,o)).image.ops,'Only divider paint operations may change');
+    for(const [i,op] of dividers.entries()){
+      const left=a.header[i],right=a.header[i+1];
+      assert(Math.abs(op.rect.x+op.rect.width/2-(left.x+left.width+right.x)/2)<1e-7);
+      assert(op.rect.y>left.y&&op.rect.y+op.rect.height<left.y+left.height);
+      assert(a.image.ops.indexOf(op)>a.image.ops.findIndex(o=>o.type==='weekdayShade'));
+      const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass');
+      assert(lensIndex<0||a.image.ops.indexOf(op)<lensIndex);
+    }
+    const unchanged=withoutDividers.filter(op=>op.type!=='weekdayShade');
     assert.deepEqual(unchanged,previous.image.ops,'All existing paint operations, including lens and lower timeline, must match 0.3.108');
     const lens=a.image.ops.find(op=>op.type==='titleGlass'),g=a.glassWindow;
     if(!g){assert(!lens);assert(now.getDay()===6&&now.getHours()===23);continue;}
@@ -82,5 +95,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({version:'0.3.109',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({version:'0.3.110',dividers:'six fixed gaps behind the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

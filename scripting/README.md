@@ -1,3 +1,7 @@
+## Atualização 0.3.110 - divisórias da semana
+
+Uma linha vertical fina entre cada par de dias na faixa superior. As linhas ficam atrás da moldura móvel, sem alterar o vidro, os textos ou a timeline de 24 horas.
+
 ## Atualização 0.3.109 - contraste nos dias da semana
 
 Somente a faixa superior ganha um fundo quase preto, esmaecido na direção do fundo original. O vidro da janela móvel, a tipografia, os ícones e a timeline inferior são preservados. A refração continua usando o fundo compartilhado original, sem refratar os textos.
