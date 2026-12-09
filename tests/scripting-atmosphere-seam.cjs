@@ -4,7 +4,7 @@ const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
 const file='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const before=cp.execFileSync('git',['show','ae6a384:'+file],{encoding:'utf8'});
-const probe=s=>compile(s.replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:timeToX(dateAtHour(startOfDay(windowStart),20))},temporal:'));
+const probe=s=>compile(s.replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fadeWidth:typeof atmosphereFeatherWidth==="function"?atmosphereFeatherWidth():0,weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
 function layer(model){
  const shade=model.image.ops.findIndex(o=>o.type==='weekdayShade');
  assert(shade>=0);
@@ -34,9 +34,12 @@ function alpha(rect,x,y){
    assert.equal(a.seam.y,b.seam.y);
    const original=layer(b),unified=layer(a);
    assert(original.rect.y+original.rect.height<=Math.ceil(a.seam.y),'Old header glow really ended at the panel top');
-   assert(unified.rect.y<top-3&&unified.rect.y+unified.rect.height>top+a.seam.solarY+3,'Single bitmap crosses both former seams');
+   assert.equal(a.seam.fadeStart,a.seam.weekCardBottom,'Fade starts on the lower edge of today’s frame');
+   assert.equal(a.image.ops.find(op=>op.type==='weekdayShade').rect.height,a.seam.fadeStart,'Header background ends at the same edge');
+   assert(a.seam.fadeWidth>0);
+   assert(unified.rect.y<=top&&unified.rect.y+unified.rect.height>top+a.seam.solarY+3,'Single bitmap continues through the astro band');
    for(const x of [a.seam.x,a.seam.nightX]){
-     assert(alpha(unified,x,top)>0);
+     assert(alpha(unified,x,Math.floor(a.seam.fadeStart+a.seam.fadeWidth))>0);
      for(let y=top-4;y<top+5;y++){
        assert(Math.abs(alpha(unified,x,y+1)-alpha(unified,x,y))<=4,'No alpha spike at the composition boundary');
      }

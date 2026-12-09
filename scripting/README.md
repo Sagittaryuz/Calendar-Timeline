@@ -1,3 +1,7 @@
+## Atualização 0.3.120 - prioridade aos títulos de hoje
+
+Os títulos de hoje atravessam a meia-noite sem ceder espaço aos charts de amanhã. Se títulos de hoje se sobrepõem, o do chart que começa primeiro fica na frente. A duração e a posição dos charts não mudam. A transição superior do fundo começa na borda inferior do quadro de hoje, com a mesma espessura de fade.
+
 ## Atualização 0.3.119 - cores dos itens ocultos
 
 Os retângulos de eventos e lembretes acompanham as cores dos itens ocultos na ordem dos horários, da esquerda para a direita. Cada item ocupa a mesma fração; cores iguais e consecutivas formam uma faixa contínua. Aniversários mantêm a borda arco-íris. O gradiente solar também fica transparente aos poucos nas laterais do nascer e do pôr do sol.

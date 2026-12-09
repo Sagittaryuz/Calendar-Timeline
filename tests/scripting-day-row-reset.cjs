@@ -41,8 +41,8 @@ const pending=Array.from({length:4},(_,i)=>mk('pending '+i,'reminder',5,0,at(6),
  assert(!incidentItem('late event'),'16h one lies outside the rolling 24 h window');
  assert(!incidentModel.items.some(i=>i.isOverflow),'Previous labels do not invent overflow for tomorrow');
  assert.equal(+incidentItem('long remainder 0').end,+at(9));
- assert(incidentItem('long remainder 0').titleOverflowRight>incidentModel.temporal.midnightX,
-  'Keep the portion of the prior label that fits before the next chart');
+ assert.equal(incidentItem('long remainder 0').titleOverflowRight,undefined,
+  'The prior label must not be cropped at the next chart');
  assert.equal(incidentItem('long remainder 3').titleOverflowRight,undefined,
   'A row with no conflicting chart preserves its original label');
  const night=mk('real overnight','event',5,22,at(6,4));

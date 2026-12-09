@@ -3386,22 +3386,6 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
           rows[row] = rows[row].filter(entry => !reclaimed.has(entry.continuationSource));
         }
       }
-      if (!isBirthdayItem(item)) {
-        const limit = timelineItemVisualFootprint(item).left - scaleVertical(4);
-        // Keep useful title overflow after midnight, but yield the text (not
-        // the lane) where a chart of the next day actually starts.
-        const top = availableRow / dayLimit;
-        const bottom = (availableRow + 1) / dayLimit;
-        for (const previous of placed) {
-          if (previous.kind !== "reminder" || previous.start >= dayStart ||
-              previous.end > dayStart) continue;
-          const previousTop = previous.gridRow / previous.layoutRows;
-          const previousBottom = (previous.gridRow + 1) / previous.layoutRows;
-          if (previousTop >= bottom || previousBottom <= top ||
-              timelineItemVisualFootprint(previous).titleRight <= limit) continue;
-          previous.titleOverflowRight = Math.min(previous.titleOverflowRight ?? Infinity, limit);
-        }
-      }
       const positioned = { ...item, gridRow: availableRow };
       rows[availableRow].push(positioned);
       placed.push(positioned);
@@ -3642,7 +3626,6 @@ function timelineItemVisualFootprint(item) {
     ? badgeLeft - scaleVertical(4)
     : timelineWidth();
   const titleRight = Math.min(estimatedTitleRight, titleClipRight,
-    item.titleOverflowRight ?? timelineWidth(),
     Number.isFinite(item.carryoverClipRight) ? item.carryoverClipRight : timelineWidth());
   return {
     left,
@@ -8474,9 +8457,13 @@ function drawTimelineRainOverlay(ctx, weather) {
 }
 
 async function renderTimelinePanel(items, loadError, astroTicks) {
-  const labelCtx=new DrawContext();
-  labelCtx.size=new Size(timelineWidth(),timelineHeight());
-  labelCtx.opaque=false;labelCtx.respectScreenScale=false;
+  const futureLabels=new DrawContext();
+  futureLabels.size=new Size(timelineWidth(),timelineHeight());
+  futureLabels.opaque=false;futureLabels.respectScreenScale=false;
+  const todayLabels=new DrawContext();
+  todayLabels.size=futureLabels.size;
+  todayLabels.opaque=false;todayLabels.respectScreenScale=false;
+  const titleGroups=[];
   const blurFuture=shouldBlurFutureTimeline();
   // Mantém a base visual separada da composição final. Isso impede que
   // a rasterização do blur substitua pixels transparentes do dia atual.
@@ -8500,7 +8487,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       timelineItemsStartingTomorrow(items),
       "tomorrow",
       items,
-      blurFuture?baseCtx:labelCtx
+      blurFuture?baseCtx:futureLabels
     );
   }
 
@@ -8546,7 +8533,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       timelineItemsStartingToday(items),
       "today",
       items,
-      labelCtx
+      todayLabels,
+      titleGroups
     );
   }
   // Midnight dividers are part of the frame. Paint them over the chart
@@ -8566,22 +8554,25 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
   if (!loadError) {
     const birthdays = items.filter(isBirthdayItem);
-    const paintBirthdays = (phase) => {
-      for (const item of birthdays) {
-        const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
-        const height = timelineBarHeight(item);
-        const y = timelineChartTop() + item.gridRow * rowHeight + (rowHeight - height) / 2;
-        drawBirthdayChart(foreground, item, y, height, phase);
-      }
+    const paintBirthday = (canvas,item,phase) => {
+      const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
+      const height = timelineBarHeight(item);
+      const y = timelineChartTop() + item.gridRow * rowHeight + (rowHeight - height) / 2;
+      drawBirthdayChart(canvas, item, y, height, phase);
     };
-    paintBirthdays("frame");
-    const labels=labelCtx.getImage();
+    for(const item of birthdays) paintBirthday(foreground,item,"frame");
+    const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
-    // Keep the birthday start fixed and let the two labels overlap.
-    paintBirthdays("content");
-  }
-  if (!loadError) {
-    for (const item of items.filter(item => item.isOverflow)) drawTimelineOverflowBadge(foreground, item);
+    for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");
+    for(const item of items.filter(item=>item.isOverflow)) drawTimelineOverflowBadge(foreground,item);
+    for(const item of timelineItemsStartingToday(birthdays)){
+      paintBirthday(todayLabels,item,"content");
+      titleGroups.push({item,ops:todayLabels.ops.splice(0)});
+    }
+    // Ink for the current date stays above every future chart, title and
+    // counter. Among today's titles the earlier start is painted last.
+    foreground.flushRects();
+    for(const group of todayTimelineTitlePaintOrder(titleGroups))foreground.ops.push(...group.ops);
   }
   drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);
@@ -8606,7 +8597,11 @@ function timelineItemsStartingTomorrow(items) {
   );
 }
 
-function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx) {
+function todayTimelineTitlePaintOrder(groups) {
+  return [...groups].reverse().sort((a,b)=>b.item.start-a.item.start||b.item.gridRow-a.item.gridRow);
+}
+
+function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx, titleGroups = null) {
   const chartItems = items.filter(item => !item.isOverflow && !isBirthdayItem(item));
   if (arrivalGuideDay) {
     drawEventArrivalGuides(
@@ -8623,6 +8618,7 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
   for (const item of ordered) {
     const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
     drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx);
+    if(titleGroups)titleGroups.push({item,ops:labelCtx.ops.splice(0)});
   }
 }
 
@@ -9075,7 +9071,9 @@ function drawTimelineDayBoundariesOnTop(ctx) {
 }
 
 function upperDaylightGlowTopY() {
-  return weekdayShadeBottom()*weekdayShadeTransition()-CANVAS.timelineTop;
+  // The lower edge of today’s weekday frame is the common hand-off.
+  const today=titleDayCardRect(titleTodayCardIndex());
+  return today.y+today.height-CANVAS.timelineTop;
 }
 
 function atmosphereFeatherWidth() { return scaleVertical(22); }
@@ -11712,7 +11710,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
     const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.mediumSystemFont(titleFontSize),
-      {...inkStyle,priorityPrefix,overflowRight:true,overflowLimitX:item.titleOverflowRight});
+      {...inkStyle,priorityPrefix,overflowRight:true});
   }
 }
 
