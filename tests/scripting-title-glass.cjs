@@ -48,13 +48,13 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
     const headerOnly=ops=>ops.filter(op=>op!==divider&&(!op.image?.ops||op.rect.y===0)&&
-      !(op.type==='fillRect'&&op.state.fill.hex==='FFD000')).map(op=>{
+      op.type!=='weekdayShade'&&!(op.type==='fillRect'&&['FFD000','030406'].includes(op.state.fill.hex))).map(op=>{
         if(op.type!=='weekdayShade')return op;
         const {transition,...rest}=op;return rest;
       });
     assert(!a.image.ops.some(op=>op.type==='timelineBackdropTrim'));
     const withoutDividers=headerOnly(a.image.ops);
-    assert.deepEqual(withoutDividers,headerOnly((await dividerBaseline(localHost,o)).image.ops),'Only dividers change in the header');
+    assert.deepEqual(withoutDividers,headerOnly((await dividerBaseline(localHost,o)).image.ops),'Header content remains unchanged outside the backdrop and dividers');
     const groups=a.image.ops.filter(op=>op.type==='header');
     assert.equal(groups.length,7);
     assert.deepEqual(divider.headers,groups);
@@ -83,7 +83,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,b.temporal);
     const shade=a.image.ops.find(op=>op.type==='weekdayShade');
     assert(shade);assert.equal(shade.rect.x,0);assert.equal(shade.rect.width,a.image.size.width);
-    assert(shade.rect.height>=lens.rect.y+lens.rect.height);
+    assert(shade.rect.height>lens.rect.y&&shade.rect.height<lens.rect.y+lens.rect.height);
     assert(a.image.ops.indexOf(shade)<a.image.ops.indexOf(lens));
     const i=a.image.ops.indexOf(lens),glyphs=a.image.ops.filter(op=>op.type==='header');
     assert(glyphs.length===7&&glyphs.every(op=>a.image.ops.indexOf(op)>i));
@@ -124,5 +124,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({version:'0.3.113',dividers:'six optical gaps visible over the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({version:'0.3.114',dividers:'six optical gaps visible over the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

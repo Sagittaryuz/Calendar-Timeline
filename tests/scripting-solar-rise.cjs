@@ -26,10 +26,19 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(
    const extension=a.image.ops.filter(o=>o.type==='fillRect'&&o.state.fill.hex==='FFD000');
    assert(extension.length>0);
    assert(Math.abs(Math.min(...extension.map(o=>o.rect.y))-a.visualTop)<1e-7);
-   assert(Math.abs(a.visualTop-shade.rect.height*shade.transition)<1e-7);
+   assert(Math.abs(a.visualTop-shade.rect.height)<1e-7);
+   const dark=o=>o.type==='fillRect'&&o.state?.fill?.hex==='030406';
+   const night=a.image.ops.filter(dark);
+   assert(night.length>0&&Math.abs(Math.min(...night.map(o=>o.rect.y))-a.visualTop)<1e-7);
+   for(const [light,black] of [[extension,night],[extra,newOps.filter(dark)]]){
+     const darkByRow=new Map();
+     for(const o of black){const row=darkByRow.get(o.rect.y)??[];row.push(o.rect);darkByRow.set(o.rect.y,row);}
+     for(const {rect:r} of light)for(const b of darkByRow.get(r.y)??[])
+       assert(r.x+r.width<=b.x+1e-7||b.x+b.width<=r.x+1e-7,'Day and night colors must not overlap in the fade');
+   }
    assert(Math.abs(Math.max(...extension.map(o=>o.rect.y+o.rect.height))-base1.rect.y)<1e-7);
    assert(extension.every(o=>o.rect.x>=0&&o.rect.x+o.rect.width<=a.image.size.width+1e-7));
-   const stable=newOps.filter(o=>!rise(o));
+   const stable=newOps.filter(o=>!rise(o)&&!(o.type==='fillRect'&&o.state?.fill?.hex==='030406'));
    assert.equal(stable.length,oldOps.length);
    // Midnight has an independent style regression against the current release.
    const stripGuideStyle=o=>o.type==='fillRect'&&o.state?.fill?.hex==='AEB8C5'

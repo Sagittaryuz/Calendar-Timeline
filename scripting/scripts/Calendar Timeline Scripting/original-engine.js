@@ -4463,11 +4463,11 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   // Darken the weekday strip only; the lens is painted over it using the
   // original shared bitmap and retains its own unmodified glass treatment.
   const firstCard=titleDayCardRect(0);
-  const shadeBottom=weekdayShadeBottom();
+  // End the header veil when the single lower atmosphere fade begins.
+  const shadeBottom=CANVAS.timelineTop+upperDaylightGlowTopY();
   if(shadeBottom>0){
     ctx.flushRects?.();
-    ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom),
-      transition:weekdayShadeTransition()});
+    ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
   if(SETTINGS.showSolarGlow)drawWeekdayTransitionGlow(ctx);
   drawTitleWindow(ctx, backdrop);
@@ -9051,34 +9051,46 @@ function drawWeekdayTransitionGlow(ctx) {
   const top=upperDaylightGlowTopY();
   if(top>=0)return;
   const fill=ctx.state.fill;
-  const line=solarLineY();
-  for(const interval of visibleDaylightIntervals()) {
-    for(const slice of daylightSlices(interval)) {
-      const left=Math.max(0,slice.x);
-      const right=Math.min(timelineWidth(),slice.x+slice.width+1);
-      if(right<=left)continue;
-      drawUpperDaylightGlow(ctx,{...slice,x:left,width:right-left-1},line,top,0,CANVAS.plotLeft,CANVAS.timelineTop);
-    }
-  }
+  drawUpperAtmosphere(ctx,solarLineY(),top,0,CANVAS.plotLeft,CANVAS.timelineTop);
   ctx.setFillColor(fill);
 }
 
-function drawUpperDaylightGlow(ctx, slice, lineY, start=0, limit=Infinity, dx=0, dy=0) {
-  const top = upperDaylightGlowTopY();
-  const bottom = lineY + scaleVertical(1);
-  const span = bottom - top;
-  if (span <= 0) return;
-  // The same curve crosses the panel boundary without a seam.
-  const feather = Math.min(span, scaleVertical(12));
+function upperAtmosphereStrips() {
+  const width=timelineWidth(), strips=[];
+  let rightmost=0;
+  for(const interval of visibleDaylightIntervals()) {
+    const left=Math.max(rightmost,0,interval.x0),right=Math.min(width,interval.x1);
+    if(right<=left)continue;
+    if(left>rightmost)strips.push({x:rightmost,width:left-rightmost,night:true});
+    for(const slice of daylightSlices(interval)){
+      const l=Math.max(left,slice.x),r=Math.min(right,slice.x+slice.width);
+      if(r>l)strips.push({x:l,width:r-l,night:false,strength:slice.daylightStrength});
+    }
+    rightmost=right;
+  }
+  if(rightmost<width)strips.push({x:rightmost,width:width-rightmost,night:true});
+  return strips;
+}
+
+function drawUpperAtmosphere(ctx, lineY, start=0, limit=Infinity, dx=0, dy=0) {
+  const top=upperDaylightGlowTopY();
+  const bottom=lineY+scaleVertical(1),span=bottom-top;
+  if(span<=0)return;
+  // Both colors fade into the same background over the same, slightly longer band.
+  const feather=Math.min(span,scaleVertical(22));
   const end=Math.min(bottom,limit);
-  for (let y = start; y < end; y += 1) {
-    const height = Math.min(1, end - y);
-    const p = (y + height / 2 - top) / span;
-    const edge = Math.min(1, (y + height / 2 - top) / feather);
-    const opacity = 0.78 * (0.60 + 0.40 * p) * edge *
-      slice.daylightStrength * SETTINGS.solarGlowIntensity;
-    ctx.setFillColor(new Color("#FFD000", opacity));
-    ctx.fillRect(new Rect(dx+slice.x, dy+y, slice.width + 1, height));
+  const strips=upperAtmosphereStrips();
+  for(let y=start;y<end;y+=1){
+    const height=Math.min(1,end-y),v=(y+height/2-top)/span;
+    const t=Math.max(0,Math.min(1,(y+height/2-top)/feather));
+    const mask=t*t*(3-2*t);
+    for(const strip of strips){
+      const opacity=strip.night
+        ?.26*mask*(1-v)
+        :.78*(.60+.40*v)*mask*strip.strength*SETTINGS.solarGlowIntensity;
+      ctx.setFillColor(new Color(strip.night?"#030406":"#FFD000",opacity));
+      ctx.fillRect(new Rect(dx+strip.x,dy+y,strip.width,height));
+    }
   }
 }
 
@@ -9087,6 +9099,7 @@ function drawFixedDaylightGlow(ctx, weather) {
   // O brilho chega até a base da faixa térmica, ficando atrás das
   // temperaturas, do preenchimento e da curva desenhados depois.
   const glowEndY = thermalBandBottomY();
+  drawUpperAtmosphere(ctx,lineY);
 
   for (const interval of visibleDaylightIntervals()) {
     // A luz solar é uniforme em relação às nuvens. Mantém apenas a
@@ -9096,7 +9109,6 @@ function drawFixedDaylightGlow(ctx, weather) {
 
     // A irradiação amarela não sofre mais atenuação pela nebulosidade.
     for (const slice of slices) {
-      drawUpperDaylightGlow(ctx, slice, lineY);
       // Uma faixa de um pixel por vez, sem sobreposição, mantém o
       // gradiente contínuo e elimina as bordas horizontais.
       for (

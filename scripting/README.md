@@ -1,3 +1,7 @@
+## Atualização 0.3.114 - transição única para dia e noite
+
+Preto e amarelo entram a partir da mesma altura, com uma faixa de transição um pouco mais longa para baixo. Cada trecho usa só a sua cor, sem sobreposição entre dia e noite.
+
 ## Atualização 0.3.113 - amarelo na transição do fundo
 
 O amarelo começa onde o fundo escuro da faixa semanal passa a clarear. O degradê segue sem emenda até a área dos astros, mantendo o vidro e os rótulos por cima.

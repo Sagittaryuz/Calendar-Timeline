@@ -5,7 +5,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(
 (async()=>{
  const {host,options}=await fixture();
  // Keep this comparison scoped to the midnight guide, not the upper solar glow.
- const omitUpperGlow=s=>s.replace(/function drawUpperDaylightGlow\([^\n]*\) \{/, '$& return;');
+ const omitUpperGlow=s=>s.replace(/function drawUpper(?:DaylightGlow|Atmosphere)\([^\n]*\) \{/, '$& return;');
  const before=probe(omitUpperGlow(cp.execFileSync('git',['show','473f1d0:'+src],{encoding:'utf8'})));
  const after=probe(omitUpperGlow(raw));
  let guides=0;
