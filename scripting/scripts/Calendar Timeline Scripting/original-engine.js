@@ -476,7 +476,7 @@ const CANVAS = {
   headerHeight: scaleVertical(128),
   // Layout full-bleed: as margens externas anteriores foram incorporadas
   // à área útil, horizontal e verticalmente, sem alterar a proporção.
-  marginX: 0,
+  marginX: assetsWidgetSideInset(),
   plotLeft: timelinePlotInset(),
   plotRight: 1092 - timelinePlotInset(),
   // Coordenadas verticais mapeadas para a caixa completa do widget.
@@ -4460,8 +4460,19 @@ function timelineGlassContourInset() {
   return WIDGET_CONTOUR.strokeInset + scaleVertical(4);
 }
 
+// Ativos 0.2.71 (popular-scripting/draw.js, 22d27b65): the medium
+// widget centers 304 design points, capped at 1x with 12/16 pt reserved.
+function assetsWidgetSideInset() {
+  const size = options.displaySize;
+  if (!size || size.family !== 'systemMedium' || !(size.width > 12) || !(size.height > 16)) return 0;
+  const {width,height} = size;
+  const contentWidth = 304, contentHeight = 146;
+  const scale = Math.min(1, (width - 12) / contentWidth, (height - 16) / contentHeight);
+  return (width - contentWidth * scale) / 2 * 1092 / width;
+}
+
 function timelineGlassSideInset() {
-  return timelineGlassContourInset() + scaleVertical(9);
+  return assetsWidgetSideInset() || timelineGlassContourInset() + scaleVertical(9);
 }
 
 function timelinePlotInset() {

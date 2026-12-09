@@ -3,7 +3,7 @@ import { renderOriginal } from './original-engine'
 import { resolveFocus } from './selection'
 import { markPhase } from './diagnostics'
 
-export async function loadModel(options:{background?:boolean;forceWeather?:boolean;prepareOnly?:boolean;shouldPersist?:()=>boolean}={}){
+export async function loadModel(options:{background?:boolean;forceWeather?:boolean;prepareOnly?:boolean;shouldPersist?:()=>boolean;displaySize?:{width:number;height:number;family:string}}={}){
   const started=Date.now()
   markPhase('inicialização e cache',started)
   const now=new Date(),focus=resolveFocus(null,now)
@@ -13,7 +13,7 @@ export async function loadModel(options:{background?:boolean;forceWeather?:boole
   markPhase('adaptador nativo',started)
   const host=createHost(now,options)
   markPhase('inicialização do motor',started)
-  const model=await renderOriginal(host,{prepareOnly:options.prepareOnly===true,now:now.getTime(),focusDate:focus.getTime(),hours:'24',onPhase:(phase:string)=>markPhase(phase,started),
+  const model=await renderOriginal(host,{prepareOnly:options.prepareOnly===true,now:now.getTime(),focusDate:focus.getTime(),hours:'24',displaySize:options.displaySize,onPhase:(phase:string)=>markPhase(phase,started),
     ...(reusable?{hourlyWeather:snapshot.weather,astronomy:snapshot.location}:{})})
   // A timed-out foreground handoff cannot publish a late preparation result.
   if(options.shouldPersist&&!options.shouldPersist())return model

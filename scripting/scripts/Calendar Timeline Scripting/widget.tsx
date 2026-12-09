@@ -13,7 +13,8 @@ async function main(){
   try{
     resetCanvasDiagnostics()
     try{Storage.set('widget-diagnostic',{version:VERSION,phase:'loading-model',at:Date.now()})}catch{}
-    const [model]=await Promise.all([loadModel({background:true}),syncOnRefresh('widget',6000)]),{width,height}=Widget.displaySize
+    const {width,height}=Widget.displaySize
+    const [model]=await Promise.all([loadModel({background:true,displaySize:{width,height,family}}),syncOnRefresh('widget',6000)])
     try{Storage.set('widget-diagnostic',{version:VERSION,phase:'present-requested',at:Date.now()})}catch{}
     Widget.present(<TimelineView model={model} width={width} height={height} extraLarge={family==='systemExtraLarge'}/>,
       {policy:'after',date:new Date((Math.floor(Date.now()/60000)+1)*60000)})

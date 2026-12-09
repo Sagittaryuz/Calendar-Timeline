@@ -1,3 +1,7 @@
+## Scripting 0.3.126
+
+No tamanho medio, os quadros e a moldura inferior seguem a margem do Ativos calculada para o tamanho real. A timeline mantem uma folga interna sem alterar altura ou duracao.
+
 ## Scripting 0.3.125
 
 Timeline mais estreita, sem mudar altura nem janela de 24 horas. O fundo solar/noturno e os elementos ficam dentro da moldura inferior; fora dela, o fundo e preto.
