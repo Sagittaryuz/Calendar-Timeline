@@ -22,10 +22,10 @@ async function main(){
   const normal=m.selected.filter(i=>!i.isOverflow),oldNormal=old.selected.filter(i=>!i.isOverflow);
   assert.deepEqual(normal.map(i=>[i.identifier,+i.start,+i.end,i.gridRow]),oldNormal.slice(0,5).map(i=>[i.identifier,+i.start,+at(13),i.gridRow]),'Bar selection, start and row unchanged; ends are capped at midnight');
   const badges=m.selected.filter(i=>i.isOverflow);
-  const room=m.temporal.midnightX>20;
+  const room=m.temporal.midnightX>35;
   assert.equal(badges.length,n>5&&room?1:0,`One daily badge only when there are hidden records and enough width (hour=${hour}, n=${n}, midnight=${m.temporal.midnightX})`);
   if(badges.length){
-   assert.equal(badges[0].title,'+'+(n-5));
+   assert.equal(badges[0].title,'+'+(n-5)+' L.');
    assert.equal(badges[0].gridRow,4,'Overlay uses the last reminder row');
    assert(badges[0].markerX>=0&&badges[0].markerX+badges[0].badgeRect.width<=m.temporal.midnightX,'Badge stays inside its civil day');
    assert(Math.abs(badges[0].markerX+badges[0].badgeRect.width-Math.min(m.temporal.midnightX-m.endGap,m.badgeRightLimit[0]))<1e-6,'Carryover badge uses the exact chart margin at midnight');
@@ -39,12 +39,12 @@ async function main(){
   }
   count++;
  }
- // Calendar may also list an ended morning event and a birthday. Only the hidden birthday belongs in the daily count; the ended event is outside the window.
+ // Calendar may also list an ended morning event and a birthday. The hidden birthday is a separate count; the ended event is outside the window.
  const mixed=[...reminders(8),
   {kind:'event',identifier:'past',title:'PAST SYNTHETIC EVENT',start:at(12,9),end:at(12,10),color:'#FF0000'},
   {kind:'event',identifier:'birthday',title:'SYNTHETIC BIRTHDAY',start:at(12),end:at(13),isBirthday:true,isAllDay:true,color:'#FF00FF'}];
  const mixedModel=await after(host,options(at(12,12,55),mixed));
- assert.deepEqual(mixedModel.selected.filter(i=>i.isOverflow).map(i=>i.title),['+4']);
+ assert.deepEqual(mixedModel.selected.filter(i=>i.isOverflow).map(i=>i.title),['+3 L.','+1 A.']);
  assert(!mixedModel.selected.some(i=>i.identifier==='past'));
  // Both day counts remain separate when today extends into tomorrow.
  for(const n of [7,8,10]){
@@ -52,8 +52,8 @@ async function main(){
   const m=await after(host,options(at(12,12,55),items));
   const badges=m.selected.filter(i=>i.isOverflow);
   assert.equal(badges.filter(i=>+i.overflowDayStart===+at(12)).length,1);
-  assert.equal(badges.find(i=>+i.overflowDayStart===+at(12)).title,'+3');
-  assert.equal(badges.find(i=>+i.overflowDayStart===+at(13)).title,'+'+(n-5));
+  assert.equal(badges.find(i=>+i.overflowDayStart===+at(12)).title,'+3 L.');
+  assert.equal(badges.find(i=>+i.overflowDayStart===+at(13)).title,'+'+(n-5)+' L.');
  }
  console.log(`PASS: ${count} carryover/overflow scenes plus multi-day checks; native iPhone not tested`);
 }

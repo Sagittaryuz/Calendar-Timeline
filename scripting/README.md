@@ -1,3 +1,7 @@
+## Atualização 0.3.118 - indicadores por categoria
+
+Itens que não cabem na timeline aparecem em retângulos iguais e separados: +N E. (eventos), +N L. (lembretes) e +N A. (aniversários). Eventos usam vermelho e lembretes, azul, com preenchimento translúcido e filete à esquerda. O último usa o fundo branco translúcido e a borda arco-íris dos aniversários. Categorias sem itens ocultos não aparecem. A faixa de clima sobe como um todo para ceder espaço aos charts e aos títulos. Na timeline, só a virada do dia tem linha vertical, com a cor, a espessura e o recuo dos divisores da semana.
+
 ## Atualização 0.3.117 - fundo contínuo sob os astros
 
 A faixa solar e noturna passa pelo cabeçalho e pela timeline em uma única camada, sem corte na junção. O fundo de reserva também entra gradualmente. A paleta por temperatura não muda.

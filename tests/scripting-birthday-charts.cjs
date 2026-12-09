@@ -80,7 +80,7 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  assert.equal(full.items.filter(i=>!i.isOverflow&&i.start.getDate()===5).length,5);
  assert(!full.items.some(i=>i.isBirthdayGroup&&i.start.getDate()===5),'Birthday does not evict five current-day commitments');
  assert(full.items.some(i=>i.isBirthdayGroup&&i.start.getDate()===6),'Tomorrow has its own birthday slot');
- assert.equal(full.items.find(i=>i.isOverflow&&i.overflowDayStart.getDate()===5)?.title,'+1');
+ assert.equal(full.items.find(i=>i.isOverflow&&i.overflowDayStart.getDate()===5)?.title,'+1 A.');
  // Regression: today has a birthday and an ongoing event; tomorrow has
  // four visible charts in its own day.
  const ongoing={...event(90,5,13),end:at(5,18)};

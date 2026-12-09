@@ -442,7 +442,9 @@ const DAY_CHANGE_CIRCLE_DIAMETER = scaleVertical(52);
 // Dimensão única dos astros, reduzida junto com a faixa superior.
 const ASTRO_REFERENCE_DIAMETER = 44;
 const ASTRO_BAND_COMPACTION = 10;
-const WEATHER_ICON_SIZE_24H = scaleVertical(37);
+// Shift weather and the start of the chart lanes together, without moving the header.
+const WEATHER_BAND_LIFT = scaleVertical(5);
+const WEATHER_ICON_SIZE_24H = scaleVertical(35);
 // A primeira redução subiu a borda inferior em 2,51 px renderizados.
 // O centro dos astros ficou 2,35 unidades da escala legada acima do
 // centro geométrico da faixa reduzida.
@@ -3494,9 +3496,11 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     dayItems.filter(isBirthdayGroup).forEach(item => placeItem(item, [dayLimit - 1]));
     const dayHiddenItems = hidden.filter(item => displayDayKey(item) === dayKey);
     if (!dayHiddenItems.length) continue;
+    const categories = timelineOverflowCategories(dayHiddenItems);
+    if (!categories.length) continue;
     const marker = {
       kind: "overflow",
-      title: "+" + dayHiddenItems.length,
+      categories,
       start: new Date(Math.max(+windowStart, +dayStart)),
       end: dayEnd,
       isOverflow: true,
@@ -3512,7 +3516,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     const overlay = timelineOverflowOverlay(
       marker, placed.filter(item => displayDayKey(item) === dayKey)
     );
-    return overlay ? [{...marker, ...overlay}] : [];
+    return overlay.map(badge => ({...marker, ...badge}));
   });
   return [...placed, ...badges];
 }
@@ -3622,7 +3626,7 @@ function timelineItemVisualFootprint(item) {
   const titleX = contentLeft + 7 + reminderMarkerDiameter +
     (item.kind === "reminder" ? 5 : 0);
   const titleSize = isCompactMode()
-    ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
+    ? compactTimelineFontSize(item.layoutRows === 5 ? 23 : 22)
     : scaleFontSize(item.layoutRows === 5 ? 30 : 28);
   const title = reminderPriorityPrefix(item) +
     String(item.title ?? "").toLocaleUpperCase("pt-BR");
@@ -4516,7 +4520,7 @@ function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
   const headers=ctx.ops.slice(headerStart);
   ctx.ops.splice(headerStart,0,{type:'weekdayDividers',
     rect:new Rect(0,firstCard.y,CANVAS.width,firstCard.height),
-    headers,width:scaleVertical(2.2),inset:scaleVertical(13)});
+    headers,width:weekdayDividerWidth(),color:weekdayDividerColor(),inset:weekdayDividerInset()});
 }
 
 
@@ -6749,7 +6753,7 @@ function temperatureHeatColor(
 
 function weatherStripBottomY() {
   // Mantém a base da faixa dos astros fixa enquanto o topo do painel desce.
-  return WEATHER_ASTRO_STRIP_HEIGHT_24H -
+  return WEATHER_ASTRO_STRIP_HEIGHT_24H - WEATHER_BAND_LIFT -
     TITLE_TIMELINE_GAP_ADJUSTMENT;
 }
 
@@ -6768,7 +6772,7 @@ function timelineAstroSlotY() {
 
 function weatherIconCenterY() {
   const {top,bottom}=timelineAstroSlotY();
-  return (top+bottom)/2;
+  return (top+bottom)/2 - WEATHER_BAND_LIFT / 2;
 }
 
 function dividerCloudScale() { return scaleVertical(60)/128; }
@@ -6806,7 +6810,7 @@ function weatherIconIntersectsTimeline(centerX, halfWidth) {
 function solarLineY() {
   // Move the divider and chart band together; keep the header seam fixed.
   const publishedAstroBase = ASTRO_CENTER_TARGET_24H - TITLE_TIMELINE_GAP_ADJUSTMENT + scaleVertical(ASTRO_REFERENCE_DIAMETER/2 - ASTRO_BAND_COMPACTION);
-  return publishedAstroBase + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
+  return publishedAstroBase - WEATHER_BAND_LIFT + scaleVertical(1) + (hourLegendFontSize() + scaleVertical(2)) / 2;
 }
 
 function solarLineThickness() {
@@ -8481,7 +8485,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   baseCtx.respectScreenScale = false;
 
   drawTimelineNightStars(baseCtx);
-  drawHourAxis(baseCtx, items);
   // O brilho solar permanece atrás dos charts de agenda.
   if (SETTINGS.showSolarGlow) {
     drawDaylightEndpointGlow(baseCtx, hourlyWeather);
@@ -8565,8 +8568,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
     drawTimelineAstros(foreground, hourlyWeather, astroTicks);
   }
   if (!loadError) {
-    // As linhas de início mantêm sua ordem sobre os charts e a chuva.
-    drawEventStartLines(foreground, timelineItemsStartingToday(items));
     const birthdays = items.filter(isBirthdayItem);
     const paintBirthdays = (phase) => {
       for (const item of birthdays) {
@@ -8617,7 +8618,6 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
       arrivalGuideDay
     );
   }
-  drawEventStartLineAnchors(ctx, chartItems);
   const chartTop = timelineChartTop();
   // Preserve each chart's source-day geometry, including its midnight span.
   const ordered = [...chartItems].sort((a, b) =>
@@ -9060,17 +9060,20 @@ function isRollingTodayBoundary(tick) {
   return rollingToday && +tick === +addDays(startOfDay(windowStart), 1);
 }
 
+function weekdayDividerWidth() { return scaleVertical(2.2); }
+function weekdayDividerInset() { return scaleVertical(13); }
+function weekdayDividerColor() { return new Color("#FFFFFF",0.26); }
+
 function drawTimelineDayBoundariesOnTop(ctx) {
-  // Use the same stroke weight as timed events without changing the frame.
-  const width = timelineEventStartLineWidth();
-  const lineTop = solarLineY();
-  const lineBottom = CANVAS.height - WIDGET_CONTOUR.strokeInset - CANVAS.timelineTop - scaleVertical(22);
+  const width = weekdayDividerWidth();
+  const lineTop = timelineChartTop() + weekdayDividerInset();
+  const lineBottom = timelineChartBottom() - weekdayDividerInset();
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
-    ctx.setFillColor(new Color("#AEB8C5",0.64));
-    ctx.fillRect(new Rect(Math.round(x - width / 2),lineTop,width,Math.max(1,lineBottom-lineTop)));
+    ctx.setFillColor(weekdayDividerColor());
+    ctx.fillRect(new Rect(x - width / 2,lineTop,width,Math.max(1,lineBottom-lineTop)));
   }
 }
 
@@ -11398,107 +11401,6 @@ function eventArrivalGuideTrackCenterY(rowTop, rowHeight, index, count) {
 
 function drawEventArrivalGuides() {}
 
-function timelineEventStartLineWidth() {
-  return scaleVertical(4);
-}
-
-function drawEventStartLines(ctx, items) {
-  const events = timelineStartLineItems(items);
-  const lineWidth = timelineEventStartLineWidth();
-  const curveBottom = thermalBandBottomY();
-
-  // A linha principal permanece atrás dos charts e chega até a
-  // borda inferior de cada chart.
-  for (const event of [...events].reverse()) {
-    // Eventos iniciados às 00:00 já coincidem com a divisão do dia.
-    if (eventStartsAtDayChange(event)) continue;
-
-    const x = timeToX(event.start);
-    if (x < 0 || x > timelineWidth()) continue;
-
-    const bar = timelineBarVerticalRect(event);
-    if (!bar) continue;
-
-    const lineTop = Math.min(curveBottom, bar.bottom);
-    const lineHeight = Math.max(1, curveBottom - lineTop);
-
-    ctx.setFillColor(new Color(event.color, 1.0));
-    ctx.fillRect(
-      new Rect(
-        x - lineWidth / 2,
-        lineTop,
-        lineWidth,
-        lineHeight
-      )
-    );
-  }
-}
-
-function drawEventStartLineAnchors(ctx, items) {
-  const events = timelineStartLineItems(items);
-  const lineWidth = timelineEventStartLineWidth();
-
-  // Este trecho alcança o centro do chart, mas fica atrás dele.
-  // A coordenada da hora de início permanece inalterada.
-  for (const event of [...events].reverse()) {
-    // Eventos iniciados às 00:00 já coincidem com a divisão do dia.
-    if (eventStartsAtDayChange(event)) continue;
-
-    const x = timeToX(event.start);
-    if (x < 0 || x > timelineWidth()) continue;
-
-    const bar = timelineBarVerticalRect(event);
-    if (!bar) continue;
-
-    const lineTop = bar.centerY;
-    const lineBottom = Math.min(thermalBandBottomY(), bar.bottom);
-    const lineHeight = Math.max(1, lineBottom - lineTop);
-
-    ctx.setFillColor(new Color(event.color, 1.0));
-    ctx.fillRect(
-      new Rect(
-        x - lineWidth / 2,
-        lineTop,
-        lineWidth,
-        lineHeight
-      )
-    );
-  }
-}
-
-
-function drawHourAxis(ctx, items) {
-  const ticks = hourTicks();
-  const gridBottom = thermalBandBottomY();
-
-  for (const tick of ticks) {
-    const hour = tick.getHours();
-
-    // A divisão de meia-noite é desenhada uma única vez pela camada
-    // estrutural, que também continua a linha até o aro da Lua e o círculo.
-    if (hour === 0) continue;
-
-    const x = timelineLegendCenterX(tick);
-    const lineWidth = hour === 12 ? 2 : 1;
-    // strokeRect extends a half-stroke above its origin.
-    const gridTop = solarLineY() + lineWidth / 2;
-
-    ctx.setStrokeColor(hourGridLineColor(tick));
-    ctx.setLineWidth(lineWidth);
-    ctx.strokeRect(
-      new Rect(
-        x,
-        gridTop,
-        1,
-        Math.max(1, gridBottom - gridTop)
-      )
-    );
-  }
-
-  // As linhas de início permanecem coloridas e atrás dos charts.
-  drawEventStartLines(ctx, items);
-}
-
 function timelineDayBoundaryGap() {
   // A linha de mudança de dia tem 8 px; o recuo é medido
   // a partir da borda visível dessa linha.
@@ -11579,11 +11481,25 @@ function timelineItemDisplayStart(item) {
   return timelineItemCollisionStart(item);
 }
 
+function timelineOverflowCategories(items) {
+  const totals = {E: 0, L: 0, A: 0};
+  for (const item of items) {
+    if (isBirthdayItem(item)) totals.A += item.birthdayItems?.length || 1;
+    else if (item.kind === "reminder") totals.L++;
+    else if (item.kind === "event") totals.E++;
+  }
+  return Object.entries(totals).filter(([, count]) => count > 0).map(([category, count]) =>
+    ({category, count, title: `+${count} ${category}.`}));
+}
+
 function timelineOverflowOverlay(marker, charts) {
   const gap = timelineDayBoundaryGap();
   const dayLeft = timeToX(marker.overflowDayStart) + gap;
   const dayRight = timeToX(marker.overflowDayEnd) - gap;
-  let best = null;
+  const badgeGap = scaleVertical(3);
+  const pad = scaleVertical(3);
+  const count = marker.categories.length;
+  let best = [];
   let lastVisibleRow = -1;
   let anchorRight = -Infinity;
   for (const item of charts) {
@@ -11599,19 +11515,25 @@ function timelineOverflowOverlay(marker, charts) {
       if (visibleRight <= visibleLeft) continue;
       if (item.gridRow > lastVisibleRow) {
         lastVisibleRow = item.gridRow;
-        best = null;
+        best = [];
         anchorRight = -Infinity;
       }
-      const labelWidth = estimatedTextWidth(marker.title, timelineChartTitleFontSize(item));
-      const minWidth = Math.ceil(labelWidth * 1.12 + 2 * scaleVertical(5));
-      if (limitRight - limitLeft < minWidth || visibleRight <= anchorRight) continue;
-      const innerWidth = visibleRight - visibleLeft - 2 * scaleVertical(3);
-      const width = Math.max(minWidth, Math.min(Math.max(62, minWidth), innerWidth));
-      // Keep the last chart's row and style. The civil-day edge, not the
-      // event's end, sets the right margin. Clip only at the widget contour.
-      const x = limitRight - width;
-      best = {gridRow:item.gridRow, isOverlay:true, markerX:x,
-        badgeRect:new Rect(x, top, width, height)};
+      if (visibleRight <= anchorRight) continue;
+      const baseFont = scaleFontSize(item.layoutRows === 5 ? 27 : 26);
+      const labelWidth = Math.max(...marker.categories.map(badge =>
+        estimatedTextWidth(badge.title, baseFont) * 1.08));
+      const available = (limitRight - limitLeft - (count - 1) * badgeGap) / count;
+      const width = Math.min(Math.ceil(labelWidth + 2 * pad), available);
+      const fontSize = Math.min(baseFont, baseFont * (width - 2 * pad) / labelWidth);
+      // Keep the whole group on its civil-day side. Suppress it only when
+      // that side is too narrow to show all its labels legibly.
+      if (fontSize < baseFont * 0.48) continue;
+      const left = limitRight - count * width - (count - 1) * badgeGap;
+      best = marker.categories.map((badge, index) => {
+        const x = left + index * (width + badgeGap);
+        return {...badge, gridRow:item.gridRow, isOverlay:true, markerX:x, fontSize,
+          badgeRect:new Rect(x, top, width, height)};
+      });
       anchorRight = visibleRight;
     }
   }
@@ -11620,19 +11542,25 @@ function timelineOverflowOverlay(marker, charts) {
 
 function drawTimelineOverflowBadge(ctx, item) {
   const rect = item.badgeRect;
-  drawTimelineBar(ctx, rect, new Color(item.color), item);
-  const pad = scaleVertical(5);
+  const birthday = item.category === "A";
+  if (birthday) {
+    ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), rect.height / 2, rect.width / 2),
+      Math.min(scaleVertical(3), rect.width / 4), "birthday-chart");
+  } else {
+    drawTimelineBar(ctx, rect, new Color(item.category === "L" ? "#0A84FF" : "#FF453A"), item);
+  }
+  const pad = scaleVertical(3);
   const insetY = scaleVertical(2);
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
-    Font.mediumSystemFont(timelineChartTitleFontSize(item)),
-    {color:"#FFFFFF", overflowOutline:"#11151C", overflowRight:true});
+    Font.mediumSystemFont(item.fontSize),
+    {color:birthday ? "#334155" : "#FFFFFF", singleLine:true});
 }
 
 function timelineChartTitleFontSize(item) {
   return isCompactMode()
     ? compactTimelineFontSize(item.layoutRows === 5 ? 21 : 20)
-    : scaleFontSize(item.layoutRows === 5 ? 27 : 26);
+    : scaleFontSize(item.layoutRows === 5 ? 29 : 28);
 }
 
 function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
@@ -11818,14 +11746,11 @@ function recordTimelineChartRect(rect) {
 function drawTimelineBar(ctx, rect, color, item) {
   if (!item.isOverflow) recordTimelineChartRect(rect);
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
-  if(item.isOverflow){
-    fillRoundedRect(ctx,rect,radius,new Color("#3D4858"));
-    return;
-  }
   const source=/^[0-9a-f]{6}$/i.test(color.hex)?"#"+color.hex:"#A8B4C5";
   const running=item.isCurrentEvent||item.isStartingSoon;
-  const surface=interpolateHexColor("#151B24",source,running?0.26:0.16);
-  fillRoundedRect(ctx,rect,radius,new Color(surface));
+  const surface=interpolateHexColor("#151B24",source,item.isOverflow?0.32:running?0.26:0.16);
+  if(item.isOverflow) ctx.drawTranslucentChart(rect,radius,new Color(surface,0.88));
+  else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
   const inset=Math.min(scaleVertical(3),rect.width*.12);

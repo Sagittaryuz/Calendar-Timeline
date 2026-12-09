@@ -28,7 +28,8 @@ function alpha(rect,x,y){
    const now=new Date(2026,11,9,9,14);
    const o=options(now,[],{widgetFamily:family});
    const b=await old(host,o),a=await next(host,o),top=Math.floor(a.seam.y);
-   assert.deepEqual(a.touchSplit,b.touchSplit);
+   assert.deepEqual(a.touchSplit.charts,b.touchSplit.charts);
+   assert.equal(a.touchSplit.source,b.touchSplit.source);
    assert.deepEqual(a.hourLegend,b.hourLegend);
    assert.equal(a.seam.y,b.seam.y);
    const original=layer(b),unified=layer(a);

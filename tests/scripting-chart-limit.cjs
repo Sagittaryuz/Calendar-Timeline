@@ -38,8 +38,8 @@ function assertFullHeight(model) {
       assert.equal(model.touchSplit.charts.length,charts(model).length,'Overflow adds no chart or touch row');
       if(n>=5) assertFullHeight(model);
       if(input===stacked && n>5){
-        assert.equal(model.selected.find(item=>item.isOverflow)?.title,'+'+(n-5));
-        assert(flatten(model.image).some(op=>op.type==='text'&&op.text==='+'+(n-5)));
+        assert.equal(model.selected.find(item=>item.isOverflow)?.title,'+'+(n-5)+' E.');
+        assert(flatten(model.image).some(op=>op.type==='text'&&op.text==='+'+(n-5)+' E.'));
       }
       if(input===spaced) assert.deepEqual(charts(model).map(item=>item.identifier),input.slice(0,Math.min(n,5)).map(item=>item.identifier));
     }
@@ -79,12 +79,13 @@ function assertFullHeight(model) {
     assert(lastChart && lastChart.x+lastChart.width<r.x,'Short timed charts retain their time instead of stretching to the badge');
     const ops=flatten(dense.image);
     const count=ops.find(o=>o.type==='text'&&o.text===badge.title);
-    const title=ops.find(o=>o.type==='text'&&o.text===(badge.title==='+2'?'A-4':'B-4'));
-    assert.deepEqual(count.state.font,title.state.font,'Badge uses the chart title font, weight and size');
-    assert.deepEqual(count.ink.outline,title.ink.outline,'Badge uses the same title outline');
-    assert.equal(count.state.textAlign,title.state.textAlign,'Badge text follows the chart alignment');
+    const title=ops.find(o=>o.type==='text'&&o.text===(badge.title==='+2 E.'?'A-4':'B-4'));
+    assert.equal(count.state.font.name,title.state.font.name,'Badge uses the chart title font and weight');
+    assert(count.state.font.size<=title.state.font.size,'Badge title stays compact');
+    assert(count.ink.singleLine,'Badge keeps the abbreviation on the same line');
+    assert.equal(count.state.align,'center','Badge text is centred in its rectangle');
   }
-  for(const [day,label] of [[2,'+2'],[3,'+3']]){
+  for(const [day,label] of [[2,'+2 E.'],[3,'+3 E.']]){
     assert.equal(charts(dense).filter(i=>i.start.getDate()===day).length,5);
     const badges=dense.selected.filter(i=>i.isOverflow&&i.overflowDayStart.getDate()===day);
     assert.deepEqual(badges.map(i=>i.title),[label]);

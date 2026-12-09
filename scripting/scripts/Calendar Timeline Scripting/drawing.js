@@ -95,6 +95,7 @@ export class DrawContext {
     this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,
       ink:{color:'#334155',overflowRight:true,surfaceRightX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
+  drawTranslucentChart(rect,radius,fill){this.op('translucentChart',{rect,radius,fill});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
@@ -126,6 +127,11 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
     else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
+    else if(op.type==='translucentChart'){
+      const {x,y,width,height}=op.rect;
+      ctx.save();ctx.beginPath();rainbowRoundedPath(ctx,x,y,width,height,Math.min(op.radius,width/2,height/2));
+      ctx.fillStyle=op.fill.css();ctx.fill();ctx.restore();
+    }
     else if(op.type==='fillRect'||op.type==='strokeRect')ctx[op.type](r.x,r.y,r.width,r.height);
     else if(op.type==='fillEllipse'||op.type==='strokeEllipse'){
       ctx.beginPath();ctx.ellipse(r.x+r.width/2,r.y+r.height/2,r.width/2,r.height/2,0,0,Math.PI*2,false);
@@ -217,7 +223,7 @@ export function weekdayDividerRects(ctx,{rect,headers,width,inset}){
 }
 function replayWeekdayDividers(ctx,op){
   ctx.save();
-  ctx.fillStyle='rgba(255,255,255,0.26)';
+  ctx.fillStyle=op.color?.css()??'rgba(255,255,255,0.26)';
   for(const {x,y,width,height} of weekdayDividerRects(ctx,op))ctx.fillRect(x,y,width,height);
   ctx.restore();
 }
@@ -540,7 +546,7 @@ function replayChartText(ctx,op,canvasWidth){
     if(line)lines.push(line);return lines;
   };
   let lines=[full],zoom=Math.min(1,width/Math.max(1,inkWidth(full)),height/lineHeight);
-  if(zoom<0.999&&splitWords.length>1){
+  if(!ink.singleLine&&zoom<0.999&&splitWords.length>1){
     for(const count of [2,3]){
       if(splitWords.length<count)break;
       let low=0,high=1;

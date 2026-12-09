@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict');
-const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
+const {fixture,compile,flatten}=require('./scripting-rolling.cjs');
+// Historical comparison for the solid, untyped badge before typed capsules.
+const raw=require('node:child_process').execFileSync('git',['show','86e6a67:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
 process.env.TZ='America/Sao_Paulo';
 const probe=s=>compile(s.replace('return {temporal:', 'return {markers:selectedItems.filter(x=>x.isOverflow),temporal:'));
 const luma=hex=>hex.match(/.{2}/g).reduce((sum,x,i)=>{
