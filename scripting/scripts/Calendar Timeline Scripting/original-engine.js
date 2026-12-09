@@ -4451,35 +4451,18 @@ function drawTitleWindow(ctx, backdrop) {
     backdrop:backdrop?.native,canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
-// This stop is where the black header veil starts visibly fading out.
-function weekdayShadeTransition() { return .77; }
-function weekdayShadeBottom() {
-  const first=titleDayCardRect(0);
-  return Math.min(CANVAS.timelineTop,first.y+first.height+scaleVertical(12));
-}
-
 function drawDatePanel(ctx, holidayDates, backdrop, atmosphere) {
   // A área do título agora é uma faixa compacta de previsão. O restante
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
-  if(!sharedBackdropActive){
-    for(let index=0;index<cardCount;index++){
-      if(index===titleTodayCardIndex())continue;
-      const date=addDays(firstDay,index);
-      const radii={topLeft:index===0?TITLE_CARD_OUTER_CORNER_RADIUS:0,
-        topRight:index===cardCount-1?TITLE_CARD_OUTER_CORNER_RADIUS:0,bottomLeft:0,bottomRight:0};
-      fillTitleCardShape(ctx,titleDayCardRect(index),radii,new Color(timelineBackgroundColorForDate(date)));
-    }
-  }
-  // Darken the weekday strip only; the lens is painted over it using the
-  // original shared bitmap and retains its own unmodified glass treatment.
   const firstCard=titleDayCardRect(0);
-  // End the header veil when the single lower atmosphere fade begins.
+  // Solid black behind the weekday cards; the glass lens stays independent.
+  // Day and night share a shorter fade only below the cards.
   const shadeBottom=CANVAS.timelineTop+upperDaylightGlowTopY();
   if(shadeBottom>0){
     ctx.flushRects?.();
-    ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
+    ctx.ops.push({type:'weekdayShade',opaque:true,rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
   if(SETTINGS.showSolarGlow)drawWidgetAtmosphere(ctx, atmosphere);
   drawTitleWindow(ctx, backdrop);
@@ -9074,10 +9057,11 @@ function drawTimelineDayBoundariesOnTop(ctx) {
 function upperDaylightGlowTopY() {
   // The lower edge of today’s weekday frame is the common hand-off.
   const today=titleDayCardRect(titleTodayCardIndex());
-  return today.y+today.height-CANVAS.timelineTop;
+  return Math.ceil(today.y+today.height)-CANVAS.timelineTop;
 }
 
 function atmosphereFeatherWidth() { return scaleVertical(22); }
+function atmosphereTopFeatherHeight() { return scaleVertical(12); }
 
 function upperAtmosphereStrips(weather) {
   const width=timelineWidth(), strips=[];
@@ -9117,7 +9101,7 @@ function drawWidgetAtmosphere(ctx, strips) {
   const peak=panelY+solarLineY()+scaleVertical(1),span=peak-top;
   if(span<=0)return;
   const fill=ctx.state.fill;
-  const feather=Math.min(span,atmosphereFeatherWidth());
+  const feather=Math.min(span,atmosphereTopFeatherHeight());
   const glowEnd=panelY+thermalBandBottomY();
   for(let y=Math.floor(top);y<glowEnd;y++){
     const height=Math.min(1,glowEnd-y),mid=y+height/2;

@@ -1,3 +1,7 @@
+## Atualização 0.3.122 - cabeçalho preto e fade mais curto
+
+Fundo preto uniforme atrás dos dias da semana. O gradiente solar e noturno começa abaixo dos quadros, com transição vertical mais curta. A moldura de vidro e os fades laterais permanecem.
+
 ## Atualização 0.3.121 - folga abaixo das nuvens
 
 Gotas e raios começam um pouco abaixo das nuvens, sem mexer nos astros, nas nuvens ou na escala das gotas.

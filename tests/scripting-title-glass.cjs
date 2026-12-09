@@ -83,7 +83,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,b.temporal);
     const shade=a.image.ops.find(op=>op.type==='weekdayShade');
     assert(shade);assert.equal(shade.rect.x,0);assert.equal(shade.rect.width,a.image.size.width);
-    assert(shade.rect.height>lens.rect.y&&shade.rect.height<lens.rect.y+lens.rect.height);
+    assert(shade.opaque && shade.rect.height>=lens.rect.y+lens.rect.height);
     assert(a.image.ops.indexOf(shade)<a.image.ops.indexOf(lens));
     const i=a.image.ops.indexOf(lens),glyphs=a.image.ops.filter(op=>op.type==='header');
     assert(glyphs.length===7&&glyphs.every(op=>a.image.ops.indexOf(op)>i));
@@ -107,12 +107,13 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert.deepEqual([...ac.getImageData(0,cutoff,base.width,1).data],[...unshaded.getImageData(0,cutoff,base.width,1).data],'Shade must not reach the timeline');
     if(now.getDay()===1&&now.getHours()===13){
       const x=Math.round(lens.rect.x+lens.rect.width*.5);
-      const shadeX=Math.round(base.width*.75),peek=(ctx,yp)=>[...ctx.getImageData(shadeX,yp,1,1).data].slice(0,3).reduce((l,n)=>l+n,0);
-      const strongY=Math.round(shade.rect.height*.45),fadeY=Math.round(shade.rect.height*.95);
-      assert(peek(unshaded,strongY)-peek(ac,strongY)>20,'Header backdrop must darken visibly');
-      assert(peek(unshaded,fadeY)-peek(ac,fadeY)<peek(unshaded,strongY)-peek(ac,strongY),'Blend weakens smoothly near the timeline');
-      const fallback=paint(canvas.createCanvas(base.width,base.height),a,false);
-      assert(peek(unshaded,strongY)-peek(fallback,strongY)>20,'No-gradient fallback also darkens the header');
+      const isolated=canvas.createCanvas(base.width,base.height).getContext('2d');
+      isolated.fillStyle='#62594E';isolated.fillRect(0,0,base.width,base.height);
+      d.replay(isolated,[shade],base.width,base.height,base.width,base.height,()=>null);
+      for(const sy of [1,Math.floor(shade.rect.height*.45),shade.rect.height-1]){
+        assert.deepEqual([...isolated.getImageData(25,sy,1,1).data],[0,0,0,255],'The weekday background stays solid black to the bottom of the cards');
+      }
+      assert.deepEqual([...isolated.getImageData(25,cutoff,1,1).data],[98,89,78,255],'The black strip stops before the lower atmosphere');
       assert.notDeepEqual([...ac.getImageData(x,y,1,1).data],[...bc.getImageData(x,y,1,1).data],'Canvas lens differs from flat blue block');
       if(process.env.GLASS_PREVIEW){
         const crop=canvas.createCanvas(base.width,Math.ceil(lens.rect.y+lens.rect.height+15));
@@ -124,5 +125,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({version:'0.3.115',dividers:'six optical gaps visible over the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({version:'0.3.122',dividers:'six optical gaps visible over the lens',shade:'solid black above the astro band',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
