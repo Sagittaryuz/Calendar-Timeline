@@ -3825,8 +3825,13 @@ async function renderWidget(items, loadError) {
   // Retain the existing offline solid/gradient fallback if decoding fails.
   const backdrop = host.loadWidgetBackdrop?.();
   sharedBackdropActive = Boolean(backdrop);
-  if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  else {
+  if (backdrop) {
+    contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+    const y=CANVAS.timelineTop,height=solarBackdropTopY();
+    if(height>0)contentCtx.op('timelineBackdropTrim',{
+      rect:new Rect(0,y,CANVAS.width,height),color:widgetGradientColorAtY(y+height/2)
+    });
+  } else {
     drawIOSDarkGradient(contentCtx);
     drawCurrentDaySpecialBackground(contentCtx);
   }
@@ -4461,20 +4466,9 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
     ctx.flushRects?.();
     ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
-  // Keep these fixed dividers behind the moving glass, inside the weekday strip.
-  const dividerInset=scaleVertical(13),dividerWidth=scaleVertical(2.2);
-  const dividerHeight=firstCard.height-2*dividerInset;
-  if(dividerHeight>0){
-    const previousFill=ctx.state.fill;
-    ctx.setFillColor(new Color("#FFFFFF",.26));
-    for(let index=1;index<cardCount;index++){
-      const {x}=titleDayCardRect(index);
-      ctx.fillRect(new Rect(x-(titleCardGap()+dividerWidth)/2,
-        firstCard.y+dividerInset,dividerWidth,dividerHeight));
-    }
-    ctx.setFillColor(previousFill);
-  }
+  const dividerIndex=ctx.ops.length;
   drawTitleWindow(ctx, backdrop);
+  const headerStart=ctx.ops.length;
 
   for (let index = 0; index < cardCount; index++) {
     const date = addDays(firstDay, index);
@@ -4490,6 +4484,11 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
       index
     );
   }
+  // The renderer measures the actual two-row blocks before placing the rules.
+  const headers=ctx.ops.slice(headerStart);
+  ctx.ops.splice(dividerIndex,0,{type:'weekdayDividers',
+    rect:new Rect(0,firstCard.y,CANVAS.width,firstCard.height),
+    headers,width:scaleVertical(2.2),inset:scaleVertical(13)});
 }
 
 
@@ -9040,8 +9039,12 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   }
 }
 
+function solarBackdropTopY() {
+  return Math.max(0, weatherIconCenterY() - timelineSunRadius(weatherIconSize()) * 1.15);
+}
+
 function drawUpperDaylightGlow(ctx, slice, lineY) {
-  const top = Math.max(0, weatherIconCenterY() - timelineSunRadius(weatherIconSize()) * 1.15);
+  const top = solarBackdropTopY();
   const bottom = lineY + scaleVertical(1);
   const span = bottom - top;
   if (span <= 0) return;

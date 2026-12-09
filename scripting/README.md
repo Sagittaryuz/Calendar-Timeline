@@ -1,3 +1,7 @@
+## Atualização 0.3.111 - fonte do sistema e alinhamento da semana
+
+Os títulos dos charts usam a fonte nativa do iOS no lugar da Helvetica Neue. Os divisores seguem o meio do vão visual entre os blocos de texto e clima, sem deslocar os dias ou a moldura de 24 horas. Na timeline, o fundo compartilhado começa na altura do topo do degradê solar.
+
 ## Atualização 0.3.110 - divisórias da semana
 
 Uma linha vertical fina entre cada par de dias na faixa superior. As linhas ficam atrás da moldura móvel, sem alterar o vidro, os textos ou a timeline de 24 horas.

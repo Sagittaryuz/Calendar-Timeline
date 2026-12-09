@@ -23,10 +23,14 @@ export class Color {
 const CANVAS_FONT_FACES=Object.freeze({
   'SFMono-Heavy':'Menlo-Bold','SFMono-Regular':'Menlo-Regular',
   'SFProRounded-Black':'AvenirNext-Heavy','SFProRounded-Bold':'AvenirNext-Bold',
-  'SFProRounded-Regular':'AvenirNext-Regular','SFProText-Bold':'HelveticaNeue-Bold',
-  'SFProText-Medium':'HelveticaNeue-Medium',
+  'SFProRounded-Regular':'AvenirNext-Regular',
 });
-export function canvasFont(font){return {name:CANVAS_FONT_FACES[font.name]??font.name,size:font.size};}
+export function canvasFont(font){
+  // A numeric Canvas font selects the native system face at an exact size.
+  // These aliases previously requested Helvetica Neue, not the iOS system face.
+  if(font.name==='SFProText-Medium'||font.name==='SFProText-Bold')return font.size;
+  return {name:CANVAS_FONT_FACES[font.name]??font.name,size:font.size};
+}
 export class Font {
   constructor(name,size){Object.assign(this,{name,size});}
   static blackMonospacedSystemFont(n){return new Font('SFMono-Heavy',n);}
@@ -114,7 +118,10 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r);
+    if(op.type==='timelineBackdropTrim'){
+      setFill(op.color);ctx.fillRect(r.x,r.y,r.width,r.height);
+    }else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r);
+    else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
@@ -194,6 +201,26 @@ function replayWeekdayShade(ctx,{x,y,width,height}){
       ctx.fillRect(x,top,width,bottom-top);
     }
   }
+  ctx.restore();
+}
+
+export function weekdayDividerRects(ctx,{rect,headers,width,inset}){
+  const blocks=headers.map(op=>{
+    const plan=headerPlan(ctx,op);
+    return unionHeaderBounds([plan.word.bounds,plan.number.bounds,plan.weather.bounds]);
+  });
+  const height=rect.height-2*inset;
+  if(height<=0)return [];
+  return blocks.slice(1).flatMap((right,i)=>{
+    const left=blocks[i],gap=right.left-left.right;
+    if(!Number.isFinite(gap)||gap<width)return [];
+    return [{x:(left.right+right.left-width)/2,y:rect.y+inset,width,height}];
+  });
+}
+function replayWeekdayDividers(ctx,op){
+  ctx.save();
+  ctx.fillStyle='rgba(255,255,255,0.26)';
+  for(const {x,y,width,height} of weekdayDividerRects(ctx,op))ctx.fillRect(x,y,width,height);
   ctx.restore();
 }
 

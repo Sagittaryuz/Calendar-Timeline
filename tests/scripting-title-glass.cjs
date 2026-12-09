@@ -7,7 +7,20 @@ const baseline=process.env.GLASS_BASELINE??'028ab12';
 const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]:[o]);
 (async()=>{
   const {host,d,options}=await fixture();
-  const render=compile(raw.replace('return {temporal:','return {glassWindow:titleWindowGeometry(),temporal:'));
+  // Both measurement and drawing receive the documented numeric system font.
+  const fontCalls=[];
+  let nativeFont;
+  const spy=new Proxy({measureText(t){fontCalls.push(nativeFont);return {width:t.length*8}},
+    fillText(){fontCalls.push(nativeFont)}},{get(o,k){return o[k]??(()=>{})},
+    set(o,k,v){if(k==='font')nativeFont=v;o[k]=v;return true}});
+  for(const name of ['SFProText-Medium','SFProText-Bold']){
+    const chart=new d.DrawContext();
+    chart.drawChartText('EVENTO',new d.Rect(0,0,120,32),new d.Font(name,22),{color:'#FFFFFF',overflowRight:true});
+    d.replay(spy,chart.getImage().ops,150,45,150,45,()=>null);
+  }
+  assert(fontCalls.length>=4&&fontCalls.every(v=>v===22));
+  assert.deepEqual(d.canvasFont(new d.Font('SFMono-Regular',22)),{name:'Menlo-Regular',size:22});
+  const render=compile(raw.replace('return {temporal:','return {glassWindow:titleWindowGeometry(),solarBackdropTop:CANVAS.timelineTop+solarBackdropTopY(),temporal:'));
   const prior=compile(cp.execFileSync('git',['show',baseline+':'+engine],{encoding:'utf8'}));
   const prevRelease=compile(cp.execFileSync('git',['show','f1f9b25:'+engine],{encoding:'utf8'}));
   const dividerBaseline=compile(cp.execFileSync('git',['show','8999555:'+engine],{encoding:'utf8'}));
@@ -20,8 +33,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const ctx=new Proxy(rawCtx,{get(o,k){if(k==='drawImage')return (src,...a)=>o.drawImage(src.image,...a);
       if(k==='createLinearGradient'&&!gradient)return undefined;
       const v=o[k];return typeof v==='function'?v.bind(o):v;
-    },set(o,k,v){o[k]=k==='font'&&typeof v==='object'?
-      'bold '+v.size+'px Arial':v;return true;}});
+    },set(o,k,v){o[k]=k==='font'?(typeof v==='number'?v+'px Arial':'bold '+v.size+'px Arial'):v;return true;}});
     const {width,height}=model.image.size;
     const headerOps=model.image.ops.filter(o=>o.type!=='image'||o.rect.y===0);
     const segs=d.segments({size:model.image.size,ops:headerOps});
@@ -33,17 +45,34 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const localHost={...host,loadWidgetBackdrop:()=>field},o=options(now);
     o.hourlyWeather.daily=Object.fromEntries(Array.from({length:7},(_,i)=>['2026-12-'+String(6+i).padStart(2,'0'),{minimum:20,maximum:30,symbol:'d0'}]));
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
-    const dividers=a.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.css()==='rgba(255,255,255,0.26)');
-    assert.equal(dividers.length,6,'Exactly one divider per gap and none at the outer edges');
-    const withoutDividers=a.image.ops.filter(op=>!dividers.includes(op));
+    const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
+    assert(divider);
+    const trim=a.image.ops.find(op=>op.type==='timelineBackdropTrim');
+    const timeline=a.image.ops.find(op=>op.type==='image'&&op.image.ops);
+    assert(trim&&trim.rect.height>0);
+    assert.equal(trim.rect.y,timeline.rect.y);
+    assert(Math.abs(trim.rect.y+trim.rect.height-a.solarBackdropTop)<1e-7);
+    assert.equal(trim.rect.width,a.image.size.width);
+    assert(a.image.ops.indexOf(trim)<a.image.ops.findIndex(op=>op.type==='weekdayShade'));
+    const withoutDividers=a.image.ops.filter(op=>op!==divider&&op!==trim);
     assert.deepEqual(withoutDividers,(await dividerBaseline(localHost,o)).image.ops,'Only divider paint operations may change');
-    for(const [i,op] of dividers.entries()){
-      const left=a.header[i],right=a.header[i+1];
-      assert(Math.abs(op.rect.x+op.rect.width/2-(left.x+left.width+right.x)/2)<1e-7);
-      assert(op.rect.y>left.y&&op.rect.y+op.rect.height<left.y+left.height);
-      assert(a.image.ops.indexOf(op)>a.image.ops.findIndex(o=>o.type==='weekdayShade'));
-      const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass');
-      assert(lensIndex<0||a.image.ops.indexOf(op)<lensIndex);
+    const groups=a.image.ops.filter(op=>op.type==='header');
+    assert.equal(groups.length,7);
+    assert.deepEqual(divider.headers,groups);
+    assert(a.image.ops.indexOf(divider)>a.image.ops.findIndex(o=>o.type==='weekdayShade'));
+    const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass');
+    assert(lensIndex<0||a.image.ops.indexOf(divider)<lensIndex);
+    // Use deliberately different glyph widths so this tests optical, not grid, spacing.
+    for(const expansion of [.9,1,1.1]){
+      const ctx={save(){},restore(){},measureText(t){const width=[...t].reduce((n,c)=>n+('IM1'.includes(c)?11:18),0)*expansion;return {width,actualBoundingBoxLeft:0,actualBoundingBoxRight:width};}};
+      const boxes=groups.map(g=>{const p=d.headerPlan(ctx,g),rs=[p.word.bounds,p.number.bounds,p.weather.bounds];return {left:Math.min(...rs.map(r=>r.left)),right:Math.max(...rs.map(r=>r.right))};});
+      const dividers=d.weekdayDividerRects(ctx,divider);
+      assert.equal(dividers.length,6);
+      for(const [i,r] of dividers.entries()){
+        assert(r.x>boxes[i].right&&r.x+r.width<boxes[i+1].left);
+        assert(Math.abs(r.x+r.width/2-(boxes[i].right+boxes[i+1].left)/2)<1e-7);
+        assert(r.y>divider.rect.y&&r.y+r.height<divider.rect.y+divider.rect.height);
+      }
     }
     const unchanged=withoutDividers.filter(op=>op.type!=='weekdayShade');
     assert.deepEqual(unchanged,previous.image.ops,'All existing paint operations, including lens and lower timeline, must match 0.3.108');
@@ -95,5 +124,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({version:'0.3.110',dividers:'six fixed gaps behind the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({version:'0.3.111',dividers:'six optical gaps behind the lens',shade:'top-only gradient and banded fallback',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

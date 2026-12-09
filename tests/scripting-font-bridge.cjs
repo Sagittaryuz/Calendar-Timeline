@@ -2,10 +2,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),cp=require('nod
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 (async()=>{
  const {d,host,options}=await fixture();
- const faces={'SFMono-Heavy':'Menlo-Bold','SFMono-Regular':'Menlo-Regular','SFProRounded-Black':'AvenirNext-Heavy','SFProRounded-Bold':'AvenirNext-Bold','SFProRounded-Regular':'AvenirNext-Regular','SFProText-Bold':'HelveticaNeue-Bold','SFProText-Medium':'HelveticaNeue-Medium'};
+ const faces={'SFMono-Heavy':'Menlo-Bold','SFMono-Regular':'Menlo-Regular','SFProRounded-Black':'AvenirNext-Heavy','SFProRounded-Bold':'AvenirNext-Bold','SFProRounded-Regular':'AvenirNext-Regular','SFProText-Bold':null,'SFProText-Medium':null};
  const calls=[];let font;const ctx=new Proxy({measureText:text=>{calls.push({type:'measure',font,text});return {width:text.length*15}},save(){},restore(){},scale(){},fillText(text,x,y){calls.push({type:'draw',font,text,x,y})}},{set(o,k,v){if(k==='font')font=v;o[k]=v;return true},get(o,k){return o[k]??(()=>{})}});
  for(const [alias,face]of Object.entries(faces)){
-  const draw=new d.DrawContext();draw.setFont(new d.Font(alias,29));draw.drawText('PESO 29',new d.Point(10,20));const op=draw.getImage().ops[0];d.headerTextBounds(ctx,op);d.replay(ctx,[op],1092,510,1092,510,()=>null);const pair=calls.slice(-2);assert.deepEqual(pair.map(p=>p.font),[{name:face,size:29},{name:face,size:29}]);assert.equal(pair[1].text,'PESO 29');
+  const draw=new d.DrawContext();draw.setFont(new d.Font(alias,29));draw.drawText('PESO 29',new d.Point(10,20));const op=draw.getImage().ops[0];d.headerTextBounds(ctx,op);d.replay(ctx,[op],1092,510,1092,510,()=>null);const pair=calls.slice(-2),expected=face===null?29:{name:face,size:29};assert.deepEqual(pair.map(p=>p.font),[expected,expected]);assert.equal(pair[1].text,'PESO 29');
  }
  const before=compile(cp.execFileSync('git',['show','d124c4c:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'})),after=compile(raw);let headers=0;
  for(const day of [25,27,31]){

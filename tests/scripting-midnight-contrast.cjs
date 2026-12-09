@@ -23,7 +23,7 @@ const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(
     guides++;
    }
    assert(oldOps.every(o=>o.state.fill.alpha===.51&&o.rect.width===2));
-   const norm=i=>JSON.stringify({...i,ops:i.ops.filter(op=>op.type!=='weekdayShade' && !(op.type==='fillRect' && op.state.fill.css()==='rgba(255,255,255,0.26)'))},(_,v)=>v?.type==='fillRect'&&v.state.fill.hex==='AEB8C5'?{...v,rect:{...v.rect,x:0,width:0},state:{...v.state,fill:{...v.state.fill,alpha:0}}}:v);
+   const norm=i=>JSON.stringify({...i,ops:i.ops.filter(op=>op.type!=='weekdayShade' && op.type!=='weekdayDividers')},(_,v)=>v?.type==='fillRect'&&v.state.fill.hex==='AEB8C5'?{...v,rect:{...v.rect,x:0,width:0},state:{...v.state,fill:{...v.state.fill,alpha:0}}}:v);
    assert.equal(norm(a.image),norm(b.image),'Only midnight guide width, snapping and opacity change');
    assert.deepEqual(a.touchSplit,b.touchSplit);
   }
