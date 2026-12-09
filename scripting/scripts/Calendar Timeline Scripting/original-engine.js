@@ -3825,13 +3825,8 @@ async function renderWidget(items, loadError) {
   // Retain the existing offline solid/gradient fallback if decoding fails.
   const backdrop = host.loadWidgetBackdrop?.();
   sharedBackdropActive = Boolean(backdrop);
-  if (backdrop) {
-    contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-    const y=CANVAS.timelineTop,height=solarBackdropTopY();
-    if(height>0)contentCtx.op('timelineBackdropTrim',{
-      rect:new Rect(0,y,CANVAS.width,height),color:widgetGradientColorAtY(y+height/2)
-    });
-  } else {
+  if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  else {
     drawIOSDarkGradient(contentCtx);
     drawCurrentDaySpecialBackground(contentCtx);
   }
@@ -4466,7 +4461,6 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
     ctx.flushRects?.();
     ctx.ops.push({type:'weekdayShade',rect:new Rect(0,0,CANVAS.width,shadeBottom)});
   }
-  const dividerIndex=ctx.ops.length;
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
@@ -4484,9 +4478,10 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
       index
     );
   }
-  // The renderer measures the actual two-row blocks before placing the rules.
+  // Paint after the glass so a rule remains visible when the window crosses it.
+  // Keep it behind the labels, using their measured two-row bounds.
   const headers=ctx.ops.slice(headerStart);
-  ctx.ops.splice(dividerIndex,0,{type:'weekdayDividers',
+  ctx.ops.splice(headerStart,0,{type:'weekdayDividers',
     rect:new Rect(0,firstCard.y,CANVAS.width,firstCard.height),
     headers,width:scaleVertical(2.2),inset:scaleVertical(13)});
 }
@@ -9039,12 +9034,9 @@ function drawTimelineDayBoundariesOnTop(ctx) {
   }
 }
 
-function solarBackdropTopY() {
-  return Math.max(0, weatherIconCenterY() - timelineSunRadius(weatherIconSize()) * 1.15);
-}
-
 function drawUpperDaylightGlow(ctx, slice, lineY) {
-  const top = solarBackdropTopY();
+  // Coordinates are local to the timeline; leave the week header untouched.
+  const top = 0;
   const bottom = lineY + scaleVertical(1);
   const span = bottom - top;
   if (span <= 0) return;

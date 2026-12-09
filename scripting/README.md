@@ -1,3 +1,7 @@
+## Atualização 0.3.112 - degradê solar mais alto
+
+O fundo escuro volta a preencher a timeline como antes. O degradê amarelo sobe até o topo dessa área, sem invadir a faixa semanal. A fonte e a moldura móvel são mantidas; as divisórias continuam visíveis quando ficam sob o vidro.
+
 ## Atualização 0.3.111 - fonte do sistema e alinhamento da semana
 
 Os títulos dos charts usam a fonte nativa do iOS no lugar da Helvetica Neue. Os divisores seguem o meio do vão visual entre os blocos de texto e clima, sem deslocar os dias ou a moldura de 24 horas. Na timeline, o fundo compartilhado começa na altura do topo do degradê solar.

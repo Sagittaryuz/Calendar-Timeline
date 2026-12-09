@@ -118,9 +118,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.type==='timelineBackdropTrim'){
-      setFill(op.color);ctx.fillRect(r.x,r.y,r.width,r.height);
-    }else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r);
+    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);

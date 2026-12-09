@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),cp=require('node:child_process');
 const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 const src='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
 const baseline='d26f71a';
-const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),riseTop:Math.max(0,weatherIconCenterY()-timelineSunRadius(weatherIconSize())*1.15),step:scaleVertical(1),temporal:'));
+const probe=s=>compile(s.replace('return {temporal:', 'return {solar:solarLineY(),riseTop:0,step:scaleVertical(1),temporal:'));
 (async()=>{
  const {host,options}=await fixture();
  const before=probe(cp.execFileSync('git',['show',baseline+':'+src],{encoding:'utf8'})),after=probe(raw);
