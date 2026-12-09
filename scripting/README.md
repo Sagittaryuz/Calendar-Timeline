@@ -1,3 +1,7 @@
+## Atualização 0.3.121 - folga abaixo das nuvens
+
+Gotas e raios começam um pouco abaixo das nuvens, sem mexer nos astros, nas nuvens ou na escala das gotas.
+
 ## Atualização 0.3.120 - prioridade aos títulos de hoje
 
 Os títulos de hoje atravessam a meia-noite sem ceder espaço aos charts de amanhã. Se títulos de hoje se sobrepõem, o do chart que começa primeiro fica na frente. A duração e a posição dos charts não mudam. A transição superior do fundo começa na borda inferior do quadro de hoje, com a mesma espessura de fade.

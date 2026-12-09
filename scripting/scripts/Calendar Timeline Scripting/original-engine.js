@@ -6764,10 +6764,11 @@ function timelineCloudScale() { return dividerCloudScale() * 1.24; }
 function timelineCloudCenterY() { return solarLineY() + solarLineThickness() / 2; }
 function stripCloudCenterY(scale) { return timelineCloudCenterY() - scaleVertical(3) + scale; }
 function stripCloudBaseY(centerY, scale) { return centerY + (32 - 34 / 2) * scale; }
+function weatherPrecipitationGap() { return scaleVertical(3); }
 function timelineRainOriginY() {
-  // Match the lower edge of a full-size rain cloud.
+  // Leave a little clear space below a full-size rain cloud.
   const scale = timelineCloudScale();
-  return stripCloudBaseY(stripCloudCenterY(scale), scale);
+  return stripCloudBaseY(stripCloudCenterY(scale), scale) + weatherPrecipitationGap();
 }
 
 function dayBoundaryMoonBorderTopY() {
@@ -7753,7 +7754,7 @@ function drawWeatherAlongDivider(ctx, weather, ticks) {
       // The visible cloud spans y=0..32 in its 34-unit icon box.
       const centerY = stripCloudCenterY(scale);
       drawStripCloud(ctx, x + 1.5 * scale, centerY, scale, state.rain || storm, 1.22);
-      if (storm) drawTimelineLightning(ctx, x, stripCloudBaseY(centerY, scale));
+      if (storm) drawTimelineLightning(ctx, x, stripCloudBaseY(centerY, scale) + weatherPrecipitationGap());
     }
     if (state.snow) drawWeatherSnowflake(ctx, x, cloudY + scaleVertical(4), otherWeatherScale * 128 * 0.12, "#64D2FF");
     if (state.fog) drawWeatherFog(ctx, x, cloudY, otherWeatherScale * 128 * 0.40);
