@@ -200,6 +200,7 @@ const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 // Ativos 2x2 reserves eight UIKit points at each vertical edge
 // (draw.js layout(): y=8, scaleY=(height-16)/146).
 const ASSETS_VERTICAL_INSET_PT = 8;
+const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
 const displayHeight = options.displaySize?.height;
 const WIDGET_CONTENT_TOP_MARGIN =
   options.displaySize?.family === 'systemMedium' &&
@@ -4433,9 +4434,13 @@ function titleWindowGeometry() {
   const clipRight=last.x+last.width;
   if(left===null||right===null||right<=left||left>=clipRight)return null;
   const band=weekdayHeaderBand(card);
-  const y=WIDGET_CONTENT_TOP_MARGIN ? band.y : band.y+scaleVertical(2);
-  const height=band.y+band.height-y;
-  return {x:left,y,width:right-left,height,clipRight};
+  const baseY=WIDGET_CONTENT_TOP_MARGIN ? band.y : band.y+scaleVertical(2);
+  const height=band.y+band.height-baseY;
+  // The lower glass rim reads heavier. Lift the upper lens slightly
+  // relative to the divider band without moving or resizing its contents.
+  const lift=WIDGET_CONTENT_TOP_MARGIN
+    ? WEEKDAY_LENS_OPTICAL_LIFT_PT * WIDGET_CANVAS_HEIGHT / displayHeight : 0;
+  return {x:left,y:baseY-lift,width:right-left,height,clipRight};
 }
 
 function weekdayHeaderBand(card) {
@@ -4496,8 +4501,9 @@ function timelinePlotInset() {
 }
 
 function drawTimelineGlassWindow(ctx, backdrop) {
-  const header = titleWindowGeometry() ?? (WIDGET_CONTENT_TOP_MARGIN
-    ? weekdayHeaderBand(titleDayCardRect(0)) : titleDayCardRect(0));
+  const firstCard=titleDayCardRect(0);
+  const header=WIDGET_CONTENT_TOP_MARGIN
+    ? weekdayHeaderBand(firstCard) : titleWindowGeometry() ?? firstCard;
   const top = header.y + header.height + scaleVertical(3);
   const legendBottom = CANVAS.timelineTop +
     bottomLegendTextBottomY(dayChangeLegendCenterY(), bottomHourLegendTextHeight());

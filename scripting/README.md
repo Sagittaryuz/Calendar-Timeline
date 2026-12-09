@@ -1,3 +1,7 @@
+## Scripting 0.3.130
+
+Moldura movel 1,5 ponto mais alta para alinhar visualmente com os divisores. Sem deslocar textos, divisores ou moldura inferior.
+
 ## Scripting 0.3.129
 
 Os dois textos do cabecalho, os divisores da semana e a moldura movel compartilham a mesma faixa ancorada na margem superior. A moldura de baixo conserva seu contorno e posicao.
