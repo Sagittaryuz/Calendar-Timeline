@@ -1,3 +1,7 @@
+## Scripting 0.3.135
+
+Refração da moldura inferior suavizada da borda para o centro, sem emenda no fundo solar. Aro, gradiente e faixa semanal preservados.
+
 ## Scripting 0.3.134
 
 A moldura superior mantem o perfil continuo, com cada curva limitada a 25% da altura. A moldura inferior fica intacta. A legenda e os charts descem, e as nuvens sobem sem tocar nas temperaturas.
