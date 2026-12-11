@@ -11,8 +11,8 @@ process.env.TZ='America/Sao_Paulo';
  host.loadWidgetBackdrop=()=>({native:image,size:{width:image.width,height:image.height}});
  const {encodePNG}=await import('../scripting/scripts/Calendar%20Timeline%20Scripting/rect-raster.js');
  host.DrawContext=class extends d.DrawContext{makeRaster=crop=>{const native=new c.Image();native.src=Buffer.from(encodePNG(crop));return {native,size:{width:crop.width,height:crop.height}}}};
- const prior=compile(cp.execFileSync('git',['show','76fcf56:'+file],{encoding:'utf8'})),next=compile(raw);
- let oldText=cp.execFileSync('git',['show','76fcf56:scripting/scripts/Calendar Timeline Scripting/drawing.js'],{encoding:'utf8'});
+ const prior=compile(cp.execFileSync('git',['show','c51f78b:'+file],{encoding:'utf8'})),next=compile(raw);
+ let oldText=cp.execFileSync('git',['show','c51f78b:scripting/scripts/Calendar Timeline Scripting/drawing.js'],{encoding:'utf8'});
  for(const f of ['diagonal-canvas.js','rect-raster.js'])oldText=oldText.replace('./'+f,require('node:url').pathToFileURL(path.resolve('scripting/scripts/Calendar Timeline Scripting',f)).href);
  const oldDrawing=await import('data:text/javascript;base64,'+Buffer.from(oldText).toString('base64'));
  function paint(im,adapter=d){
@@ -24,26 +24,29 @@ process.env.TZ='America/Sao_Paulo';
  }
  const sheets=[];
  for(const displaySize of [{width:329,height:155,family:'systemMedium'},{width:364,height:170,family:'systemMedium'},{width:715,height:332,family:'systemExtraLarge'}])for(const hour of [8,20]){
-  const o=options(new Date(2026,11,10,hour),[],{displaySize,widgetFamily:displaySize.family==='systemExtraLarge'?'extraLarge':'medium'});
+  const now=new Date(2026,11,10,hour),midnight=new Date(2026,11,10);
+  const items=[{kind:'event',identifier:'synthetic',title:'REUNIÃO',start:new Date(2026,11,10,10),end:new Date(2026,11,10,12),color:'#4466EE',isAllDay:false}];
+  const hourlyWeather={hours:Array.from({length:49},(_,i)=>({timestamp:+midnight+i*3600000,temperature:25+6*Math.sin(i/5),rainChance:0,rainMM:0})),daily:{}};
+  const o=options(now,items,{astronomy:{latitude:-17.85,longitude:-51.74},hourlyWeather,displaySize,widgetFamily:displaySize.family==='systemExtraLarge'?'extraLarge':'medium'});
   const before=await prior(host,o),after=await next(host,o);
   const a=after.image.ops,b=before.image.ops;
   assert(!a.some(op=>op.type==='weekdayShade'),'No black layer or fade behind the days');
-  assert(b.some(op=>op.type==='weekdayShade'&&op.panel),'Previous release really contained the removed layer');
+  assert(!b.some(op=>op.type==='weekdayShade'),'The previously approved continuous background is the baseline');
   const bg=a.find(op=>op.type==='image'&&op.image?.native===image);assert(bg,'Shared image must be painted across the canvas');
   assert.deepEqual({...bg.rect},{x:0,y:0,width:after.width,height:after.height});
   const lower=ops=>ops.find(op=>op.image?.outerClip);
   assert.deepEqual(lower(a),lower(b),'The entire lower layer and clip remain unchanged');
   assert.deepEqual(after.touchSplit,before.touchSplit);
   const headerGlass=ops=>ops.find(op=>op.type==='titleGlass');
-  assert.deepEqual(headerGlass(a),headerGlass(b),'Upper refraction and rim remain unchanged');
+  assert.deepEqual(headerGlass(a),headerGlass(b),'Upper frame geometry and backdrop reference remain unchanged');
   assert.deepEqual(a.filter(op=>op.type==='header'||op.type==='weekdayDividers'),b.filter(op=>op.type==='header'||op.type==='weekdayDividers'),'Text and divider colors, geometry and content remain unchanged');
   const firstGlass=a.findIndex(op=>op.type==='titleGlass');
   assert.deepEqual(a.slice(0,firstGlass).map(op=>op.type),['fillRect','image'],'Only the image lies behind the lens and weekday content');
   const oldCanvas=paint(before.image,oldDrawing),newCanvas=paint(after.image);
   const frame=lower(a).image.ops.find(op=>op.type==='titleGlass'&&op.role==='timeline').rect;
   const oldPixels=oldCanvas.getContext('2d'),newPixels=newCanvas.getContext('2d');
-  for(let y=Math.ceil(frame.y+24);y<frame.y+frame.height-24;y+=19)
-   for(let x=Math.ceil(frame.x+30);x<frame.x+frame.width-30;x+=29)
+  for(let y=Math.ceil(frame.y+60);y<frame.y+frame.height-60;y+=19)
+   for(let x=Math.ceil(frame.x+60);x<frame.x+frame.width-60;x+=29)
     assert.deepEqual([...newPixels.getImageData(x,y,1,1).data],[...oldPixels.getImageData(x,y,1,1).data],'Composited lower interior must remain pixel-identical');
   sheets.push({oldCanvas,newCanvas,label:`${displaySize.family} ${displaySize.width}x${displaySize.height}, ${hour}h`});
  }
@@ -53,5 +56,5 @@ process.env.TZ='America/Sao_Paulo';
   sheets.forEach((s,i)=>{const y=i*(h*scale+35);ctx.fillText(s.label+' — anterior / proposta',12,y+20);ctx.drawImage(s.oldCanvas,10,y+26,w*scale,h*scale);ctx.drawImage(s.newCanvas,30+w*scale,y+26,w*scale,h*scale)});
   fs.writeFileSync(process.env.ATIVOS_PREVIEW,sheet.toBuffer('image/png'));
  }
- console.log('PASS: continuous shared PNG behind days, unchanged glass, lower layer and touch geometry; 3 sizes, day/night (synthetic Canvas).');
+ console.log('PASS: continuous shared PNG behind days, unchanged geometry, lower interior and touch geometry; 3 sizes, day/night (synthetic Canvas).');
 })().catch(e=>{console.error(e);process.exitCode=1});

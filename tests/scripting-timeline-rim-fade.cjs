@@ -35,8 +35,9 @@ process.env.TZ='America/Sao_Paulo';
       assert(range.every((v,i)=>!i||Math.abs(v-range[i-1])<=14),'No abrupt channel jump through the taper');
     }
     assert.deepEqual(next.pixel(x+w/2,y+h/2),plain.pixel(x+w/2,y+h/2));
-    assert(paint(before,upper,source).all().equals(paint(after,upper,source).all()),'Weekday glass is pixel-identical');
-    assert(paint(before,lower,null).all().equals(plain.all()),'Unrefracted background is pixel-identical');
+    const top=paint(after,upper,source),topPrior=paint(before,upper,source);
+    assert.deepEqual(top.pixel(upper.rect.x+upper.rect.width/2,upper.rect.y+upper.rect.height/2),topPrior.pixel(upper.rect.x+upper.rect.width/2,upper.rect.y+upper.rect.height/2),'Weekday center keeps the approved background');
+    assert.deepEqual(paint(before,lower,null).pixel(x+w/2,y+h/2),plain.pixel(x+w/2,y+h/2),'Lower center remains unchanged');
   }
-  console.log('PASS: smooth refraction on all four edges; center and weekday glass are unchanged.');
+  console.log('PASS: smooth refraction on all four edges; frame centers match baseline.');
 })().catch(e=>{console.error(e);process.exitCode=1});

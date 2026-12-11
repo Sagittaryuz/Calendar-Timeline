@@ -1,3 +1,11 @@
+## Scripting 0.3.138 — aros de vidro simulados
+
+As duas molduras usam uma amostragem gradual do fundo junto ao contorno e uma franja cromática discreta. A imagem central da moldura superior e o gradiente interno inferior são preservados; os textos e gráficos são desenhados separadamente, sem essa distorção. O fundo dos dias continua sem faixa preta. A franja é uma aproximação gráfica, não dispersão óptica nativa.
+
+O [Scripting documenta](https://scriptingapp.github.io/guide/View%20Modifiers/Liquid%20Glass/Liquid%20Glass%20Effect/) `UIGlass.clear()` e `UIGlass.regular()` para views, mas não foi comprovada a renderização dessas superfícies dentro do widget neste ambiente. O [WidgetKit descreve](https://developer.apple.com/documentation/widgetkit/optimizing-your-widget-for-accented-rendering-mode-and-liquid-glass) um tratamento distinto do fundo no modo claro/tingido. Não foi empregado vidro nativo nesta versão.
+
+Comparação em Canvas sintético com três tamanhos, dia/noite e dados fictícios; quatro lados e cantos, centros, áreas externas, recorte inferior e geometria de toque verificados. Nos testes, as chamadas de imagem do aro superior passaram de 5 para até 9; o inferior permaneceu em até 12. Isso não mede tempo nem desempenho no iPhone. Sem simulador ou teste físico desta versão; fontes, aparência e desempenho nativos ainda requerem conferência.
+
 ## Scripting 0.3.137
 
 O fundo do Ativos continua atrás dos quadros dos dias: removida a camada preta e seu fade introduzidos na 0.3.136. Textos, refração, contornos, painel inferior e toques preservam suas operações.

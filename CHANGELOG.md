@@ -1,3 +1,7 @@
+## Scripting 0.3.138 — 2026-12-11
+
+- Refina a simulação do vidro nos dois aros com lente gradual e franja cromática discreta; preserva o fundo contínuo e o interior inferior. Sem alegação de Liquid Glass nativo.
+
 ## Scripting 0.3.137 — 2026-12-10
 
 - Estende o PNG do Ativos atrás dos dias, retirando a camada preta e o fade da 0.3.136; preserva refração e painel inferior.
