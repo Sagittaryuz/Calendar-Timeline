@@ -79,8 +79,8 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert.equal(a.windowEnd-a.windowStart,86400000);
     assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,(await geometryBaseline(localHost,o)).temporal);
     const shade=a.image.ops.find(op=>op.type==='weekdayShade');
-    assert(shade);assert.equal(shade.rect.x,0);assert.equal(shade.rect.width,a.image.size.width);
-    assert(shade.opaque && shade.rect.height>=lens.rect.y+lens.rect.height);
+    assert(shade&&shade.panel&&shade.edge>0);
+    assert(shade.rect.x>0&&shade.rect.x+shade.rect.width<a.image.size.width);
     assert(a.image.ops.indexOf(shade)<a.image.ops.indexOf(lens));
     const i=a.image.ops.indexOf(lens),glyphs=a.image.ops.filter(op=>op.type==='header');
     assert(glyphs.length===7&&glyphs.every(op=>a.image.ops.indexOf(op)>i));
@@ -100,16 +100,15 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const unshaded=paint(canvas.createCanvas(base.width,base.height),withoutShade);
     const safeX=Math.round(lens.rect.x+lens.rect.width*.5);
     if(lens.rect.width>16)assert.deepEqual([...ac.getImageData(safeX,y,1,1).data],[...unshaded.getImageData(safeX,y,1,1).data],'Lens center retains its original refraction and color');
-    const cutoff=Math.ceil(shade.rect.height)+1;
+    const cutoff=Math.ceil(shade.rect.y+shade.rect.height)+1;
     assert.deepEqual([...ac.getImageData(0,cutoff,base.width,1).data],[...unshaded.getImageData(0,cutoff,base.width,1).data],'Shade must not reach the timeline');
     if(now.getDay()===1&&now.getHours()===13){
       const x=Math.round(lens.rect.x+lens.rect.width*.5);
       const isolated=canvas.createCanvas(base.width,base.height).getContext('2d');
       isolated.fillStyle='#62594E';isolated.fillRect(0,0,base.width,base.height);
       d.replay(isolated,[shade],base.width,base.height,base.width,base.height,()=>null);
-      for(const sy of [1,Math.floor(shade.rect.height*.45),shade.rect.height-1]){
-        assert.deepEqual([...isolated.getImageData(25,sy,1,1).data],[0,0,0,255],'The weekday background stays solid black to the bottom of the cards');
-      }
+      const centerX=Math.ceil(shade.rect.x+shade.edge+4),centerY=Math.floor(shade.rect.y+shade.rect.height*.5);
+      assert.deepEqual([...isolated.getImageData(centerX,centerY,1,1).data],[0,0,0,255],'The weekday reading area stays black');
       assert.deepEqual([...isolated.getImageData(25,cutoff,1,1).data],[98,89,78,255],'The black strip stops before the lower atmosphere');
       assert.notDeepEqual([...ac.getImageData(x,y,1,1).data],[...bc.getImageData(x,y,1,1).data],'Canvas lens differs from flat blue block');
       if(process.env.GLASS_PREVIEW){

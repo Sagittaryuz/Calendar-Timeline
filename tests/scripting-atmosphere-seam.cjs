@@ -37,14 +37,9 @@ function alpha(rect,x,y){
    const original=layer(b),unified=layer(a);
    assert(original.rect.y+original.rect.height<=Math.ceil(a.seam.y),'Old header glow really ended at the panel top');
    assert.equal(a.seam.fadeStart,Math.ceil(a.seam.weekCardBottom),'Fade starts on the lower edge of todayÃ¢â‚¬â„¢s frame');
-   assert.equal(a.image.ops.find(op=>op.type==='weekdayShade').rect.height,a.seam.fadeStart,'Header background ends at the same edge');
-   assert.equal(a.image.ops.find(op=>op.type==="weekdayShade").opaque,true);
+   assert.equal(a.image.ops.find(op=>op.type==='weekdayShade').rect.y+a.image.ops.find(op=>op.type==='weekdayShade').rect.height,a.seam.fadeStart,'Header background ends at the same edge');
    const shade=a.image.ops.find(op=>op.type==="weekdayShade");
-   const paints=[];
-   const spy={save(){},restore(){},translate(){},scale(){},setTransform(){},
-     fillRect(x,y,w,h){paints.push([this.fillStyle,x,y,w,h]);}};
-   d.replay(spy,[shade],a.image.size.width,a.image.size.height,a.image.size.width,a.image.size.height,()=>null);
-   assert.deepEqual(paints,[['#000000',0,0,a.image.size.width,a.seam.fadeStart]],'Actual draw is fully black with no gradient above the cutoff');
+   assert(shade.panel&&shade.edge>0&&shade.top>0,'Black reading area has a bounded fade');
    assert(a.seam.fadeWidth>0 && a.seam.fadeWidth<15);
    assert(unified.rect.y<=top&&unified.rect.y+unified.rect.height>top+a.seam.solarY+3,'Single bitmap continues through the astro band');
    for(const x of [a.seam.x,a.seam.nightX]){

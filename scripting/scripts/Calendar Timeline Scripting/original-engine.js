@@ -3828,12 +3828,12 @@ async function renderWidget(items, loadError) {
   contentCtx.opaque = true;
   contentCtx.respectScreenScale = false;
 
-  // Same solid black as the weekday cards. Only the lower glass contains
-  // the weather backdrop, charts and scale.
+  // Match the full-widget image used by Ativos, behind both panels.
   const backdrop = host.loadWidgetBackdrop?.();
   sharedBackdropActive = Boolean(backdrop);
   contentCtx.setFillColor(Color.black());
   contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
+  if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
   const lower = new DrawContext();
@@ -4554,12 +4554,17 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
-  // Solid black behind the weekday cards; the glass lens stays independent.
-  // Day and night share a shorter fade only below the cards.
+  // Black behind the weekday cards, with a short transition to the shared
+  // image outside their bounds. The independently painted lens is unchanged.
   const shadeBottom=CANVAS.timelineTop+upperDaylightGlowTopY();
-  if(shadeBottom>0){
+  const shadeEdge=Math.max(1,scaleVertical(20));
+  const shadeLeft=Math.max(0,timelineGlassSideInset());
+  const shadeTop=Math.max(0,WIDGET_CONTENT_TOP_MARGIN);
+  if(shadeBottom>shadeTop){
     ctx.flushRects?.();
-    ctx.ops.push({type:'weekdayShade',opaque:true,rect:new Rect(0,0,CANVAS.width,shadeBottom)});
+    ctx.ops.push({type:'weekdayShade',panel:true,
+      rect:new Rect(shadeLeft,shadeTop,CANVAS.width-2*shadeLeft,shadeBottom-shadeTop),
+      edge:shadeEdge,top:shadeEdge});
   }
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;

@@ -13,6 +13,12 @@ Padrão: `Sagittaryuz/development-standards`, commit
 `722279eb8ec4bac318f8fa2ad50ac34b128e90dc`, GIT-FIRST 1.0.1, WEBAPP-WORKFLOW 1.2.3.
 Git é origem; Drive recebe cópia privada com histórico recuperável.
 
+Na alteração visual Scripting 0.3.136, a referência de padrões foi consultada no
+commit `3228b23528d12f0631c8446cf60b6a3a5719e75e`, proporcionalmente ao escopo.
+Na suíte histórica, 29 de 51 testes passaram; os outros 22 também falharam com
+os mesmos erros na base 0.3.135. Testes específicos da alteração e a comparação
+Canvas de três tamanhos passaram; a execução nativa no iPhone não foi verificada.
+
 
 ## Scripting 0.3.3 / ponte 0.4.0 — campos detalhados
 

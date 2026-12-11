@@ -1,3 +1,9 @@
+## Scripting 0.3.136
+
+O fundo externo usa o PNG incorporado do Ativos, dimensionado ao widget. A faixa dos dias mantém a área de leitura preta com uma transição curta para o fundo. A refração e os aros mantêm as mesmas operações; o conteúdo e o gradiente dentro da moldura inferior não foram alterados.
+
+Validação em Canvas sintético com três tamanhos, dia e noite: fundo, transição, geometria de toque, refração e amostras do interior inferior comparadas à 0.3.135. Não houve validação física no iPhone. O teste antigo da área de toque das horas também falha na base 0.3.135; esta alteração não modifica os toques.
+
 ## Scripting 0.3.135
 
 Refração da moldura inferior suavizada da borda para o centro, sem emenda no fundo solar. Aro, gradiente e faixa semanal preservados.

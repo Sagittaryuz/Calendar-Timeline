@@ -1,3 +1,8 @@
+## Scripting 0.3.136 — 2026-12-10
+
+- Aplica o PNG compartilhado com Ativos ao fundo externo e uma transição curta para a área preta dos dias.
+- Preserva as operações de refração e do painel inferior. Comparação sintética e ressalvas em `scripting/README.md`.
+
 ## Scripting 0.3.45 — 2026-11-14
 - Timeout cobre também o corpo da resposta HTTP na primeira carga.
 - Logs locais de callbacks Canvas e contadores raster, sem conteúdo da agenda.
