@@ -6287,9 +6287,13 @@ function drawRainDropStack(ctx, rect, fillColor) {
     path.closeSubpath();
   }
 
-  ctx.setFillColor(new Color(fillColor.hex, fillColor.alpha * 0.58));
-  ctx.addPath(path);
-  ctx.fillPath();
+  const previousStroke=ctx.state.stroke,previousWidth=ctx.state.width;
+  ctx.setStrokeColor(new Color("#07131D",0.92));
+  ctx.setLineWidth(Math.max(1,scaleVertical(1.2)));
+  ctx.addPath(path);ctx.strokePath();
+  ctx.setStrokeColor(previousStroke);ctx.setLineWidth(previousWidth);
+  ctx.setFillColor(new Color(fillColor.hex, fillColor.alpha * 0.90));
+  ctx.addPath(path);ctx.fillPath();
 }
 
 function drawRainBar(ctx, rect, fillColor) {
@@ -7900,9 +7904,12 @@ function drawTimelineLightning(ctx, x, y) {
     if (!i) path.move(point); else path.addLine(point);
   }
   path.closeSubpath();
-  ctx.setFillColor(new Color("#FFD778", 1));
-  ctx.addPath(path);
-  ctx.fillPath();
+  const previousStroke=ctx.state.stroke,previousWidth=ctx.state.width;
+  ctx.setStrokeColor(new Color("#151009",0.95));ctx.setLineWidth(Math.max(1,scaleVertical(1.4)));
+  ctx.addPath(path);ctx.strokePath();
+  ctx.setStrokeColor(previousStroke);ctx.setLineWidth(previousWidth);
+  ctx.setFillColor(new Color("#FFE997", 1));
+  ctx.addPath(path);ctx.fillPath();
 }
 
 function knownEclipses() {
@@ -11641,6 +11648,19 @@ function timelineChartSourceColor(color) {
   return /^[0-9A-F]{6}$/.test(hex) ? "#" + hex : "#A8B4C5";
 }
 
+// Keep very dark calendar colors visible against the dark widget, while
+// retaining their hue and enough contrast for white titles.
+function timelineChartSurface(source, amount) {
+  let surface=interpolateHexColor("#151B24",timelineChartSourceColor(source),amount);
+  const luminance=hex=>{
+    const channels=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
+      .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+    return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
+  };
+  for(let i=0;i<6&&luminance(surface)<.04;i++)surface=interpolateHexColor(surface,"#FFFFFF",.08);
+  return surface;
+}
+
 function timelineOverflowCategories(items) {
   const groups = {E: [], L: []};
   let birthdays = 0;
@@ -11945,9 +11965,9 @@ function drawTimelineBar(ctx, rect, color, item) {
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
-  const surface=interpolateHexColor("#151B24",source,item.isOverflow?0.32:running?0.26:0.16);
+  const surface=timelineChartSurface(source,item.isOverflow?0.40:running?0.36:0.31);
   if(item.isOverflow) {
-    const bands=item.colorRuns.map(run=>({count:run.count,fill:new Color(interpolateHexColor("#151B24",run.color,0.32),0.88)}));
+    const bands=item.colorRuns.map(run=>({count:run.count,fill:new Color(timelineChartSurface(run.color,0.40),0.88)}));
     ctx.drawTranslucentChart(rect,radius,bands);
   } else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.

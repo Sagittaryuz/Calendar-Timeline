@@ -6,7 +6,7 @@ const {isRainDropStack}=require('./scripting-rain-drops.cjs');
 const render=compile(raw.replace('return {temporal:', 'return {geo:{center:weatherIconCenterY(),strip:timelineAstroSlotY(),size:weatherIconSize(),divider:solarLineY(),lineHeight:solarLineThickness(),chartTop:timelineChartTop(),panelY:CANVAS.timelineTop,frameTop:dayBoundaryMoonBorderTopY(),frameBottom:currentDayFrameMetrics().bottomLineCenterY,fontSize:hourLegendFontSize(),selected:selectedItems,palette:[-8,39].map(t=>[timelineAstroPalette(t,false),timelineAstroPalette(t,true)]),ticks:weatherConditionTicks(hourlyWeather).map(({tick})=>({x:timeToX(tick),hour:tick.getHours(),font:hourLegendFontForTick(tick).name}))},temporal:'));
 const H=3600000,near=(a,b)=>Math.abs(a-b)<1e-6;
 const label=o=>o.type==='astroTemperature';
-const bolt=o=>o.type==='fillPath'&&o.state.fill.hex.toUpperCase()==='FFD778';
+const bolt=o=>o.type==='fillPath'&&['FFD778','FFE997'].includes(o.state.fill.hex.toUpperCase());
 const cloud=o=>o.type==='fillEllipse'&&['D7DCE3','EEF1F5'].includes(o.state.fill.hex.toUpperCase());
 const bridge=ctx=>new Proxy(ctx,{
  set(o,k,v){o[k]=k==='font'&&typeof v==='object'?(v.name.endsWith('Regular')?'':'bold ')+v.size+'px '+(v.name.includes('Menlo')?'monospace':'sans-serif'):v;return true;},

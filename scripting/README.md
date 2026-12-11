@@ -1,3 +1,7 @@
+## Scripting 0.3.145 — contraste dos gráficos e da chuva
+
+Os blocos de compromissos e lembretes usam preenchimentos mais visíveis com as cores dos calendários; cores muito escuras recebem brilho mínimo para não desaparecer no fundo. Gotas ficam mais opacas e têm contorno escuro, assim como os raios mais claros. Dados, geometria, recortes e fundo permanecem. Comparação sintética dia/noite; não houve teste físico no iPhone.
+
 ## Scripting 0.3.144 — domingo e borda da timeline
 
 O texto de domingo usa #F7114E, inclusive em feriados. Astros e horários que cruzam o limite voltam a ser desenhados e recortados pela moldura, mantendo a área estendida. O fundo solar começa sem fade superior; permanecem os fades laterais, inferior e noturno. Verificação sintética com elementos na borda e duas larguras; não houve teste físico no iPhone.
