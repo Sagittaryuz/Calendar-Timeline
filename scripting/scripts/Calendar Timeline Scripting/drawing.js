@@ -2,6 +2,7 @@
 // Scriptable drawing contract, recorded without changing the source geometry.
 import { drawDiagonal } from './diagonal-canvas.js';
 import { RectRaster } from './rect-raster.js';
+import { replayContourRefraction } from './contour-refraction.js';
 export class Size { constructor(width,height) {Object.assign(this,{width,height});} }
 export class Point { constructor(x,y) {Object.assign(this,{x,y});} }
 export class Rect { constructor(x,y,width,height) {Object.assign(this,{x,y,width,height});} }
@@ -256,60 +257,7 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
 
   // Clear folder-like glass: the center keeps the real background, while the
   // rim bends a bounded copy of it. No screenshot or wallpaper access is needed.
-  if(backdrop){
-    const cx=x+width*.5,cy=y+height*.5;
-    // Keep the established weekday lens interior; only the rim is refined.
-    if(role!=='timeline')ctx.drawImage({image:backdrop},cx*(1-1.018),cy*(1-1.035),canvasWidth*1.018,canvasHeight*1.035);
-    // Both frames use one tapered lens around the clipped contour. The sampled
-    // background fades towards the center; labels and charts are painted later.
-    const side=Math.min(width*.045,height*.18),count=role==='timeline'?16:10;
-    const edge=n=>n===0?[x,y,x+width,y+height]:[
-      Math.round(x+side*n/count),Math.round(y+side*n/count),
-      Math.round(x+width-side*n/count),Math.round(y+height-side*n/count)];
-    for(let n=0;n<count;n++){
-      const [l,t,r,b]=edge(n),[il,it,ir,ib]=edge(n+1);
-      if(l===il&&t===it&&r===ir&&b===ib)continue;
-      const u=(n+.5)/count,falloff=1-u*u*(3-2*u);
-      const zx=1+.42*falloff,zy=1+1.80*falloff;
-      ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
-      ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);
-      ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
-      let strength=.88;
-      if(role==='timeline'){
-        try{ctx.globalCompositeOperation='screen'}catch{}
-        strength=ctx.globalCompositeOperation==='screen'?.48:.45;
-      }
-      ctx.globalAlpha*=strength*falloff;
-      ctx.drawImage({image:backdrop},cx*(1-zx),cy*(1-zy),canvasWidth*zx,canvasHeight*zy);
-      ctx.restore();
-      // The actual solar/night raster is sampled too, before text and charts.
-      // Screen avoids darkening the approved atmosphere while bending it.
-      if(atmosphere.length&&n<8){
-        ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
-        ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
-        try{ctx.globalCompositeOperation='screen'}catch{}
-        const v=(n+.5)/8,solarFalloff=1-v*v*(3-2*v);
-        ctx.globalAlpha*=(ctx.globalCompositeOperation==='screen'?.32:.18)*solarFalloff;
-        for(const layer of atmosphere){const q=layer.rect;
-          ctx.drawImage({image:layer.native},cx*(1-zx)+q.x*zx,cy*(1-zy)+q.y*zy,q.width*zx,q.height*zy);
-        }
-        ctx.restore();
-      }
-      // Short, oppositely displaced color channels of the same background.
-      // Distinct zoom factors reverse their offsets across the center and
-      // automatically follow both normals at the corners.
-      if(chromatic&&n<5){
-        ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
-        ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
-        ctx.globalAlpha*=.48*falloff;
-        for(const [image,dir] of [[chromatic.red,1],[chromatic.cyan,-1]]){
-          const kx=zx+dir*.030*falloff,ky=zy+dir*.030*falloff;
-          ctx.drawImage({image},cx*(1-kx),cy*(1-ky),canvasWidth*kx,canvasHeight*ky);
-        }
-        ctx.restore();
-      }
-    }
-  }
+  if(backdrop)replayContourRefraction(ctx,{path,x,y,width,height,backdrop,chromatic,atmosphere,canvasWidth,canvasHeight});
 
   ctx.fillStyle='rgba(255,255,255,0.048)';
   ctx.fillRect(x,y,width,height);

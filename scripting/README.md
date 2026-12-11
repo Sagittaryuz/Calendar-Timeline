@@ -1,3 +1,7 @@
+## Scripting 0.3.142 — refração experimental
+
+Integra a refração experimental do Glass Lab às duas molduras do widget regular, usando o fundo e a atmosfera do próprio widget. O contorno é calculado na posição atual; dados, texto, geometria e toque permanecem separados. A simulação apresenta pequenas quebras nas extremidades e o custo no iPhone não foi medido. O fundo de teste do Glass Lab não é usado no widget regular. Retorno: commit 4f053e8, versão 0.3.141.
+
 ## Scripting 0.3.141 — fundo sem linhas
 
 Remove os dois traços acrescentados na 0.3.140 e restaura o PNG original do Ativos. A simulação de lente amostra somente o fundo e a atmosfera do próprio widget junto aos aros; máscaras cromáticas translúcidas derivadas do fundo usam composição comum. Se `screen` não estiver disponível, a camada atmosférica usa uma composição alternativa com menor intensidade. Textos, gráficos, dimensões e regiões de toque são preservados.
