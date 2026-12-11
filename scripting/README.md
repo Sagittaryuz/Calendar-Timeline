@@ -1,3 +1,7 @@
+## Scripting 0.3.143 — timeline até a moldura
+
+A área contínua da timeline agora alcança as laterais internas da moldura inferior. O canvas já cobria o topo e a base; a moldura, a refração e o painel superior permanecem com a mesma geometria. Horas e astros que não cabem por inteiro nos cantos são omitidos para evitar cortes e colisões. A comparação e os testes foram sintéticos; iPhone não testado.
+
 ## Scripting 0.3.142 — refração experimental
 
 Integra a refração experimental do Glass Lab às duas molduras do widget regular, usando o fundo e a atmosfera do próprio widget. O contorno é calculado na posição atual; dados, texto, geometria e toque permanecem separados. A simulação apresenta pequenas quebras nas extremidades e o custo no iPhone não foi medido. O fundo de teste do Glass Lab não é usado no widget regular. Retorno: commit 4f053e8, versão 0.3.141.

@@ -77,7 +77,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     if(!g){assert(!lens);assert(now.getDay()===6&&now.getHours()===23);continue;}
     assert(lens,now.toISOString());assert.equal(lens.backdrop,b.image.ops[0].image.native);
     assert.equal(a.windowEnd-a.windowStart,86400000);
-    assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,(await geometryBaseline(localHost,o)).temporal);
+    assert.deepEqual(a.header,b.header);const oldTemporal=(await geometryBaseline(localHost,o)).temporal;assert.equal(a.temporal.rolling,oldTemporal.rolling);assert.equal(a.temporal.focusDay,oldTemporal.focusDay);
     assert(!a.image.ops.some(op=>op.type==='weekdayShade'));
     const i=a.image.ops.indexOf(lens),glyphs=a.image.ops.filter(op=>op.type==='header');
     assert(glyphs.length===7&&glyphs.every(op=>a.image.ops.indexOf(op)>i));

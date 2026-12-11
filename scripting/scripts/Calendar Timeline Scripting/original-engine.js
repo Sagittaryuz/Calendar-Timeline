@@ -299,8 +299,9 @@ function widgetVisibleContentBounds(y, height, clearance = 2) {
 
 function timelineVisibleContentBounds(y, height, clearance = 2) {
   const bounds = widgetVisibleContentBounds(CANVAS.timelineTop + y, height, clearance);
-  return {left: Math.max(0, bounds.left - CANVAS.plotLeft),
-    right: Math.min(timelineWidth(), bounds.right - CANVAS.plotLeft)};
+  const glass=timelineGlassSafeBounds(y,height,clearance);
+  return {left: Math.max(0, bounds.left - CANVAS.plotLeft, glass.left),
+    right: Math.min(timelineWidth(), bounds.right - CANVAS.plotLeft, glass.right)};
 }
 
 // Duas curvas locais de superelipse, com retas entre elas. Não deformar
@@ -4488,7 +4489,9 @@ function timelineGlassSideInset() {
 }
 
 function timelinePlotInset() {
-  return Math.ceil(timelineGlassSideInset() + scaleVertical(7));
+  // The continuous timeline reaches the inner frame; individual labels keep
+  // their own contour-aware clearances and are not stretched with the canvas.
+  return Math.ceil(timelineGlassSideInset());
 }
 
 function timelineGlassReferenceCorners() {
@@ -4523,7 +4526,7 @@ function glassFramePath(left, top, right, bottom, {rx, ry}, cutRight = false) {
   return path;
 }
 
-function drawTimelineGlassWindow(ctx, backdrop) {
+function timelineGlassGeometry() {
   const firstCard=titleDayCardRect(0);
   const header=WIDGET_CONTENT_TOP_MARGIN
     ? weekdayHeaderBand(firstCard) : titleWindowGeometry() ?? firstCard;
@@ -4537,9 +4540,16 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   const height = bottom - top;
   const left = timelineGlassSideInset();
   const right = CANVAS.width - left;
-  if (height <= 0 || right <= left) return;
+  if (height <= 0 || right <= left) return null;
 
   const corners = fitGlassCorners(timelineGlassReferenceCorners(), right - left, height);
+  return {left,top,right,bottom,height,corners};
+}
+
+function drawTimelineGlassWindow(ctx, backdrop) {
+  const geometry=timelineGlassGeometry();
+  if(!geometry)return;
+  const {left,top,right,bottom,height,corners}=geometry;
   const path = glassFramePath(left, top, right, bottom, corners);
   ctx.flushRects?.();
   // Only pre-lens background raster layers are eligible; text and charts are
@@ -4550,6 +4560,19 @@ function drawTimelineGlassWindow(ctx, backdrop) {
     rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),atmosphere,
     canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
   return path.commands;
+}
+
+// Restrict text and icons to the inside of the actual rounded glass frame.
+function timelineGlassSafeBounds(localY,height,clearance=2){
+  const frame=timelineGlassGeometry();if(!frame)return {left:0,right:timelineWidth()};
+  const {left,top,right,bottom,corners:{rx,ry}}=frame,n=WIDGET_CONTOUR.exponent;
+  let inset=0;const y0=CANVAS.timelineTop+localY,y1=y0+height;
+  for(let y=y0;y<=y1+0.001;y+=1){
+    const distance=Math.min(y-top,bottom-y);
+    if(distance<0)return {left:timelineWidth(),right:0};
+    if(distance<ry){const t=Math.max(0,1-distance/ry);inset=Math.max(inset,rx*(1-Math.pow(Math.max(0,1-t**n),1/n)));}
+  }
+  return {left:Math.max(0,left+inset+clearance-CANVAS.plotLeft),right:Math.min(timelineWidth(),right-inset-clearance-CANVAS.plotLeft)};
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
@@ -7116,6 +7139,8 @@ function drawMidnightHourOnForeground(ctx) {
     if (x < 0 || x > timelineWidth()) continue;
     const axis = CANVAS.plotLeft + Math.round(x-rasterWidth/2)+rasterWidth/2;
     const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
+    const safe=timelineGlassSafeBounds(local.y,local.height,2);
+    if(local.x-CANVAS.plotLeft<safe.left||local.x-CANVAS.plotLeft+local.width>safe.right)continue;
     const rect = new Rect(local.x,CANVAS.timelineTop+local.y,local.width,local.height);
     // A small glyph outline gives gray 0h contrast over the white divider.
     ctx.setTextColor(new Color("#12141A",0.92));
@@ -7796,8 +7821,10 @@ function drawTimelineSun(ctx, x, y, size, palette, horizon = null) {
 
 function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
   const centerX = timelineLegendCenterX(tick), centerY = weatherIconCenterY();
-  const size = weatherIconSize();
-  if (!weatherIconIntersectsTimeline(centerX, dayBoundaryAstroOuterRadius())) return;
+  const size = weatherIconSize(), radius=dayBoundaryAstroOuterRadius();
+  if (!weatherIconIntersectsTimeline(centerX, radius)) return;
+  const safe=timelineGlassSafeBounds(centerY-radius,2*radius,1);
+  if(centerX-radius<safe.left||centerX+radius>safe.right)return;
   const hour = tick.getHours();
   const horizon = !boundaryMoon && (hour === SETTINGS.daylightStartHour ? "sunrise"
     : hour === SETTINGS.daylightEndHour ? "sunset" : null);
@@ -11086,76 +11113,13 @@ function drawHourLegendLabelClipped(
   textColor,
   outputOffsetY = 0
 ) {
-  if (hourLegendRectIsFullyVisible(rect)) {
-    ctx.setTextAlignedCenter();
-    ctx.setFont(font);
-    ctx.setTextColor(textColor);
-    ctx.drawTextInRect(label, new Rect(rect.x, rect.y - outputOffsetY, rect.width, rect.height));
-    return;
-  }
-
-  // Renderiza a legenda inteira em uma camada transparente e a recorta
-  // em faixas que seguem a curva na altura correspondente. Assim o
-  // caractere mantém sua posição e pode aparecer parcialmente, em vez de
-  // desaparecer por completo ou receber uma máscara retangular.
-  const sourceWidth = Math.max(1, Math.ceil(rect.width));
-  const sourceHeight = Math.max(1, Math.ceil(rect.height));
-  const textLayer = new DrawContext();
-  textLayer.size = new Size(sourceWidth, sourceHeight);
-  textLayer.opaque = false;
-  textLayer.respectScreenScale = false;
-  textLayer.setTextAlignedCenter();
-  textLayer.setFont(font);
-  textLayer.setTextColor(textColor);
-  textLayer.drawTextInRect(
-    label,
-    new Rect(0, 0, sourceWidth, sourceHeight)
-  );
-
-  const bands = [];
-  const firstPixelY = Math.floor(rect.y);
-  const lastPixelY = Math.ceil(rect.y + rect.height);
-  for (let pixelY = firstPixelY; pixelY < lastPixelY; pixelY++) {
-    const bounds = hourLegendVisibleBoundsAtY(pixelY + 0.5);
-    const visibleLeft = Math.max(rect.x, bounds.left);
-    const visibleRight = Math.min(
-      rect.x + rect.width,
-      bounds.right
-    );
-    if (visibleRight <= visibleLeft) continue;
-
-    const band = {
-      y: pixelY,
-      left: visibleLeft,
-      right: visibleRight,
-    };
-    const previous = bands[bands.length - 1];
-    if (
-      previous &&
-      previous.y + previous.height === pixelY &&
-      Math.abs(previous.left - band.left) < 0.01 &&
-      Math.abs(previous.right - band.right) < 0.01
-    ) {
-      previous.height++;
-    } else {
-      bands.push({ ...band, height: 1 });
-    }
-  }
-
-  const textImage = textLayer.getImage();
-  for (const band of bands) {
-    const image = cropTransparentCanvasImage(
-      textImage,
-      band.left - rect.x,
-      band.y - rect.y,
-      band.right - band.left,
-      band.height
-    );
-    ctx.drawImageAtPoint(
-      image,
-      new Point(band.left, band.y - outputOffsetY)
-    );
-  }
+  const bounds=timelineGlassSafeBounds(rect.y,rect.height,2);
+  if(rect.x+rect.width<=bounds.left||rect.x>=bounds.right||bounds.right-bounds.left<rect.width)return;
+  const x=Math.max(bounds.left,Math.min(bounds.right-rect.width,rect.x));
+  // A distant clamp would collide with the next tick; omit that edge label.
+  if(Math.abs(x-rect.x)>rect.width*.25)return;
+  ctx.setTextAlignedCenter();ctx.setFont(font);ctx.setTextColor(textColor);
+  ctx.drawTextInRect(label,new Rect(x,rect.y-outputOffsetY,rect.width,rect.height));
 }
 
 function hourLabelMetrics(ticks) {
