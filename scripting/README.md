@@ -1,3 +1,9 @@
+## Scripting 0.3.141 — fundo sem linhas
+
+Remove os dois traços acrescentados na 0.3.140 e restaura o PNG original do Ativos. A simulação de lente amostra somente o fundo e a atmosfera do próprio widget junto aos aros; máscaras cromáticas translúcidas derivadas do fundo usam composição comum. Se `screen` não estiver disponível, a camada atmosférica usa uma composição alternativa com menor intensidade. Textos, gráficos, dimensões e regiões de toque são preservados.
+
+As referências originais foram examinadas localmente. Testes e prévias em Canvas sintético cobrem remoção das linhas, três tamanhos, dia/noite, lados e fallback sem `screen`; uma faixa colorida fictícia foi usada somente como diagnóstico. Uma medição sintética pontual da moldura inferior, com camada solar, passou de aproximadamente 46 ms na 0.3.139 para 69 ms nesta proposta; isso não mede o iPhone. O fundo real é escuro e de baixo contraste, portanto a refração pode permanecer sutil. O efeito não é Liquid Glass nativo e ainda não foi verificado no iPhone nesta versão.
+
 ## Scripting 0.3.140 — detalhe de fundo para as lentes
 
 Com autorização do responsável, dois traços neutros discretos foram acrescentados ao fundo derivado do Ativos, um na faixa dos dias e outro no painel inferior. As lentes ampliam os próprios traços junto aos aros; o centro e os textos permanecem sem essa ampliação. A camada refratada dos traços usa composição comum e não depende de `screen`. O fundo original do Ativos permanece no projeto como reserva; se a imagem derivada não puder ser carregada, o original é usado como fallback.

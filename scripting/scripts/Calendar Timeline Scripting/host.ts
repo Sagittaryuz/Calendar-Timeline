@@ -2,22 +2,16 @@
 // produces undefined on the installed Scripting host (confirmed on device).
 import * as drawing from './drawing'
 import { encodePNG } from './rect-raster'
-import { lensBackground } from './lens-background'
 import { sharedBackground } from './shared-background'
-import { lensTrace } from './lens-trace'
 import { redBackground, cyanBackground } from './chromatic-background'
 
-let matchedBackground:{native:UIImage,size:{width:number,height:number},trace?:UIImage,chromatic?:{red:UIImage,cyan:UIImage}}|null|undefined
+let matchedBackground:{native:UIImage,size:{width:number,height:number},chromatic?:{red:UIImage,cyan:UIImage}}|null|undefined
 function loadWidgetBackdrop(){
   if(matchedBackground===undefined){
     try{
-      let native:UIImage|null=null
-      try{native=UIImage.fromBase64String(lensBackground)}catch{}
-      const enhancedLoaded=!!native
-      if(!native)native=UIImage.fromBase64String(sharedBackground)
+      const native=UIImage.fromBase64String(sharedBackground)
       matchedBackground=native?{native,size:{width:native.width,height:native.height}}:null
-      if(matchedBackground&&enhancedLoaded){
-        try{matchedBackground.trace=UIImage.fromBase64String(lensTrace)??undefined}catch{}
+      if(matchedBackground){
         try{const red=UIImage.fromBase64String(redBackground),cyan=UIImage.fromBase64String(cyanBackground)
           if(red&&cyan)matchedBackground.chromatic={red,cyan}
         }catch{}

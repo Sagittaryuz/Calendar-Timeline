@@ -1,3 +1,8 @@
+## Scripting 0.3.141 — 2026-12-11
+
+- Remove os dois traços da 0.3.140 e restaura o fundo do Ativos; ajusta a simulação nos aros com amostras do fundo e máscaras cromáticas que não dependem de `screen`.
+- Validação sintética e limitação de visibilidade no fundo de baixo contraste registradas em `scripting/README.md`.
+
 ## Scripting 0.3.140 — 2026-12-11
 
 - Acrescenta dois traços neutros discretos ao fundo para tornar visível a ampliação nas bordas das lentes, com desenho do traço refratado independente de `screen`.
