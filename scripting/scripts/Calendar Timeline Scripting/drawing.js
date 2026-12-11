@@ -698,8 +698,13 @@ function twoRowHeaderPlan(ctx,op){
   // Week cells stay fixed for the time window; text uses equal optical gaps.
   // Keep both lines paired by their shared left, right, or center anchor.
   const target=op.fixedWeek&&s.weekWidth?equalWeekTitleLeft(ctx,op,cache):null;
-  const wx=target===null?center-(commonLeft+commonRight)/2:target-title.left-alignedX(title);
+  let wx=target===null?center-(commonLeft+commonRight)/2:target-title.left-alignedX(title);
   const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
+  // Preserve the title ink anchor while keeping wide weather rows inside the
+  // same frame edges; their measured widths can exceed the weekday title.
+  if(op.fixedWeek&&s.weekWidth){
+    wx=Math.max(s.weekSidePadding-weather.left,Math.min(s.weekWidth-s.weekSidePadding-weather.right,wx));
+  }
   const shift=(box,x,y)=>({...box,left:box.left+x,right:box.right+x,top:box.top+y,bottom:box.bottom+y});
   const positionedNumber=shift(number,tx+numberX,top+textY-number.top),positionedInk=shift(numberInk,tx+numberX,top+textY-number.top);
   // Preserve the common text line boxes; today has no decoration or extra reservation.

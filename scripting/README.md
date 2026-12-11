@@ -1,3 +1,7 @@
+## Scripting 0.3.147 — alinhamento do cabeçalho semanal
+
+O conteúdo de domingo e sábado se aproxima das laterais da moldura da timeline, respeitando o recorte arredondado e mantendo as temperaturas na área visível. As sete colunas, o fundo, a legenda de horas, o contraste e os toques permanecem. Comparação sintética em tamanhos variados com fontes substitutas; não houve teste físico no iPhone.
+
 ## Scripting 0.3.146 — legenda abaixo da moldura
 
 A base da moldura inferior encontra o topo da legenda, desenhada separadamente até a margem inferior aprovada. O espaço recuperado é distribuído pelas linhas dos gráficos. No tamanho simulado de 364 × 170 pontos, a legenda desce 1,91 ponto e cada uma das cinco linhas ganha 0,38 ponto. Comparação sintética em três tamanhos, sem teste físico no iPhone.

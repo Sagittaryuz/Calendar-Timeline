@@ -48,7 +48,8 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
-    const headerOnly=ops=>ops.filter(op=>op.role!=='timeline'&&(op.type==='header'||op.type==='titleGlass')).map(op=>op.type==='titleGlass'?{...op,path:undefined}:op);
+    const normalizeHeader=op=>op.type==='header'?{...op,shared:{...op.shared,weekSidePadding:0}}:op;
+    const headerOnly=ops=>ops.filter(op=>op.role!=='timeline'&&(op.type==='header'||op.type==='titleGlass')).map(op=>op.type==='titleGlass'?{...op,path:undefined}:normalizeHeader(op));
     assert(!a.image.ops.some(op=>op.type==='timelineBackdropTrim'));
     const withoutDividers=headerOnly(a.image.ops);
     assert.deepEqual(withoutDividers,headerOnly((await dividerBaseline(localHost,o)).image.ops),'Header content remains unchanged outside the backdrop and dividers');
@@ -81,7 +82,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert(!a.image.ops.some(op=>op.type==='weekdayShade'));
     const i=a.image.ops.indexOf(lens),glyphs=a.image.ops.filter(op=>op.type==='header');
     assert(glyphs.length===7&&glyphs.every(op=>a.image.ops.indexOf(op)>i));
-    assert.deepEqual(glyphs,b.image.ops.filter(op=>op.type==='header'),'Lens must not alter or refract title/weather glyphs');
+    assert.deepEqual(glyphs.map(normalizeHeader),b.image.ops.filter(op=>op.type==='header').map(normalizeHeader),'Lens must not alter or refract title/weather glyphs');
     assert.equal(lens.rect.width,Math.min(g.width,g.clipRight-g.x));
     const right=lens.rect.x+lens.rect.width;
     assert(right<=g.clipRight+1e-7);

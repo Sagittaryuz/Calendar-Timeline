@@ -12543,7 +12543,7 @@ function weekHeaderStyle() {
   if(weekHeaderStyle.cache)return weekHeaderStyle.cache;
   const days=Array.from({length:titleHeaderCardCount()},(_,i)=>weekHeaderFields(addDays(titleRangeStart(),i)));
   const temperatureSize=Math.min(scaleFontSize(22),scaleFontSize(22)*3/Math.max(...days.flatMap(d=>[d.maximum.length,d.minimum.length])));
-  return weekHeaderStyle.cache={titleSize:37,titleLayoutSize:36,titleOffsetY:-9,weatherOffsetY:WIDGET_CONTENT_TOP_MARGIN?-7:-4,temperatureSize,weekWidth:CANVAS.width,weekSidePadding:scaleVertical(61),weekTodayIndex:days.findIndex((_,i)=>dateKey(addDays(titleRangeStart(),i))===dateKey(now)),
+  return weekHeaderStyle.cache={titleSize:37,titleLayoutSize:36,titleOffsetY:-9,weatherOffsetY:WIDGET_CONTENT_TOP_MARGIN?-7:-4,temperatureSize,weekWidth:CANVAS.width,weekSidePadding:Math.max(timelineGlassSideInset()+scaleVertical(4),widgetContourInsetAtY(WIDGET_CONTENT_TOP_MARGIN?WIDGET_CONTENT_TOP_MARGIN+scaleVertical(1):scaleVertical(12))+scaleVertical(4)),weekTodayIndex:days.findIndex((_,i)=>dateKey(addDays(titleRangeStart(),i))===dateKey(now)),
     headlines:days.map(d=>d.headline),dates:days.map(d=>d.headline.split(' ')[1]),temperatures:days.flatMap(d=>[d.maximum,d.minimum]),icons:[],gap:0.5,wordGap:2,diskScale:1.375,diskPadding:1.5,circlePadding:2,circleStroke:2};
 }
 function weekHeaderLayout(date,card) {
