@@ -5,7 +5,7 @@ const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
 const file='scripting/scripts/Calendar Timeline Scripting/drawing.js';
 const extract=s=>vm.runInNewContext(s.slice(s.indexOf('function replayTitleGlass('),s.indexOf('export function intersect'))+';replayTitleGlass');
 (async()=>{
- const {host,options}=await fixture(),before=extract(cp.execFileSync('git',['show','c51f78b:'+file],{encoding:'utf8'})),after=extract(fs.readFileSync(file,'utf8'));
+ const {host,options}=await fixture(),before=extract(cp.execFileSync('git',['show','7f4198b:'+file],{encoding:'utf8'})),after=extract(fs.readFileSync(file,'utf8'));
  const counts={upper:[],lower:[]};
  for(const widgetFamily of ['medium','large'])for(const hour of [8,20]){
   const m=await compile(raw)(host,options(new Date(2026,11,10,hour),[],{widgetFamily}));
@@ -19,7 +19,7 @@ const extract=s=>vm.runInNewContext(s.slice(s.indexOf('function replayTitleGlass
   };
   for(const op of glass){
    const {x,y,width:w,height:h}=op.rect,side=Math.min(w*.045,h*.10),lens=paint(after,op,source),plain=paint(after,op,null);
-   assert(lens.calls<=(op.role==='timeline'?12:9)&&lens.calls>0,'Bounded draw count for either frame');
+   assert(lens.calls<=(op.role==='timeline'?16:11)&&lens.calls>0,'Bounded draw count for either frame');
    const pix=(p,a,b)=>[...p.ctx.getImageData(Math.floor(a),Math.floor(b),1,1).data];
    const old=paint(before,op,source);
    counts[op.role==='timeline'?'lower':'upper'].push([old.calls,lens.calls]);

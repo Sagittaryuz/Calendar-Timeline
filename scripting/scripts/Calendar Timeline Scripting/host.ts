@@ -3,13 +3,19 @@
 import * as drawing from './drawing'
 import { encodePNG } from './rect-raster'
 import { sharedBackground } from './shared-background'
+import { redBackground, cyanBackground } from './chromatic-background'
 
-let matchedBackground:{native:UIImage,size:{width:number,height:number}}|null|undefined
+let matchedBackground:{native:UIImage,size:{width:number,height:number},chromatic?:{red:UIImage,cyan:UIImage}}|null|undefined
 function loadWidgetBackdrop(){
   if(matchedBackground===undefined){
     try{
       const native=UIImage.fromBase64String(sharedBackground)
       matchedBackground=native?{native,size:{width:native.width,height:native.height}}:null
+      if(matchedBackground){
+        try{const red=UIImage.fromBase64String(redBackground),cyan=UIImage.fromBase64String(cyanBackground)
+          if(red&&cyan)matchedBackground.chromatic={red,cyan}
+        }catch{}
+      }
     }catch{matchedBackground=null}
   }
   return matchedBackground

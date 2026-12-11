@@ -1,3 +1,8 @@
+## Scripting 0.3.139 — 2026-12-11
+
+- Amplia o fundo nas extremidades das duas lentes e desloca canais do próprio fundo em sentidos opostos; inclui a camada solar/noturna prévia ao conteúdo na moldura inferior.
+- Validação sintética e limitações de composição e desempenho registradas em `scripting/README.md`.
+
 ## Scripting 0.3.138 — 2026-12-11
 
 - Refina a simulação do vidro nos dois aros com lente gradual e franja cromática discreta; preserva o fundo contínuo e o interior inferior. Sem alegação de Liquid Glass nativo.

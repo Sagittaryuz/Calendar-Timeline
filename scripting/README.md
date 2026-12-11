@@ -1,3 +1,11 @@
+## Scripting 0.3.139 — ampliação nas extremidades
+
+As bordas das duas lentes ampliam o fundo de forma gradual; na moldura inferior, a amostragem inclui também a camada solar/noturna anterior aos textos e gráficos. Cópias vermelha e ciano derivadas do PNG compartilhado são deslocadas em sentidos radiais opostos para uma franja discreta, em vez de um traço colorido. O centro, conteúdo, dimensões e toque permanecem. Os arquivos de canal podem ser gerados com `node tools/update-chromatic-background.cjs`.
+
+O modo de composição `screen` é documentado no Canvas do Scripting; se não estiver disponível, as sobreposições de canais e da atmosfera são omitidas e a lente básica permanece. A simulação não é vidro nativo. Uma faixa verde/amarela fictícia sobre dois fundos foi usada apenas no teste de diagnóstico, para conferir espessamento nas extremidades e centro alinhado. Comparação sintética com três tamanhos, dia/noite, lados, cantos, conteúdo e interior inferior; sem execução física desta versão.
+
+Na medição local de Canvas, com uma camada solar sintética, a mediana de pintura da moldura inferior foi aproximadamente 16,8 ms na base e 36,0 ms na proposta, nas mesmas condições. O teste limita a 17 desenhos de imagem na moldura superior e 30 na inferior com uma camada solar. Isso não mede desempenho no iPhone.
+
 ## Scripting 0.3.138 — aros de vidro simulados
 
 As duas molduras usam uma amostragem gradual do fundo junto ao contorno e uma franja cromática discreta. A imagem central da moldura superior e o gradiente interno inferior são preservados; os textos e gráficos são desenhados separadamente, sem essa distorção. O fundo dos dias continua sem faixa preta. A franja é uma aproximação gráfica, não dispersão óptica nativa.

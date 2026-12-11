@@ -249,7 +249,7 @@ function replayWeekdayDividers(ctx,op){
   ctx.restore();
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth,canvasHeight,role}){
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role}){
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
   trace();ctx.clip();
@@ -262,7 +262,7 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth
     if(role!=='timeline')ctx.drawImage({image:backdrop},cx*(1-1.018),cy*(1-1.035),canvasWidth*1.018,canvasHeight*1.035);
     // Both frames use one tapered lens around the clipped contour. The sampled
     // background fades towards the center; labels and charts are painted later.
-    const side=Math.min(width*.045,height*.10),count=role==='timeline'?12:8;
+    const side=Math.min(width*.045,height*.18),count=role==='timeline'?16:10;
     const edge=n=>n===0?[x,y,x+width,y+height]:[
       Math.round(x+side*n/count),Math.round(y+side*n/count),
       Math.round(x+width-side*n/count),Math.round(y+height-side*n/count)];
@@ -270,13 +270,49 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth
       const [l,t,r,b]=edge(n),[il,it,ir,ib]=edge(n+1);
       if(l===il&&t===it&&r===ir&&b===ib)continue;
       const u=(n+.5)/count,falloff=1-u*u*(3-2*u);
-      const zx=1+.14*falloff,zy=1+.10*falloff;
+      const zx=1+.42*falloff,zy=1+1.80*falloff;
       ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
       ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);
       ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
-      ctx.globalAlpha*=.28*falloff;
+      let strength=.88;
+      if(role==='timeline'){
+        try{ctx.globalCompositeOperation='screen'}catch{}
+        strength=ctx.globalCompositeOperation==='screen'?.32:.28;
+      }
+      ctx.globalAlpha*=strength*falloff;
       ctx.drawImage({image:backdrop},cx*(1-zx),cy*(1-zy),canvasWidth*zx,canvasHeight*zy);
       ctx.restore();
+      // The actual solar/night raster is sampled too, before text and charts.
+      // Screen avoids darkening the approved atmosphere while bending it.
+      if(atmosphere.length&&n<8){
+        ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
+        ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
+        try{ctx.globalCompositeOperation='screen'}catch{}
+        if(ctx.globalCompositeOperation==='screen'){
+          const v=(n+.5)/8,solarFalloff=1-v*v*(3-2*v);
+          ctx.globalAlpha*=.32*solarFalloff;
+          for(const layer of atmosphere){const q=layer.rect;
+            ctx.drawImage({image:layer.native},cx*(1-zx)+q.x*zx,cy*(1-zy)+q.y*zy,q.width*zx,q.height*zy);
+          }
+        }
+        ctx.restore();
+      }
+      // Short, oppositely displaced color channels of the same background.
+      // Distinct zoom factors reverse their offsets across the center and
+      // automatically follow both normals at the corners.
+      if(chromatic&&n<3){
+        ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
+        ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
+        try{ctx.globalCompositeOperation='screen'}catch{}
+        if(ctx.globalCompositeOperation==='screen'){
+          ctx.globalAlpha*=.16*falloff;
+          for(const [image,dir] of [[chromatic.red,1],[chromatic.cyan,-1]]){
+            const kx=zx+dir*.014*falloff,ky=zy+dir*.014*falloff;
+            ctx.drawImage({image},cx*(1-kx),cy*(1-ky),canvasWidth*kx,canvasHeight*ky);
+          }
+        }
+        ctx.restore();
+      }
     }
   }
 
@@ -300,14 +336,6 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,canvasWidth
   ctx.lineWidth=Math.min(4.6,height*.12);
   ctx.strokeStyle='rgba(0,0,0,0.20)';
   ctx.stroke();
-  // Low-opacity opposing tints suggest dispersion without recoloring content.
-  const fringe=ctx.createLinearGradient?.(x,y,x+width,y+height);
-  if(fringe?.addColorStop){
-    fringe.addColorStop(0,'rgba(120,185,255,0.16)');
-    fringe.addColorStop(.48,'rgba(180,200,255,0.035)');
-    fringe.addColorStop(1,'rgba(255,145,165,0.16)');
-    trace();ctx.lineWidth=Math.min(3.5,height*.06);ctx.strokeStyle=fringe;ctx.stroke();
-  }
   const rim=ctx.createLinearGradient?.(x,y,x+width,y+height);
   if(rim?.addColorStop){
     rim.addColorStop(0,'rgba(255,255,255,0.62)');
