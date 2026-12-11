@@ -4466,7 +4466,7 @@ function drawTitleWindow(ctx, backdrop) {
   ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
   ctx.flushRects?.();
   ctx.ops.push({type:'titleGlass',path:path.commands,rect:new Rect(x,y,right-x,height),
-    backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
+    backdrop:backdrop?.native,...(backdrop?.trace?{opticalTrace:backdrop.trace}:{}),...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
 }
 
 function timelineGlassContourInset() {
@@ -4547,7 +4547,7 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   const atmosphere=ctx.ops.filter(op=>op.type==='image'&&op.image?.native&&op.image.native!==backdrop?.native)
     .map(op=>({native:op.image.native,rect:op.rect}));
   ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
-    rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),atmosphere,
+    rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,...(backdrop?.trace?{opticalTrace:backdrop.trace}:{}),...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),atmosphere,
     canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
   return path.commands;
 }

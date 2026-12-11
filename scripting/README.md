@@ -1,3 +1,9 @@
+## Scripting 0.3.140 — detalhe de fundo para as lentes
+
+Com autorização do responsável, dois traços neutros discretos foram acrescentados ao fundo derivado do Ativos, um na faixa dos dias e outro no painel inferior. As lentes ampliam os próprios traços junto aos aros; o centro e os textos permanecem sem essa ampliação. A camada refratada dos traços usa composição comum e não depende de `screen`. O fundo original do Ativos permanece no projeto como reserva; se a imagem derivada não puder ser carregada, o original é usado como fallback.
+
+As duas imagens de referência originais foram inspecionadas localmente e não integram o repositório. Prévia e testes em Canvas sintético, com dados fictícios, cobrem três tamanhos, dois horários, as extremidades das duas lentes, fallback sem `screen`, geometria e contraste do detalhe. A prévia é uma aproximação, não vidro nativo. Não houve teste físico da 0.3.140, e sua aparência e desempenho no iPhone ainda precisam ser conferidos.
+
 ## Scripting 0.3.139 — ampliação nas extremidades
 
 As bordas das duas lentes ampliam o fundo de forma gradual; na moldura inferior, a amostragem inclui também a camada solar/noturna anterior aos textos e gráficos. Cópias vermelha e ciano derivadas do PNG compartilhado são deslocadas em sentidos radiais opostos para uma franja discreta, em vez de um traço colorido. O centro, conteúdo, dimensões e toque permanecem. Os arquivos de canal podem ser gerados com `node tools/update-chromatic-background.cjs`.

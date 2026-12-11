@@ -1,3 +1,8 @@
+## Scripting 0.3.140 — 2026-12-11
+
+- Acrescenta dois traços neutros discretos ao fundo para tornar visível a ampliação nas bordas das lentes, com desenho do traço refratado independente de `screen`.
+- Prévia e testes sintéticos; a validação física continua pendente.
+
 ## Scripting 0.3.139 — 2026-12-11
 
 - Amplia o fundo nas extremidades das duas lentes e desloca canais do próprio fundo em sentidos opostos; inclui a camada solar/noturna prévia ao conteúdo na moldura inferior.

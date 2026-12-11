@@ -249,7 +249,7 @@ function replayWeekdayDividers(ctx,op){
   ctx.restore();
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role}){
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,opticalTrace,chromatic,atmosphere=[],canvasWidth,canvasHeight,role}){
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
   trace();ctx.clip();
@@ -282,6 +282,16 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
       ctx.globalAlpha*=strength*falloff;
       ctx.drawImage({image:backdrop},cx*(1-zx),cy*(1-zy),canvasWidth*zx,canvasHeight*zy);
       ctx.restore();
+      // The translucent trace is derived from the approved in-widget detail.
+      // It is warped only at the rim; it never samples labels or wallpaper.
+      if(opticalTrace&&n<(role==='timeline'?8:5)){
+        ctx.save();ctx.beginPath();ctx.rect(l,t,r-l,b-t);
+        ctx.moveTo(il,it);ctx.lineTo(il,ib);ctx.lineTo(ir,ib);ctx.lineTo(ir,it);ctx.closePath();ctx.clip();
+        ctx.globalAlpha*=.8*falloff;
+        const traceY=canvasHeight*(role==='timeline'?.555:.105);
+        ctx.drawImage({image:opticalTrace},cx*(1-zx),traceY*(1-zy),canvasWidth*zx,canvasHeight*zy);
+        ctx.restore();
+      }
       // The actual solar/night raster is sampled too, before text and charts.
       // Screen avoids darkening the approved atmosphere while bending it.
       if(atmosphere.length&&n<8){
