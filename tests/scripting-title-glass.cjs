@@ -48,7 +48,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const a=await render(localHost,o),b=await prior(localHost,o),previous=await prevRelease(localHost,o);
     const divider=a.image.ops.find(op=>op.type==='weekdayDividers');
     assert(divider);
-    const normalizeHeader=op=>op.type==='header'?{...op,shared:{...op.shared,weekSidePadding:0}}:op;
+    const normalizeHeader=op=>op.type==='header'?{...op,shared:{...op.shared,weekSidePadding:0,weekFrameLeft:0,weekFrameRight:0}}:op;
     const headerOnly=ops=>ops.filter(op=>op.role!=='timeline'&&(op.type==='header'||op.type==='titleGlass')).map(op=>op.type==='titleGlass'?{...op,path:undefined}:normalizeHeader(op));
     assert(!a.image.ops.some(op=>op.type==='timelineBackdropTrim'));
     const withoutDividers=headerOnly(a.image.ops);
@@ -63,8 +63,8 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     // Use deliberately different glyph widths so this tests optical, not grid, spacing.
     for(const expansion of [.9,1,1.1]){
       const ctx={save(){},restore(){},measureText(t){const width=[...t].reduce((n,c)=>n+('IM1'.includes(c)?11:18),0)*expansion;return {width,actualBoundingBoxLeft:0,actualBoundingBoxRight:width};}};
-      const boxes=groups.map(g=>{const p=d.headerPlan(ctx,g),rs=[p.word.bounds,p.number.bounds,p.weather.bounds];return {left:Math.min(...rs.map(r=>r.left)),right:Math.max(...rs.map(r=>r.right))};});
       const dividers=d.weekdayDividerRects(ctx,divider);
+      const boxes=groups.map(g=>{const p=d.headerPlan(ctx,g),rs=[p.word.bounds,p.number.bounds,p.weather.bounds];return {left:Math.min(...rs.map(r=>r.left)),right:Math.max(...rs.map(r=>r.right))};});
       assert.equal(dividers.length,6);
       for(const [i,r] of dividers.entries()){
         assert(r.x>boxes[i].right&&r.x+r.width<boxes[i+1].left);

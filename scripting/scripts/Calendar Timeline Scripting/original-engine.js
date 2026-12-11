@@ -3861,8 +3861,11 @@ async function renderWidget(items, loadError) {
   const hourCtx=new DrawContext();
   hourCtx.size=new Size(timelineWidth(),timelineHeight());hourCtx.opaque=false;hourCtx.respectScreenScale=false;
   drawBottomHourLegend(hourCtx);
-  contentCtx.drawImageInRect(hourCtx.getImage(),timelineRect);
-  drawMidnightHourOnForeground(contentCtx);
+  drawMidnightHourOnForeground(hourCtx,CANVAS.plotLeft,CANVAS.timelineTop);
+  const weekdayRules=contentCtx.ops.find(op=>op.type==='weekdayDividers');
+  const hours=hourCtx.getImage();
+  if(weekdayRules)hours.weekHoursMask={headers:weekdayRules.headers,dividerWidth:weekdayRules.width,offsetX:CANVAS.plotLeft};
+  contentCtx.drawImageInRect(hours,timelineRect);
 
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -7137,7 +7140,7 @@ function drawBottomHourLegend(ctx) {
   }
 }
 
-function drawMidnightHourOnForeground(ctx) {
+function drawMidnightHourOnForeground(ctx,offsetX=0,offsetY=0) {
   // Draw only 0h after the divider, leaving the line itself continuous.
   const height = bottomHourLegendTextHeight();
   const bottom = bottomLegendTextBottomY(dayChangeLegendCenterY(), height);
@@ -7150,7 +7153,7 @@ function drawMidnightHourOnForeground(ctx) {
     if (x < 0 || x > timelineWidth()) continue;
     const axis = CANVAS.plotLeft + Math.round(x-rasterWidth/2)+rasterWidth/2;
     const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
-    const rect = new Rect(local.x,CANVAS.timelineTop+local.y,local.width,local.height);
+    const rect = new Rect(local.x-offsetX,CANVAS.timelineTop+local.y-offsetY,local.width,local.height);
     // A small glyph outline gives gray 0h contrast over the white divider.
     ctx.setTextColor(new Color("#12141A",0.92));
     for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
@@ -12543,7 +12546,7 @@ function weekHeaderStyle() {
   if(weekHeaderStyle.cache)return weekHeaderStyle.cache;
   const days=Array.from({length:titleHeaderCardCount()},(_,i)=>weekHeaderFields(addDays(titleRangeStart(),i)));
   const temperatureSize=Math.min(scaleFontSize(22),scaleFontSize(22)*3/Math.max(...days.flatMap(d=>[d.maximum.length,d.minimum.length])));
-  return weekHeaderStyle.cache={titleSize:37,titleLayoutSize:36,titleOffsetY:-9,weatherOffsetY:WIDGET_CONTENT_TOP_MARGIN?-7:-4,temperatureSize,weekWidth:CANVAS.width,weekSidePadding:Math.max(timelineGlassSideInset()+scaleVertical(4),widgetContourInsetAtY(WIDGET_CONTENT_TOP_MARGIN?WIDGET_CONTENT_TOP_MARGIN+scaleVertical(1):scaleVertical(12))+scaleVertical(4)),weekTodayIndex:days.findIndex((_,i)=>dateKey(addDays(titleRangeStart(),i))===dateKey(now)),
+  return weekHeaderStyle.cache={titleSize:37,titleLayoutSize:36,titleOffsetY:-9,weatherOffsetY:WIDGET_CONTENT_TOP_MARGIN?-7:-4,temperatureSize,weekWidth:CANVAS.width,weekFrameLeft:timelineGlassSideInset(),weekFrameRight:CANVAS.width-timelineGlassSideInset(),weekSidePadding:Math.max(timelineGlassSideInset()+scaleVertical(4),widgetContourInsetAtY(WIDGET_CONTENT_TOP_MARGIN?WIDGET_CONTENT_TOP_MARGIN+scaleVertical(1):scaleVertical(12))+scaleVertical(4)),weekTodayIndex:days.findIndex((_,i)=>dateKey(addDays(titleRangeStart(),i))===dateKey(now)),
     headlines:days.map(d=>d.headline),dates:days.map(d=>d.headline.split(' ')[1]),temperatures:days.flatMap(d=>[d.maximum,d.minimum]),icons:[],gap:0.5,wordGap:2,diskScale:1.375,diskPadding:1.5,circlePadding:2,circleStroke:2};
 }
 function weekHeaderLayout(date,card) {

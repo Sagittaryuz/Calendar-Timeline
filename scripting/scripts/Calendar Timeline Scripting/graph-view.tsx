@@ -1,5 +1,5 @@
 import { Canvas, ZStack } from 'scripting'
-import { replay, segments, childViewport } from './drawing'
+import { replay, segments, childViewport, weekdayContentBounds } from './drawing'
 import { runCanvasDraw } from './diagnostics'
 
 const symbols = new Map<string,UIImage|null>()
@@ -19,6 +19,12 @@ export function GraphView({image,width,height,viewport}:{image:any;width:number;
       ctx.scale(size.width/image.size.width,size.height/image.size.height);
       ctx.beginPath();for(const [method,...args] of image.outerClip)ctx[method](...args);
       ctx.fillStyle='white';ctx.fill();
+    })}/>:image.weekHoursMask?<Canvas frame={{width,height}} opaque={false} draw={(ctx,size)=>runCanvasDraw(()=>{
+      ctx.scale(size.width/image.size.width,size.height/image.size.height);
+      const m=image.weekHoursMask,bounds=weekdayContentBounds(ctx,m.headers,m.dividerWidth);
+      ctx.fillStyle='white';
+      if(bounds&&bounds.right>bounds.left)ctx.fillRect(bounds.left-m.offsetX,0,bounds.right-bounds.left,image.size.height);
+      else ctx.fillRect(0,0,image.size.width,image.size.height);
     })}/>:undefined}
     blur={image.blurRadius ? image.blurRadius*Math.min(sx,sy) : undefined}>
     {segments(image,visible).map((part:any,index:number)=>{

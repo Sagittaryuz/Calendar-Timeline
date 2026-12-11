@@ -1,3 +1,7 @@
+## Scripting 0.3.148 — folgas do cabeçalho e limites das horas
+
+A folga entre a primeira linha de domingo e a primeira divisória define as folgas externas iguais das linhas de clima de domingo e sábado. As duas linhas se alinham à direita no domingo e à esquerda no sábado. A legenda de horas usa os mesmos limites por máscara, sem mover os horários no eixo temporal. Validação sintética com fontes substitutas; não houve teste físico no iPhone.
+
 ## Scripting 0.3.147 — alinhamento do cabeçalho semanal
 
 O conteúdo de domingo e sábado se aproxima das laterais da moldura da timeline, respeitando o recorte arredondado e mantendo as temperaturas na área visível. As sete colunas, o fundo, a legenda de horas, o contraste e os toques permanecem. Comparação sintética em tamanhos variados com fontes substitutas; não houve teste físico no iPhone.

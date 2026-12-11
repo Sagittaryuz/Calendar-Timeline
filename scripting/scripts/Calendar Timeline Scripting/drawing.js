@@ -228,6 +228,7 @@ function replayWeekdayShade(ctx,{x,y,width,height},transition=.77,opaque=false){
 }
 
 export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
+  prepareWeekEdgeAlignment(ctx,headers,width);
   const blocks=headers.map(op=>{
     const plan=headerPlan(ctx,op);
     return unionHeaderBounds([plan.word.bounds,plan.number.bounds,plan.weather.bounds]);
@@ -242,6 +243,14 @@ export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
     if(!Number.isFinite(gap)||gap<width)return [];
     return [{x:(left.right+right.left-width)/2,y,width,height}];
   });
+}
+// The same live text measurements define the usable horizontal span of
+// the weekday rows and the clipping limits for the hour legend.
+export function weekdayContentBounds(ctx,headers,dividerWidth){
+  prepareWeekEdgeAlignment(ctx,headers,dividerWidth);
+  if(headers.length!==7)return null;
+  const first=headerPlan(ctx,headers[0]),last=headerPlan(ctx,headers[6]);
+  return {left:first.weather.bounds.left,right:last.weather.bounds.right};
 }
 function replayWeekdayDividers(ctx,op){
   ctx.save();
@@ -632,6 +641,23 @@ function replayRainbowFrame(ctx,op){
 }
 
 const weekSpacingCache=new WeakMap();
+const weekEdgePrepared=new WeakSet();
+function prepareWeekEdgeAlignment(ctx,headers,dividerWidth){
+  if(headers.length!==7)return;
+  const shared=headers[0].shared;
+  if(!shared||weekEdgePrepared.has(shared)||!Number.isFinite(shared.weekFrameLeft)||!Number.isFinite(shared.weekFrameRight))return;
+  const plans=headers.map(op=>headerPlan(ctx,op));
+  const sunday=plans[0],monday=plans[1],saturday=plans[6];
+  const sunWeather=sunday.weather.bounds.right-sunday.weather.bounds.left;
+  const satWeather=saturday.weather.bounds.right-saturday.weather.bounds.left;
+  const sunTitle=sunday.title.bounds.right-sunday.title.bounds.left;
+  const edgeGap=(monday.block.left-dividerWidth-shared.weekFrameLeft-sunWeather)/3;
+  if(!Number.isFinite(edgeGap)||edgeGap<0)return;
+  const targets=weekSpacingCache.get(shared)?.slice();if(!targets)return;
+  targets[0]=shared.weekFrameLeft+edgeGap+sunWeather-sunTitle;
+  targets[6]=shared.weekFrameRight-edgeGap-satWeather;
+  weekSpacingCache.set(shared,targets);weekEdgePrepared.add(shared);
+}
 function equalWeekTitleLeft(ctx,op,cache){
   const s=op.shared;let result=weekSpacingCache.get(s);
   if(!result){
@@ -702,7 +728,7 @@ function twoRowHeaderPlan(ctx,op){
   const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
   // Preserve the title ink anchor while keeping wide weather rows inside the
   // same frame edges; their measured widths can exceed the weekday title.
-  if(op.fixedWeek&&s.weekWidth){
+  if(op.fixedWeek&&s.weekWidth&&headerSlotIndex(op)!==0&&headerSlotIndex(op)!==6){
     wx=Math.max(s.weekSidePadding-weather.left,Math.min(s.weekWidth-s.weekSidePadding-weather.right,wx));
   }
   const shift=(box,x,y)=>({...box,left:box.left+x,right:box.right+x,top:box.top+y,bottom:box.bottom+y});
