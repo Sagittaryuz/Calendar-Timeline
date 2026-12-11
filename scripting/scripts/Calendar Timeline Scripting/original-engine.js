@@ -4554,18 +4554,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
-  // Black behind the weekday cards, with a short transition to the shared
-  // image outside their bounds. The independently painted lens is unchanged.
-  const shadeBottom=CANVAS.timelineTop+upperDaylightGlowTopY();
-  const shadeEdge=Math.max(1,scaleVertical(20));
-  const shadeLeft=Math.max(0,timelineGlassSideInset());
-  const shadeTop=Math.max(0,WIDGET_CONTENT_TOP_MARGIN);
-  if(shadeBottom>shadeTop){
-    ctx.flushRects?.();
-    ctx.ops.push({type:'weekdayShade',panel:true,
-      rect:new Rect(shadeLeft,shadeTop,CANVAS.width-2*shadeLeft,shadeBottom-shadeTop),
-      edge:shadeEdge,top:shadeEdge});
-  }
+  // The shared widget backdrop continues behind the weekday cards.
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 

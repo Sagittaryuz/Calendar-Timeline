@@ -7,7 +7,6 @@ const before=cp.execFileSync('git',['show','ae6a384:'+file],{encoding:'utf8'});
 const probe=s=>compile(s.replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fadeWidth:typeof atmosphereTopFeatherHeight==="function"?atmosphereTopFeatherHeight():0,weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
 function layer(model){
  const shade=model.image.ops.findIndex(o=>o.type==='weekdayShade');
- assert(shade>=0);
  const clipped=model.image.ops.find(op=>op.image?.outerClip);
  const op=clipped?clipped.image.ops.find(o=>o.image?.pixels&&o.rect.y===Math.floor(model.seam.fadeStart)):model.image.ops[shade+1];
  assert(op.image?.pixels,'Rasterized weekday-to-timeline atmosphere');
@@ -37,9 +36,7 @@ function alpha(rect,x,y){
    const original=layer(b),unified=layer(a);
    assert(original.rect.y+original.rect.height<=Math.ceil(a.seam.y),'Old header glow really ended at the panel top');
    assert.equal(a.seam.fadeStart,Math.ceil(a.seam.weekCardBottom),'Fade starts on the lower edge of todayÃ¢â‚¬â„¢s frame');
-   assert.equal(a.image.ops.find(op=>op.type==='weekdayShade').rect.y+a.image.ops.find(op=>op.type==='weekdayShade').rect.height,a.seam.fadeStart,'Header background ends at the same edge');
-   const shade=a.image.ops.find(op=>op.type==="weekdayShade");
-   assert(shade.panel&&shade.edge>0&&shade.top>0,'Black reading area has a bounded fade');
+   assert(!a.image.ops.some(op=>op.type==='weekdayShade'),'No black overlay on the weekday background');
    assert(a.seam.fadeWidth>0 && a.seam.fadeWidth<15);
    assert(unified.rect.y<=top&&unified.rect.y+unified.rect.height>top+a.seam.solarY+3,'Single bitmap continues through the astro band');
    for(const x of [a.seam.x,a.seam.nightX]){

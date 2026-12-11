@@ -55,7 +55,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const groups=a.image.ops.filter(op=>op.type==='header');
     assert.equal(groups.length,7);
     assert.deepEqual(divider.headers,groups);
-    assert(a.image.ops.indexOf(divider)>a.image.ops.findIndex(o=>o.type==='weekdayShade'));
+    assert(!a.image.ops.some(o=>o.type==='weekdayShade'));
     const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass'&&o.role!=='timeline');
     assert(lensIndex<0||a.image.ops.indexOf(divider)>lensIndex,'Glass must not cover a weekday divider');
     assert(groups.every(op=>a.image.ops.indexOf(divider)<a.image.ops.indexOf(op)));
@@ -78,10 +78,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert(lens,now.toISOString());assert.equal(lens.backdrop,b.image.ops[0].image.native);
     assert.equal(a.windowEnd-a.windowStart,86400000);
     assert.deepEqual(a.header,b.header);assert.deepEqual(a.temporal,(await geometryBaseline(localHost,o)).temporal);
-    const shade=a.image.ops.find(op=>op.type==='weekdayShade');
-    assert(shade&&shade.panel&&shade.edge>0);
-    assert(shade.rect.x>0&&shade.rect.x+shade.rect.width<a.image.size.width);
-    assert(a.image.ops.indexOf(shade)<a.image.ops.indexOf(lens));
+    assert(!a.image.ops.some(op=>op.type==='weekdayShade'));
     const i=a.image.ops.indexOf(lens),glyphs=a.image.ops.filter(op=>op.type==='header');
     assert(glyphs.length===7&&glyphs.every(op=>a.image.ops.indexOf(op)>i));
     assert.deepEqual(glyphs,b.image.ops.filter(op=>op.type==='header'),'Lens must not alter or refract title/weather glyphs');
@@ -96,20 +93,8 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const base=canvas.createCanvas(a.image.size.width,a.image.size.height);
     const ac=paint(base,a),bc=paint(canvas.createCanvas(base.width,base.height),b);
     const y=Math.round(lens.rect.y+lens.rect.height*.5);
-    const withoutShade={...a,image:{...a.image,ops:a.image.ops.filter(op=>op!==shade)}};
-    const unshaded=paint(canvas.createCanvas(base.width,base.height),withoutShade);
-    const safeX=Math.round(lens.rect.x+lens.rect.width*.5);
-    if(lens.rect.width>16)assert.deepEqual([...ac.getImageData(safeX,y,1,1).data],[...unshaded.getImageData(safeX,y,1,1).data],'Lens center retains its original refraction and color');
-    const cutoff=Math.ceil(shade.rect.y+shade.rect.height)+1;
-    assert.deepEqual([...ac.getImageData(0,cutoff,base.width,1).data],[...unshaded.getImageData(0,cutoff,base.width,1).data],'Shade must not reach the timeline');
     if(now.getDay()===1&&now.getHours()===13){
       const x=Math.round(lens.rect.x+lens.rect.width*.5);
-      const isolated=canvas.createCanvas(base.width,base.height).getContext('2d');
-      isolated.fillStyle='#62594E';isolated.fillRect(0,0,base.width,base.height);
-      d.replay(isolated,[shade],base.width,base.height,base.width,base.height,()=>null);
-      const centerX=Math.ceil(shade.rect.x+shade.edge+4),centerY=Math.floor(shade.rect.y+shade.rect.height*.5);
-      assert.deepEqual([...isolated.getImageData(centerX,centerY,1,1).data],[0,0,0,255],'The weekday reading area stays black');
-      assert.deepEqual([...isolated.getImageData(25,cutoff,1,1).data],[98,89,78,255],'The black strip stops before the lower atmosphere');
       assert.notDeepEqual([...ac.getImageData(x,y,1,1).data],[...bc.getImageData(x,y,1,1).data],'Canvas lens differs from flat blue block');
       if(process.env.GLASS_PREVIEW){
         const crop=canvas.createCanvas(base.width,Math.ceil(lens.rect.y+lens.rect.height+15));
@@ -121,5 +106,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({version:'0.3.122',dividers:'six optical gaps visible over the lens',shade:'solid black above the astro band',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({dividers:'six optical gaps visible over the lens',background:'continuous shared image',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

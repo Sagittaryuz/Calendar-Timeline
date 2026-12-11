@@ -1,3 +1,9 @@
+## Scripting 0.3.137
+
+O fundo do Ativos continua atrás dos quadros dos dias: removida a camada preta e seu fade introduzidos na 0.3.136. Textos, refração, contornos, painel inferior e toques preservam suas operações.
+
+Comparação sintética de três tamanhos, dia e noite, com conferência visual do contraste e amostras idênticas no interior inferior. Sem validação física desta versão; fontes nativas e comportamento no iPhone exigem conferência no aparelho.
+
 ## Scripting 0.3.136
 
 O fundo externo usa o PNG incorporado do Ativos, dimensionado ao widget. A faixa dos dias mantém a área de leitura preta com uma transição curta para o fundo. A refração e os aros mantêm as mesmas operações; o conteúdo e o gradiente dentro da moldura inferior não foram alterados.

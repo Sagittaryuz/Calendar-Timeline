@@ -119,7 +119,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque,op);
+    if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
@@ -194,38 +194,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
   ctx.restore();
 }
 
-function replayWeekdayShade(ctx,{x,y,width,height},transition=.77,opaque=false,options={}){
-  if(options.panel){
-    // Multiply a short side fade by the vertical fade; narrow columns avoid
-    // a rectangular step at the four corners without changing glass paths.
-    const edge=Math.min(width/2,options.edge),top=Math.min(height/2,options.top);
-    const bottom=Math.min(height/3,top);
-    const draw=(left,w,alpha)=>{
-      const g=ctx.createLinearGradient?.(0,y,0,y+height);
-      if(g?.addColorStop){
-        g.addColorStop(0,'rgba(0,0,0,0)');
-        g.addColorStop(top/height,`rgba(0,0,0,${alpha})`);
-        g.addColorStop(1-bottom/height,`rgba(0,0,0,${alpha})`);
-        g.addColorStop(1,'rgba(0,0,0,0)');
-        ctx.fillStyle=g;ctx.fillRect(left,y,w,height);
-      }else{
-        for(let row=0;row<Math.ceil(height);row++){
-          const v=Math.min(1,(row+.5)/top,(height-row-.5)/bottom);
-          ctx.fillStyle=`rgba(0,0,0,${Math.max(0,v)*alpha})`;
-          ctx.fillRect(left,y+row,w,Math.min(1,height-row));
-        }
-      }
-    };
-    ctx.save();
-    const steps=Math.ceil(edge);
-    for(let i=0;i<steps;i++){
-      const l=edge*i/steps,r=edge*(i+1)/steps,u=(i+.5)/steps;
-      const alpha=u*u*(3-2*u);
-      draw(x+l,r-l,alpha);draw(x+width-r,r-l,alpha);
-    }
-    draw(x+edge,width-2*edge,1);
-    ctx.restore();return;
-  }
+function replayWeekdayShade(ctx,{x,y,width,height},transition=.77,opaque=false){
   if(opaque){
     ctx.save();
     ctx.fillStyle='#000000';

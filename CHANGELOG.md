@@ -1,3 +1,7 @@
+## Scripting 0.3.137 — 2026-12-10
+
+- Estende o PNG do Ativos atrás dos dias, retirando a camada preta e o fade da 0.3.136; preserva refração e painel inferior.
+
 ## Scripting 0.3.136 — 2026-12-10
 
 - Aplica o PNG compartilhado com Ativos ao fundo externo e uma transição curta para a área preta dos dias.
