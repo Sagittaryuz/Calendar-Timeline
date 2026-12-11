@@ -1,3 +1,7 @@
+## Scripting 0.3.149 — recorte retangular e vidro
+
+O conteúdo da moldura inferior usa recorte retangular nos limites da própria moldura; o aro continua arredondado. A união do retângulo à máscara geral não ultrapassa esses limites. Os cantos da moldura superior ficaram um pouco mais arredondados. Na faixa da lente inferior, o fundo é ampliado e deslocado com amostras próximas para suavização e canais cromáticos discretos; o centro e os textos não são refratados. O efeito no fundo escuro é sutil na simulação e não foi testado no iPhone.
+
 ## Scripting 0.3.148 — folgas do cabeçalho e limites das horas
 
 A folga entre a primeira linha de domingo e a primeira divisória define as folgas externas iguais das linhas de clima de domingo e sábado. As duas linhas se alinham à direita no domingo e à esquerda no sábado. A legenda de horas usa os mesmos limites por máscara, sem mover os horários no eixo temporal. Validação sintética com fontes substitutas; não houve teste físico no iPhone.

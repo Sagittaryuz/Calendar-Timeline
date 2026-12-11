@@ -298,10 +298,12 @@ function widgetVisibleContentBounds(y, height, clearance = 2) {
 }
 
 function timelineVisibleContentBounds(y, height, clearance = 2) {
-  const bounds = widgetVisibleContentBounds(CANVAS.timelineTop + y, height, clearance);
-  const glass=timelineGlassSafeBounds(y,height,clearance);
-  return {left: Math.max(0, bounds.left - CANVAS.plotLeft, glass.left),
-    right: Math.min(timelineWidth(), bounds.right - CANVAS.plotLeft, glass.right)};
+  // Chart content is bounded by the frame's rectangle; the rounded rim is
+  // decorative and must not impose a second curved content boundary.
+  const frame=timelineGlassGeometry();
+  if(!frame)return {left:0,right:timelineWidth()};
+  return {left:Math.max(0,frame.left+clearance-CANVAS.plotLeft),
+    right:Math.min(timelineWidth(),frame.right-clearance-CANVAS.plotLeft)};
 }
 
 // Duas curvas locais de superelipse, com retas entre elas. Não deformar
@@ -3872,7 +3874,13 @@ async function renderWidget(items, loadError) {
   const clipPath=new Path();clipPath.move(clipPoints[0]);
   for(const p of clipPoints.slice(1))clipPath.addLine(p);
   for(const p of clipPoints.slice().reverse())clipPath.addLine(new Point(CANVAS.width-p.x,p.y));
-  clipPath.closeSubpath();return {...finalImage,outerClip:clipPath.commands};
+  clipPath.closeSubpath();
+  // Union the original outer contour with the lower frame rectangle. The
+  // added area stays inside the existing frame bounds and only frees its corners.
+  const frame=timelineGlassGeometry();
+  if(frame){clipPath.move(new Point(frame.left,frame.top));clipPath.addLine(new Point(frame.left,frame.bottom));
+    clipPath.addLine(new Point(frame.right,frame.bottom));clipPath.addLine(new Point(frame.right,frame.top));clipPath.closeSubpath();}
+  return {...finalImage,outerClip:clipPath.commands};
 }
 
 function shiftWidgetImage(image) {
@@ -4467,7 +4475,7 @@ function drawTitleWindow(ctx, backdrop) {
   if(right-x<.25 || height<=0)return;
   // Match the lower frame's continuous contour. In the shorter weekly
   // lens, scale the pair proportionally so the arcs do not overlap.
-  const corners = fitGlassCorners(timelineGlassReferenceCorners(), width, height, 0.25);
+  const corners = fitGlassCorners(timelineGlassReferenceCorners(), width, height, 0.30);
   const path = glassFramePath(x, y, right, y + height, corners, end > clipRight + 1e-6);
   // Keep the native wallpaper independent: only the shared in-widget background
   // is sampled. Dates and weather are still rendered afterward, at full opacity.
@@ -4564,20 +4572,11 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
     rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),atmosphere,
     canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
-  return path.commands;
-}
-
-// Restrict text and icons to the inside of the actual rounded glass frame.
-function timelineGlassSafeBounds(localY,height,clearance=2){
-  const frame=timelineGlassGeometry();if(!frame)return {left:0,right:timelineWidth()};
-  const {left,top,right,bottom,corners:{rx,ry}}=frame,n=WIDGET_CONTOUR.exponent;
-  let inset=0;const y0=CANVAS.timelineTop+localY,y1=y0+height;
-  for(let y=y0;y<=y1+0.001;y+=1){
-    const distance=Math.min(y-top,bottom-y);
-    if(distance<0)return {left:timelineWidth(),right:0};
-    if(distance<ry){const t=Math.max(0,1-distance/ry);inset=Math.max(inset,rx*(1-Math.pow(Math.max(0,1-t**n),1/n)));}
-  }
-  return {left:Math.max(0,left+inset+clearance-CANVAS.plotLeft),right:Math.min(timelineWidth(),right-inset-clearance-CANVAS.plotLeft)};
+  // Keep the rounded path above solely for the visible glass. The content
+  // layer uses the same frame bounds as a rectangle, including its corners.
+  const clip=new Path();clip.move(new Point(left,top));clip.addLine(new Point(right,top));
+  clip.addLine(new Point(right,bottom));clip.addLine(new Point(left,bottom));clip.closeSubpath();
+  return clip.commands;
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
