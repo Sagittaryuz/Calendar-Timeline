@@ -3857,8 +3857,12 @@ async function renderWidget(items, loadError) {
   );
   lower.drawImageInRect(timeline.base, timelineRect);
   lower.drawImageInRect(timeline.foreground, timelineRect);
-  drawMidnightHourOnForeground(lower);
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
+  const hourCtx=new DrawContext();
+  hourCtx.size=new Size(timelineWidth(),timelineHeight());hourCtx.opaque=false;hourCtx.respectScreenScale=false;
+  drawBottomHourLegend(hourCtx);
+  contentCtx.drawImageInRect(hourCtx.getImage(),timelineRect);
+  drawMidnightHourOnForeground(contentCtx);
 
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -4531,12 +4535,10 @@ function timelineGlassGeometry() {
   const header=WIDGET_CONTENT_TOP_MARGIN
     ? weekdayHeaderBand(firstCard) : titleWindowGeometry() ?? firstCard;
   const top = header.y + header.height + scaleVertical(3);
-  const legendBottom = CANVAS.timelineTop +
-    bottomLegendTextBottomY(dayChangeLegendCenterY(), bottomHourLegendTextHeight());
-  const inset = timelineGlassContourInset();
-  const bottom = WIDGET_CONTENT_BOTTOM_MARGIN
-    ? CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN
-    : Math.min(CANVAS.height - inset, legendBottom + scaleVertical(5));
+  // The lower rim meets the top of the hour labels; the labels are painted
+  // separately below the glass, inside the widget's outer safe area.
+  const legendTop = CANVAS.timelineTop + dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2;
+  const bottom = legendTop - TIMELINE_OUTER_BORDER_WIDTH/2;
   const height = bottom - top;
   const left = timelineGlassSideInset();
   const right = CANVAS.width - left;
@@ -6968,12 +6970,17 @@ function chartToHoursGap() {
   return scaleVertical(4);
 }
 
-function bottomLegendCenterY() {
+function previousBottomLegendCenterY() {
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return legacyBottomLegendCenterY();
-  // A regular chart is inset by half its 4 px row gap at the lower edge.
-  const visualGap = chartToHoursGap() + scaleVertical(2);
-  return CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN - CANVAS.timelineTop -
-    visualGap - bottomHourLegendTextHeight() / 2 - DAY_CHANGE_CIRCLE_VERTICAL_OFFSET;
+  const visualGap=chartToHoursGap()+scaleVertical(2);
+  return CANVAS.height-WIDGET_CONTENT_BOTTOM_MARGIN-CANVAS.timelineTop-
+    visualGap-bottomHourLegendTextHeight()/2-DAY_CHANGE_CIRCLE_VERTICAL_OFFSET;
+}
+
+function bottomLegendCenterY() {
+  const safeBottom=WIDGET_CONTENT_BOTTOM_MARGIN||WIDGET_CONTOUR.strokeInset;
+  return CANVAS.height-safeBottom-CANVAS.timelineTop-bottomHourLegendTextHeight()/2-
+    DAY_CHANGE_CIRCLE_VERTICAL_OFFSET;
 }
 
 function dayChangeLegendCenterY() {
@@ -6992,7 +6999,7 @@ function timelineBaseChartTop() {
 
 function timelineChartTop() {
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
-  const shift = bottomLegendCenterY() - legacyBottomLegendCenterY();
+  const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();
   const cloudScale = timelineCloudScale();
   const cloudBottom = stripCloudBaseY(stripCloudCenterY(cloudScale), cloudScale);
   return Math.max(timelineBaseChartTop() + shift, cloudBottom + scaleVertical(5));
@@ -8631,8 +8638,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   // A legenda integra a imagem-base para que o trecho de amanhã receba o
   // mesmo blur dos outros elementos futuros; o círculo da virada continua
   // sendo redesenhado nítido na camada superior.
-  drawBottomHourLegend(baseCtx);
-
   const baseImage = baseCtx.getImage();
   const ctx = new DrawContext();
   ctx.size = new Size(timelineWidth(), timelineHeight());

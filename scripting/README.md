@@ -1,3 +1,7 @@
+## Scripting 0.3.146 — legenda abaixo da moldura
+
+A base da moldura inferior encontra o topo da legenda, desenhada separadamente até a margem inferior aprovada. O espaço recuperado é distribuído pelas linhas dos gráficos. No tamanho simulado de 364 × 170 pontos, a legenda desce 1,91 ponto e cada uma das cinco linhas ganha 0,38 ponto. Comparação sintética em três tamanhos, sem teste físico no iPhone.
+
 ## Scripting 0.3.145 — contraste dos gráficos e da chuva
 
 Os blocos de compromissos e lembretes usam preenchimentos mais visíveis com as cores dos calendários; cores muito escuras recebem brilho mínimo para não desaparecer no fundo. Gotas ficam mais opacas e têm contorno escuro, assim como os raios mais claros. Dados, geometria, recortes e fundo permanecem. Comparação sintética dia/noite; não houve teste físico no iPhone.
