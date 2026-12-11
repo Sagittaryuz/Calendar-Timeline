@@ -7139,8 +7139,6 @@ function drawMidnightHourOnForeground(ctx) {
     if (x < 0 || x > timelineWidth()) continue;
     const axis = CANVAS.plotLeft + Math.round(x-rasterWidth/2)+rasterWidth/2;
     const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
-    const safe=timelineGlassSafeBounds(local.y,local.height,2);
-    if(local.x-CANVAS.plotLeft<safe.left||local.x-CANVAS.plotLeft+local.width>safe.right)continue;
     const rect = new Rect(local.x,CANVAS.timelineTop+local.y,local.width,local.height);
     // A small glyph outline gives gray 0h contrast over the white divider.
     ctx.setTextColor(new Color("#12141A",0.92));
@@ -7823,8 +7821,6 @@ function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
   const centerX = timelineLegendCenterX(tick), centerY = weatherIconCenterY();
   const size = weatherIconSize(), radius=dayBoundaryAstroOuterRadius();
   if (!weatherIconIntersectsTimeline(centerX, radius)) return;
-  const safe=timelineGlassSafeBounds(centerY-radius,2*radius,1);
-  if(centerX-radius<safe.left||centerX+radius>safe.right)return;
   const hour = tick.getHours();
   const horizon = !boundaryMoon && (hour === SETTINGS.daylightStartHour ? "sunrise"
     : hour === SETTINGS.daylightEndHour ? "sunset" : null);
@@ -9272,7 +9268,8 @@ function drawWidgetAtmosphere(ctx, strips) {
     const height=Math.min(1,glowEnd-y),mid=y+height/2;
     const v=Math.max(0,Math.min(1,(mid-top)/span));
     const mask=thermalSmoothstep((mid-top)/feather);
-    const daylight=mid<=peak ? (.60+.40*v)*mask
+    // Solar fill reaches the top at full strength; the night and side fades remain.
+    const daylight=mid<=peak ? 1
       : Math.pow(Math.max(0,(glowEnd-mid)/Math.max(1,glowEnd-peak)),1.05);
     for(const strip of strips){
       const solarMask=strip.night?0:strip.edge;
@@ -11113,13 +11110,76 @@ function drawHourLegendLabelClipped(
   textColor,
   outputOffsetY = 0
 ) {
-  const bounds=timelineGlassSafeBounds(rect.y,rect.height,2);
-  if(rect.x+rect.width<=bounds.left||rect.x>=bounds.right||bounds.right-bounds.left<rect.width)return;
-  const x=Math.max(bounds.left,Math.min(bounds.right-rect.width,rect.x));
-  // A distant clamp would collide with the next tick; omit that edge label.
-  if(Math.abs(x-rect.x)>rect.width*.25)return;
-  ctx.setTextAlignedCenter();ctx.setFont(font);ctx.setTextColor(textColor);
-  ctx.drawTextInRect(label,new Rect(x,rect.y-outputOffsetY,rect.width,rect.height));
+  if (hourLegendRectIsFullyVisible(rect)) {
+    ctx.setTextAlignedCenter();
+    ctx.setFont(font);
+    ctx.setTextColor(textColor);
+    ctx.drawTextInRect(label, new Rect(rect.x, rect.y - outputOffsetY, rect.width, rect.height));
+    return;
+  }
+
+  // Renderiza a legenda inteira em uma camada transparente e a recorta
+  // em faixas que seguem a curva na altura correspondente. Assim o
+  // caractere mantém sua posição e pode aparecer parcialmente, em vez de
+  // desaparecer por completo ou receber uma máscara retangular.
+  const sourceWidth = Math.max(1, Math.ceil(rect.width));
+  const sourceHeight = Math.max(1, Math.ceil(rect.height));
+  const textLayer = new DrawContext();
+  textLayer.size = new Size(sourceWidth, sourceHeight);
+  textLayer.opaque = false;
+  textLayer.respectScreenScale = false;
+  textLayer.setTextAlignedCenter();
+  textLayer.setFont(font);
+  textLayer.setTextColor(textColor);
+  textLayer.drawTextInRect(
+    label,
+    new Rect(0, 0, sourceWidth, sourceHeight)
+  );
+
+  const bands = [];
+  const firstPixelY = Math.floor(rect.y);
+  const lastPixelY = Math.ceil(rect.y + rect.height);
+  for (let pixelY = firstPixelY; pixelY < lastPixelY; pixelY++) {
+    const bounds = hourLegendVisibleBoundsAtY(pixelY + 0.5);
+    const visibleLeft = Math.max(rect.x, bounds.left);
+    const visibleRight = Math.min(
+      rect.x + rect.width,
+      bounds.right
+    );
+    if (visibleRight <= visibleLeft) continue;
+
+    const band = {
+      y: pixelY,
+      left: visibleLeft,
+      right: visibleRight,
+    };
+    const previous = bands[bands.length - 1];
+    if (
+      previous &&
+      previous.y + previous.height === pixelY &&
+      Math.abs(previous.left - band.left) < 0.01 &&
+      Math.abs(previous.right - band.right) < 0.01
+    ) {
+      previous.height++;
+    } else {
+      bands.push({ ...band, height: 1 });
+    }
+  }
+
+  const textImage = textLayer.getImage();
+  for (const band of bands) {
+    const image = cropTransparentCanvasImage(
+      textImage,
+      band.left - rect.x,
+      band.y - rect.y,
+      band.right - band.left,
+      band.height
+    );
+    ctx.drawImageAtPoint(
+      image,
+      new Point(band.left, band.y - outputOffsetY)
+    );
+  }
 }
 
 function hourLabelMetrics(ticks) {
@@ -12083,9 +12143,9 @@ function dayBoundaryLineColor(_, __) {
 }
 
 function titleWeekdayColor(date, holidayDates) {
+  if (date.getDay() === 0) return new Color("#F7114E");
   if (holidayDates.has(dateKey(date))) return new Color("#FFCC00");
   if (date.getDay() === 6) return new Color("#0A84FF");
-  if (date.getDay() === 0) return new Color("#FF453A");
   return Color.white();
 }
 

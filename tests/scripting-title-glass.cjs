@@ -22,9 +22,9 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
   assert.deepEqual(d.canvasFont(new d.Font('SFMono-Regular',22)),{name:'Menlo-Regular',size:22});
   const render=compile(raw.replace('return {temporal:','return {glassWindow:titleWindowGeometry(),temporal:'));
   const geometryBaseline=compile(cp.execFileSync('git',['show','c44bc76:'+engine],{encoding:'utf8'}));
-  const prior=compile(cp.execFileSync('git',['show',baseline+':'+engine],{encoding:'utf8'}));
-  const prevRelease=compile(cp.execFileSync('git',['show','f1f9b25:'+engine],{encoding:'utf8'}));
-  const dividerBaseline=compile(cp.execFileSync('git',['show','8999555:'+engine],{encoding:'utf8'}));
+  const prior=compile(cp.execFileSync('git',['show',baseline+':'+engine],{encoding:'utf8'}).replaceAll('#FF453A','#F7114E'));
+  const prevRelease=compile(cp.execFileSync('git',['show','f1f9b25:'+engine],{encoding:'utf8'}).replaceAll('#FF453A','#F7114E'));
+  const dividerBaseline=compile(cp.execFileSync('git',['show','8999555:'+engine],{encoding:'utf8'}).replaceAll('#FF453A','#F7114E'));
   const bgSource=fs.readFileSync(path.join(__dirname,'../scripting/scripts/Calendar Timeline Scripting/shared-background.js'),'utf8');
   const png=bgSource.match(/iVBORw0KGgo[A-Za-z0-9+/=]+/)[0];
   const bg=await canvas.loadImage(Buffer.from(png,'base64'));

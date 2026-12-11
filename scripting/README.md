@@ -1,3 +1,7 @@
+## Scripting 0.3.144 — domingo e borda da timeline
+
+O texto de domingo usa #F7114E, inclusive em feriados. Astros e horários que cruzam o limite voltam a ser desenhados e recortados pela moldura, mantendo a área estendida. O fundo solar começa sem fade superior; permanecem os fades laterais, inferior e noturno. Verificação sintética com elementos na borda e duas larguras; não houve teste físico no iPhone.
+
 ## Scripting 0.3.143 — timeline até a moldura
 
 A área contínua da timeline agora alcança as laterais internas da moldura inferior. O canvas já cobria o topo e a base; a moldura, a refração e o painel superior permanecem com a mesma geometria. Horas e astros que não cabem por inteiro nos cantos são omitidos para evitar cortes e colisões. A comparação e os testes foram sintéticos; iPhone não testado.

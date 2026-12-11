@@ -44,6 +44,7 @@ function alpha(rect,x,y){
      assert(alpha(unified,x,Math.floor(a.seam.fadeStart+a.seam.fadeWidth))>0);
      for(let y=top-4;y<top+5;y++){
        const step=Math.abs(alpha(unified,x,y+1)-alpha(unified,x,y));
+       if(x===a.seam.x&&y+1===a.seam.fadeStart){assert(alpha(unified,x,y+1)>0);continue;}
        assert(step<=12,JSON.stringify({family,hasBackdrop,x,y,top,step,seam:a.seam}));
      }
    }
@@ -63,6 +64,6 @@ function alpha(rect,x,y){
      assert(!opaqueAt(afterTimeline.image,x,0),'No separate opaque background begins at the seam');
    }
  }
- console.log('PASS: one raster across the header seam and astros, continuous alpha, shared and fallback backgrounds, medium/large.');
+ console.log('PASS: solar reaches its upper edge; night and other seam fades remain, medium/large.');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
