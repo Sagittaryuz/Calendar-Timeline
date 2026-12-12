@@ -1,3 +1,7 @@
+## Scripting 0.3.150 — divisórias semanais equidistantes
+
+As seis divisórias seguem uma grade fixa de sete colunas; os dias centrais são acomodados na grade e os alinhamentos e margens externas de domingo e sábado permanecem. Limites e eixo da legenda, moldura inferior e lente são preservados. Verificação sintética em diferentes tamanhos e temperaturas, sem teste físico no iPhone.
+
 ## Scripting 0.3.149 — recorte retangular e vidro
 
 O conteúdo da moldura inferior usa recorte retangular nos limites da própria moldura; o aro continua arredondado. A união do retângulo à máscara geral não ultrapassa esses limites. Os cantos da moldura superior ficaram um pouco mais arredondados. Na faixa da lente inferior, o fundo é ampliado e deslocado com amostras próximas para suavização e canais cromáticos discretos; o centro e os textos não são refratados. O efeito no fundo escuro é sutil na simulação e não foi testado no iPhone.

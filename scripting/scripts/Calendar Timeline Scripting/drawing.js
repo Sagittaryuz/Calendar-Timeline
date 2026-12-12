@@ -238,11 +238,15 @@ export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
   const bottom=followRows ? Math.min(rect.y+rect.height-width,Math.max(...blocks.map(b=>b.bottom))) : rect.y+rect.height-inset;
   const height=bottom-y;
   if(height<=0)return [];
-  return blocks.slice(1).flatMap((right,i)=>{
-    const left=blocks[i],gap=right.left-left.right;
-    if(!Number.isFinite(gap)||gap<width)return [];
-    return [{x:(left.right+right.left-width)/2,y,width,height}];
-  });
+  const shared=headers[0]?.shared;
+  if(headers.length!==7||!Number.isFinite(shared?.weekFrameLeft)||!Number.isFinite(shared?.weekFrameRight)){
+    return blocks.slice(1).flatMap((right,i)=>{
+      const left=blocks[i],gap=right.left-left.right;
+      return Number.isFinite(gap)&&gap>=width?[{x:(left.right+right.left-width)/2,y,width,height}]:[];
+    });
+  }
+  const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
+  return Array.from({length:6},(_,i)=>({x:shared.weekFrameLeft+step*(i+1)-width/2,y,width,height}));
 }
 // The same live text measurements define the usable horizontal span of
 // the weekday rows and the clipping limits for the hour legend.
@@ -656,6 +660,11 @@ function prepareWeekEdgeAlignment(ctx,headers,dividerWidth){
   const targets=weekSpacingCache.get(shared)?.slice();if(!targets)return;
   targets[0]=shared.weekFrameLeft+edgeGap+sunWeather-sunTitle;
   targets[6]=shared.weekFrameRight-edgeGap-satWeather;
+  const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
+  for(let i=1;i<6;i++){
+    const center=shared.weekFrameLeft+(i+.5)*step;
+    targets[i]+=center-(plans[i].block.left+plans[i].block.right)/2;
+  }
   weekSpacingCache.set(shared,targets);weekEdgePrepared.add(shared);
 }
 function equalWeekTitleLeft(ctx,op,cache){

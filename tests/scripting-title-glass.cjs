@@ -60,7 +60,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     const lensIndex=a.image.ops.findIndex(o=>o.type==='titleGlass'&&o.role!=='timeline');
     assert(lensIndex<0||a.image.ops.indexOf(divider)>lensIndex,'Glass must not cover a weekday divider');
     assert(groups.every(op=>a.image.ops.indexOf(divider)<a.image.ops.indexOf(op)));
-    // Use deliberately different glyph widths so this tests optical, not grid, spacing.
+    // The six rules use a fixed grid even with different glyph widths.
     for(const expansion of [.9,1,1.1]){
       const ctx={save(){},restore(){},measureText(t){const width=[...t].reduce((n,c)=>n+('IM1'.includes(c)?11:18),0)*expansion;return {width,actualBoundingBoxLeft:0,actualBoundingBoxRight:width};}};
       const dividers=d.weekdayDividerRects(ctx,divider);
@@ -68,7 +68,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       assert.equal(dividers.length,6);
       for(const [i,r] of dividers.entries()){
         assert(r.x>boxes[i].right&&r.x+r.width<boxes[i+1].left);
-        assert(Math.abs(r.x+r.width/2-(boxes[i].right+boxes[i+1].left)/2)<1e-7);
+        if(i) assert(Math.abs((r.x-dividers[i-1].x)-(dividers[1].x-dividers[0].x))<1e-7);
         assert(r.y>divider.rect.y&&r.y+r.height<divider.rect.y+divider.rect.height);
       }
     }
@@ -107,5 +107,5 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({dividers:'six optical gaps visible over the lens',background:'continuous shared image',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  console.log(JSON.stringify({dividers:'six equally spaced dividers visible over the lens',background:'continuous shared image',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
