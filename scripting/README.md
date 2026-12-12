@@ -1,3 +1,7 @@
+## Scripting 0.3.152 - Cantos de domingo e sábado
+
+O vidro superior acomoda as duas curvas na largura visível da semana e respeita a máscara externa. Os dias sem vidro continuam sem fundo adicional.
+
 ## Scripting 0.3.151 - Centralização vertical e cantos
 
 As duas linhas de cada dia se movem juntas pelo centro visível das divisórias fixas. A timeline volta a usar o contorno arredondado do aro como recorte.

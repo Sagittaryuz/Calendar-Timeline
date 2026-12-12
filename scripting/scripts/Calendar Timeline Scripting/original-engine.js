@@ -4469,8 +4469,9 @@ function drawTitleWindow(ctx, backdrop) {
   if(right-x<.25 || height<=0)return;
   // Match the lower frame's continuous contour. In the shorter weekly
   // lens, scale the pair proportionally so the arcs do not overlap.
-  const corners = fitGlassCorners(timelineGlassReferenceCorners(), width, height, 0.30);
-  const path = glassFramePath(x, y, right, y + height, corners, end > clipRight + 1e-6);
+  const corners = fitGlassCorners(timelineGlassReferenceCorners(), right-x, height, 0.30);
+  const path = glassFramePath(x, y, right, y + height, corners);
+  if(!fitWeekEnds(path.commands, x, right, y, y+height))return;
   // Keep the native wallpaper independent: only the shared in-widget background
   // is sampled. Dates and weather are still rendered afterward, at full opacity.
   ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
@@ -4516,21 +4517,43 @@ function fitGlassCorners({rx, ry}, width, height, cornerHeightFraction = 0.5) {
   return {rx: rx * scale, ry: ry * scale};
 }
 
-function glassFramePath(left, top, right, bottom, {rx, ry}, cutRight = false) {
-  // The Saturday lens can be clipped by the end of the fixed week.
-  const leftRx = Math.min(rx, right - left);
-  const rightRx = cutRight ? 0 : rx;
-  const rightRy = cutRight ? 0 : ry;
+// The widget mask curves inward above the weekend cards. Compress only
+// the part of the moving lens that would otherwise leave that mask.
+function fitWeekEnds(commands,left,right,top,bottom){
+  const {extentX,extentY,strokeInset,exponent:n}=WIDGET_CONTOUR;
+  if(Math.min(left,CANVAS.width-right)>=extentX)return true;
+  if(commands.every(([,x,y])=>x===undefined||
+    Math.min(x,CANVAS.width-x)>=widgetContourInsetAtY(y,strokeInset)+.25))return true;
+  const inset=widgetContourInsetAtY(bottom,strokeInset)+1;
+  const lo=Math.max(left,inset),hi=Math.min(right,CANVAS.width-inset);
+  if(hi<=lo)return false;
+  // Sample the top span too, so it follows the mask on wide widgets.
+  const x0=commands[0][1],x1=commands[1][1];
+  const steps=Math.ceil((x1-x0)/3);
+  for(let i=1;i<steps;i++)commands.splice(i,0,['lineTo',x0+(x1-x0)*i/steps,top]);
+  for(const point of commands){
+    if(point.length<3)continue;
+    const x=lo+(point[1]-left)*(hi-lo)/(right-left);
+    const d=Math.min(x,CANVAS.width-x);
+    const t=Math.max(0,(extentX-d)/(extentX-strokeInset));
+    const minY=extentY-(extentY-strokeInset)*(1-t**n)**(1/n)+1;
+    point[1]=x;
+    point[2]+=Math.max(0,minY-top)*(bottom-point[2])/(bottom-top);
+  }
+  return true;
+}
+
+function glassFramePath(left, top, right, bottom, {rx, ry}) {
   const path = new Path();
-  path.move(new Point(left + leftRx, top));
-  path.addLine(new Point(right - rightRx, top));
-  if (!cutRight) appendContourArc(path, right - rightRx, top + rightRy, rightRx, rightRy, -Math.PI / 2, 0);
-  path.addLine(new Point(right, bottom - rightRy));
-  if (!cutRight) appendContourArc(path, right - rightRx, bottom - rightRy, rightRx, rightRy, 0, Math.PI / 2);
-  path.addLine(new Point(left + leftRx, bottom));
-  appendContourArc(path, left + leftRx, bottom - ry, leftRx, ry, Math.PI / 2, Math.PI);
+  path.move(new Point(left + rx, top));
+  path.addLine(new Point(right - rx, top));
+  appendContourArc(path, right - rx, top + ry, rx, ry, -Math.PI / 2, 0);
+  path.addLine(new Point(right, bottom - ry));
+  appendContourArc(path, right - rx, bottom - ry, rx, ry, 0, Math.PI / 2);
+  path.addLine(new Point(left + rx, bottom));
+  appendContourArc(path, left + rx, bottom - ry, rx, ry, Math.PI / 2, Math.PI);
   path.addLine(new Point(left, top + ry));
-  appendContourArc(path, left + leftRx, top + ry, leftRx, ry, Math.PI, Math.PI * 1.5);
+  appendContourArc(path, left + rx, top + ry, rx, ry, Math.PI, Math.PI * 1.5);
   path.closeSubpath();
   return path;
 }

@@ -41,7 +41,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     for(const seg of segs){if(seg.type==='canvas')d.replay(ctx,seg.ops,width,height,width,height,()=>null);}
     return rawCtx;
   }
-  const times=[7,12].flatMap(day=>[[0,0],[6,0],[13,0],[18,0],[23,59]].map(([h,m])=>new Date(2026,11,day,h,m)));
+  const times=[6,7,12].flatMap(day=>[[0,0],[6,0],[13,0],[18,0],[23,59]].map(([h,m])=>new Date(2026,11,day,h,m)));
   for(const now of times){
     const localHost={...host,loadWidgetBackdrop:()=>field},o=options(now);
     o.hourlyWeather.daily=Object.fromEntries(Array.from({length:7},(_,i)=>['2026-12-'+String(6+i).padStart(2,'0'),{minimum:20,maximum:30,symbol:'d0'}]));
@@ -89,7 +89,7 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
     assert(lens.path.every(([, ...p])=>p.every(Number.isFinite)));
     if(now.getDay()===6&&now.getHours()>0){
       assert.equal(right,g.clipRight);
-      assert(lens.path.some(([verb,x,y])=>verb==='lineTo'&&x===right&&y===lens.rect.y+lens.rect.height),'Saturday edge is a flat cut');
+      assert(!lens.path.some(([,x,y])=>x===right&&y===lens.rect.y+lens.rect.height),'Saturday has no square corner');
     }
     const base=canvas.createCanvas(a.image.size.width,a.image.size.height);
     const ac=paint(base,a),bc=paint(canvas.createCanvas(base.width,base.height),b);
@@ -107,5 +107,26 @@ const flatten=(image)=>image.ops.flatMap(o=>o.image?.ops?[o,...flatten(o.image)]
       paint(canvas.createCanvas(base.width,base.height),offline,false);
     }
   }
-  console.log(JSON.stringify({dividers:'six equally spaced dividers visible over the lens',background:'continuous shared image',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'flat clip without wrap',fallback:'no image/no gradient',device:'not tested'}));
+  // Verify against the actual polygon used by the widget mask.
+  for(const width of [329,364,402,715])for(const [day,hour] of [[6,0],[8,12],[12,0],[12,12],[12,23]]){
+    const big=width===715,height=({329:155,364:170,402:188,715:332})[width];
+    const model=await render(host,options(new Date(2026,11,day,hour),[],{
+      displaySize:{width,height,family:big?'systemExtraLarge':'systemMedium'},widgetFamily:big?'extraLarge':'medium'}));
+    const lenses=model.image.ops.filter(op=>op.type==='titleGlass'&&!op.role);
+    assert.equal(lenses.length,1,'no extra glass on unselected days');
+    const lens=lenses[0],points=lens.path.slice(0,-1),mask=model.image.outerClip.slice(0,130);
+    for(const [,x,y] of points){
+      const i=mask.findIndex(p=>p[2]>=y);
+      assert(i>0);
+      const [,a,b]=mask[i-1],[,u,v]=mask[i],edge=a+(u-a)*(y-b)/(v-b);
+      assert(Math.min(x,1092-x)>=edge-1e-6,JSON.stringify({width,day,hour,x,y,edge}));
+    }
+    for(const side of [1,-1]){
+      const end=Math.max(...points.map(([,x])=>side*x));
+      const near=points.filter(([,x])=>end-side*x<Math.min(lens.rect.width/4,8));
+      assert(new Set(near.map(p=>p[1])).size>8,'curved outer end');
+      assert(new Set(near.map(p=>p[2])).size>8,'arc has vertical extent');
+    }
+  }
+  console.log(JSON.stringify({dividers:'six equally spaced dividers visible over the lens',background:'continuous shared image',scenes:times.length,geometry:'preserved',glyphs:'unchanged after lens',endOfWeek:'rounded without wrap',fallback:'no image/no gradient',device:'not tested'}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
