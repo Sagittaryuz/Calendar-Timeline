@@ -227,10 +227,11 @@ function replayWeekdayShade(ctx,{x,y,width,height},transition=.77,opaque=false){
   ctx.restore();
 }
 
+const weekdayMidpoints=new WeakMap();
 export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
   prepareWeekEdgeAlignment(ctx,headers,width);
   const blocks=headers.map(op=>{
-    const plan=headerPlan(ctx,op);
+    const plan=twoRowHeaderPlan(ctx,op,false);
     return unionHeaderBounds([plan.word.bounds,plan.number.bounds,plan.weather.bounds]);
   });
   // On iPhone use the same measured row block that is actually painted.
@@ -245,6 +246,7 @@ export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
       return Number.isFinite(gap)&&gap>=width?[{x:(left.right+right.left-width)/2,y,width,height}]:[];
     });
   }
+  for(const op of headers)weekdayMidpoints.set(op,y+height/2);
   const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
   return Array.from({length:6},(_,i)=>({x:shared.weekFrameLeft+step*(i+1)-width/2,y,width,height}));
 }
@@ -691,7 +693,7 @@ function equalWeekTitleLeft(ctx,op,cache){
   }
   return result[headerSlotIndex(op)];
 }
-function twoRowHeaderPlan(ctx,op){
+function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   ctx.save();
   const s=op.shared;let cache=headerMeasureCache.get(s);if(!cache){cache=new Map();headerMeasureCache.set(s,cache)}
   const word=headerTextBounds(ctx,op.word,op.word.text,cache),number=headerTextBounds(ctx,op.number,op.number.text,cache),weather=headerWeatherBounds(ctx,op,cache),numberInk=headerInkBounds(ctx,op.number,cache);
@@ -720,11 +722,28 @@ function twoRowHeaderPlan(ctx,op){
   }
   const temperature=op.weather.ops.find(o=>o.type==='text');
   const row2=unionHeaderBounds([...s.temperatures.map(t=>headerTextBounds(ctx,temperature,t,cache)),...s.icons.filter(Boolean)]);
-  const height=rowHeight+s.gap+row2.bottom-row2.top,top=op.frame.y+(op.frame.height-height)/2,center=op.frame.x+op.frame.width/2,alignment=headerAlignment(op);
+  const height=rowHeight+s.gap+row2.bottom-row2.top,center=op.frame.x+op.frame.width/2,alignment=headerAlignment(op);
+  let top=op.frame.y+(op.frame.height-height)/2;
   // Negative native DrawContext anchors can suppress the whole glyph. Keep
   // the requested rise wherever the original card contour has room.
   const titleAnchorFloor=op.frame.y+1-top+Math.max(word.top,number.top);
   const textY=Math.max(baseTextY+(s.titleOffsetY??0),titleAnchorFloor);
+  // Measure ink relative to each draw anchor. Keep the rule on its original
+  // line boxes so repeated paints cannot move it along with the labels.
+  const midpoint=weekdayMidpoints.get(op);
+  if(alignToDivider&&Number.isFinite(midpoint)){
+    const weatherY=rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
+    const ink=[
+      [headerInkBounds(ctx,op.word,cache),textY-word.top],
+      [numberInk,textY-number.top],
+      ...op.weather.ops.filter(t=>t.type==='text').map(t=>[headerInkBounds(ctx,t,cache),weatherY])
+    ];
+    const icon=s.icons[headerSlotIndex(op)];
+    if(icon&&icon.bottom>icon.top)ink.push([icon,weatherY]);
+    const first=Math.min(...ink.map(([box,y])=>box.top+y));
+    const last=Math.max(...ink.map(([box,y])=>box.bottom+y));
+    top=midpoint-(first+last)/2;
+  }
   const title={...unpositionedTitle,top:textY,bottom:textY+size};
   // Only the two spatial edge slots use internal edge alignment.
   const alignedX=box=>alignment==='right'?weather.right-box.right:alignment==='left'?weather.left-box.left:(weather.left+weather.right-box.left-box.right)/2;

@@ -1,3 +1,7 @@
+## Scripting 0.3.151 - Centralização vertical e cantos
+
+As duas linhas de cada dia se movem juntas pelo centro visível das divisórias fixas. A timeline volta a usar o contorno arredondado do aro como recorte.
+
 ## Scripting 0.3.150 — divisórias semanais equidistantes
 
 As seis divisórias seguem uma grade fixa de sete colunas; os dias centrais são acomodados na grade e os alinhamentos e margens externas de domingo e sábado permanecem. Limites e eixo da legenda, moldura inferior e lente são preservados. Verificação sintética em diferentes tamanhos e temperaturas, sem teste físico no iPhone.

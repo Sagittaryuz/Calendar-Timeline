@@ -298,8 +298,7 @@ function widgetVisibleContentBounds(y, height, clearance = 2) {
 }
 
 function timelineVisibleContentBounds(y, height, clearance = 2) {
-  // Chart content is bounded by the frame's rectangle; the rounded rim is
-  // decorative and must not impose a second curved content boundary.
+  // Keep chart placement full width. The final mask trims the corners.
   const frame=timelineGlassGeometry();
   if(!frame)return {left:0,right:timelineWidth()};
   return {left:Math.max(0,frame.left+clearance-CANVAS.plotLeft),
@@ -3875,11 +3874,6 @@ async function renderWidget(items, loadError) {
   for(const p of clipPoints.slice(1))clipPath.addLine(p);
   for(const p of clipPoints.slice().reverse())clipPath.addLine(new Point(CANVAS.width-p.x,p.y));
   clipPath.closeSubpath();
-  // Union the original outer contour with the lower frame rectangle. The
-  // added area stays inside the existing frame bounds and only frees its corners.
-  const frame=timelineGlassGeometry();
-  if(frame){clipPath.move(new Point(frame.left,frame.top));clipPath.addLine(new Point(frame.left,frame.bottom));
-    clipPath.addLine(new Point(frame.right,frame.bottom));clipPath.addLine(new Point(frame.right,frame.top));clipPath.closeSubpath();}
   return {...finalImage,outerClip:clipPath.commands};
 }
 
@@ -4572,11 +4566,7 @@ function drawTimelineGlassWindow(ctx, backdrop) {
   ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
     rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),atmosphere,
     canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
-  // Keep the rounded path above solely for the visible glass. The content
-  // layer uses the same frame bounds as a rectangle, including its corners.
-  const clip=new Path();clip.move(new Point(left,top));clip.addLine(new Point(right,top));
-  clip.addLine(new Point(right,bottom));clip.addLine(new Point(left,bottom));clip.closeSubpath();
-  return clip.commands;
+  return path.commands;
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
