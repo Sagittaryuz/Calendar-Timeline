@@ -1,3 +1,7 @@
+## Scripting 0.3.156 - Temperatura na Lua
+
+A Lua recupera a luz e a sombra da 0.3.154. Apenas o número da temperatura usa a escala térmica na Lua, com o contorno escuro anterior.
+
 ## Scripting 0.3.155 - Escala comum de temperatura
 
 Mínimas, máximas, núcleo do Sol, parte iluminada da Lua e horas usam o mesmo grau arredondado. A escala começa no azul claro de 0 °C (#BDE7FF), passa pelo branco de 10 °C e segue a paleta solar existente a partir de 16 °C. Sem leitura, permanecem os símbolos e as cores anteriores. O fundo mantém a escala da 0.3.154.

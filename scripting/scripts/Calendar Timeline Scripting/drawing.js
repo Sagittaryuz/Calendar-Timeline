@@ -83,8 +83,8 @@ export class DrawContext {
   strokeEllipse(rect){this.op('strokeEllipse',{rect});}
   fillPath(){this.op('fillPath',{path:this.path});this.path=[];}
   strokePath(){this.op('strokePath',{path:this.path});this.path=[];}
-  drawAstroTemperature(text,point,radius,outline,font){
-    this.op('astroTemperature',{text,point,radius,outline,font});
+  drawAstroTemperature(text,point,radius,outline,font,inkColor){
+    this.op('astroTemperature',{text,point,radius,outline,font,...(inkColor?{inkColor}:{})});
   }
   drawBirthdayIcon(point,size){this.op('birthdayIcon',{point,size});}
   drawChartText(text,rect,font,ink){
@@ -474,7 +474,7 @@ function replayAstroTemperature(ctx,op){
     ctx.fill();
   };
   if(halo)paint('#14131B',weight/2+halo);
-  paint(op.outline?'#FFF9F3':'#23170F',weight/2);
+  paint(op.inkColor??(op.outline?'#FFF9F3':'#23170F'),weight/2);
   ctx.restore();
 }
 

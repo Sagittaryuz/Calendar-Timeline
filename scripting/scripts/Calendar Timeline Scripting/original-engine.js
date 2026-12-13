@@ -7825,7 +7825,7 @@ function timelineAstroPalette(temperature, moon) {
   const heat = temperature == null ? 0.40 : Math.max(0, Math.min(1, (temperature - 12) / 26));
   if (moon) {
     return {
-      light: readingColor(temperature) ?? interpolateHexColor("#E7F2FF", "#FFF1DE", heat),
+      light: interpolateHexColor("#E7F2FF", "#FFF1DE", heat),
       shadow: interpolateHexColor("#232F42", "#3D342F", heat),
     };
   }
@@ -7870,7 +7870,8 @@ function drawTimelineAstro(ctx, tick, eclipse, sample, boundaryMoon = false) {
 
   if (temperature != null) {
     ctx.drawAstroTemperature(Math.round(temperature) + "°", new Point(centerX, centerY),
-      size / 2, moon || showEclipse, new Font("SFMono-Bold", hourLegendFontSize()));
+      size / 2, moon || showEclipse, new Font("SFMono-Bold", hourLegendFontSize()),
+      moon ? readingColor(temperature) : undefined);
   }
 }
 

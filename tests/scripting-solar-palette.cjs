@@ -47,7 +47,8 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
   assert(fallback.solarTest.ticks.every(o=>o.legend==='FFD000'));
   const prior=require('node:child_process').execFileSync('git',['show','33ffe0f:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
   const instrument=src=>compile(src.replace('return {temporal:', 'return {palette:timelineAstroPalette,astro:drawTimelineAstro,temporal:'));
-  const old=instrument(prior),next=instrument(raw);
+  const published=require('node:child_process').execFileSync('git',['show','8192fbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
+  const old=instrument(prior),next=instrument(raw),last=instrument(published);
   const {d}=await fixture();
   const cases=[[-3,'BDE7FF'],[0,'BDE7FF'],[5,'DEF3FF'],[10,'FFFFFF'],[16,'FFF1C0'],[22,'FFE77A'],[26,'FFD140'],[29.7,'FF8008'],[34,'FF3D19'],[37,'F21B19'],[41,'F21B19'],[null,null]];
   for(const [value,expected] of cases){
@@ -66,6 +67,16 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
     assert.equal(dates(b).length,2);
     const geometry=ops=>ops.map(o=>[o.text,o.rect,o.point,o.state.font]);
     for(const read of [dates,labels])assert.deepEqual(geometry(read(a)),geometry(read(b)));
+    const astro=(model,hour,eclipse=null)=>{
+      const ctx=new d.DrawContext();
+      model.astro(ctx,new Date(2026,11,9,hour),eclipse,{temperature:value});
+      return ctx.ops;
+    };
+    const moon=astro(b,22),original=astro(a,22);
+    const body=ops=>ops.filter(o=>o.type!=='astroTemperature');
+    assert.deepEqual(body(moon),body(original),'moon matches 0.3.154');
+    const eclipse={type:'lunar',position:0.3,magnitude:0.8};
+    assert.deepEqual(body(astro(b,22,eclipse)),body(astro(a,22,eclipse)),'lunar eclipse unchanged');
     if(expected===null){
       assert.deepEqual(labels(b),labels(a));assert.deepEqual(dates(b),dates(a));
       assert(!flatten(b.image).some(o=>o.type==='astroTemperature'));
@@ -76,11 +87,21 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
     const byHour=new Map(labels(b).map(o=>[o.text,o.state.text.hex]));
     assert(byHour.has('0h')&&byHour.has('12h')&&byHour.has('22h'));
     for(const color of byHour.values())assert.equal(color.toUpperCase(),expected);
-    for(const hour of [12,22]){
-      const ctx=new d.DrawContext();
-      b.astro(ctx,new Date(2026,11,9,hour),null,{temperature:value});
-      assert(ctx.ops.some(o=>o.type==='astroTemperature'));
-      assert(ctx.ops.some(o=>o.type.startsWith('fill')&&o.state.fill.hex.toUpperCase()===expected),String([value,hour,expected]));
+    assert(astro(b,12).some(o=>o.type.startsWith('fill')&&o.state.fill.hex.toUpperCase()===expected));
+    const glyph=moon.find(o=>o.type==='astroTemperature');
+    const strokes=[];
+    const spy=new Proxy({stroke(){strokes.push(this.strokeStyle.toUpperCase())}},{get:(t,k)=>t[k]??(()=>{})});
+    d.replay(spy,[glyph],1092,510,1092,510,()=>null);
+    assert.deepEqual(strokes,['#14131B','#'+expected],'dark halo followed by temperature digits');
+    if(value===0||value===37){
+      const prev=await last(host,config);
+      assert.deepEqual(astro(b,12),astro(prev,12));
+      assert.deepEqual(labels(b),labels(prev));assert.deepEqual(dates(b),dates(prev));
+      for(const phase of ['new','full','waxing-crescent']){
+        const forced=source=>instrument(source.replace('function predominantMoonPhaseForNight(date) {',
+          "function predominantMoonPhaseForNight(date) {return {phase:'"+phase+"',illumination:"+({new:0,full:1,'waxing-crescent':.03})[phase]+"};"));
+        assert.deepEqual(body(astro(await forced(raw)(host,config),22)),body(astro(await forced(prior)(host,config),22)),phase);
+      }
     }
   }
   console.log('PASS: 12 temperature cases across daily extrema, sun, moon and all hour labels including midnight. Background and geometry match 0.3.154.');
