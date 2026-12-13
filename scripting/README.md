@@ -1,3 +1,7 @@
+## Scripting 0.3.161 - Gradação fria
+
+O branco fica em 20 °C. Aos 19 °C já aparece azul claro, que se intensifica gradualmente até a cor original de 0 °C. Acima de 20 °C a escala permanece igual à da 0.3.160.
+
 ## Scripting 0.3.160 - Escala de temperatura
 
 Do azul claro em 0 °C, a escala chega ao branco em 18 °C e permanece branca até 20 °C. O amarelo aumenta gradualmente até reencontrar a paleta anterior em 26 °C. O brilho usa as mesmas cores com precisão fracionária.

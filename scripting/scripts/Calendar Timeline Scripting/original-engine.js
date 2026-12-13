@@ -139,7 +139,7 @@ const SETTINGS = {
 
 // One absolute Celsius scale: no special hue just because it is noon.
 const SOLAR_TEMPERATURE_STOPS = [
-  [0, "#BDE7FF"], [10, "#E6F6FF"], [18, "#FFFFFF"], [20, "#FFFFFF"],
+  [0, "#BDE7FF"], [17, "#E2F4FF"], [18, "#E7F6FF"], [19, "#EFF9FF"], [20, "#FFFFFF"],
   [21, "#FFF9E8"], [22, "#FFF1C8"], [26, "#FFD140"],
   [28, "#FFAD24"], [29, "#FF9412"], [30, "#FF8008"],
   [31, "#FF6907"], [32, "#FF530D"], [34, "#FF3D19"],
