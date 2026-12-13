@@ -3849,7 +3849,7 @@ async function renderWidget(items, loadError) {
     drawTimelineFallbackTints(lower);
   }
   if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
-  const lowerClip = drawTimelineGlassWindow(lower, backdrop);
+  const lowerClip = timelineContentClip();
 
   const astroTicks = weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
@@ -4563,8 +4563,7 @@ function timelineGlassGeometry() {
   const header=WIDGET_CONTENT_TOP_MARGIN
     ? weekdayHeaderBand(firstCard) : titleWindowGeometry() ?? firstCard;
   const top = header.y + header.height + scaleVertical(3);
-  // The lower rim meets the top of the hour labels; the labels are painted
-  // separately below the glass, inside the widget's outer safe area.
+  // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2;
   const bottom = legendTop - TIMELINE_OUTER_BORDER_WIDTH/2;
   const height = bottom - top;
@@ -4572,24 +4571,20 @@ function timelineGlassGeometry() {
   const right = CANVAS.width - left;
   if (height <= 0 || right <= left) return null;
 
-  const corners = fitGlassCorners(timelineGlassReferenceCorners(), right - left, height);
-  return {left,top,right,bottom,height,corners};
+  return {left,top,right,bottom,height};
 }
 
-function drawTimelineGlassWindow(ctx, backdrop) {
+function timelineContentClip() {
   const geometry=timelineGlassGeometry();
   if(!geometry)return;
-  const {left,top,right,bottom,height,corners}=geometry;
-  const path = glassFramePath(left, top, right, bottom, corners);
-  ctx.flushRects?.();
-  // Only pre-lens background raster layers are eligible; text and charts are
-  // painted afterwards and are never sampled or distorted.
-  const atmosphere=ctx.ops.filter(op=>op.type==='image'&&op.image?.native&&op.image.native!==backdrop?.native)
-    .map(op=>({native:op.image.native,rect:op.rect}));
-  ctx.ops.push({type:'titleGlass',role:'timeline',path:path.commands,
-    rect:new Rect(left,top,right-left,height),backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),atmosphere,
-    canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
-  return path.commands;
+  const {left,top,right,bottom}=geometry;
+  const clip=new Path();
+  clip.move(new Point(left,top));
+  clip.addLine(new Point(right,top));
+  clip.addLine(new Point(right,bottom));
+  clip.addLine(new Point(left,bottom));
+  clip.closeSubpath();
+  return clip.commands;
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {

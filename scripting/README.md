@@ -1,3 +1,7 @@
+## Scripting 0.3.153 - Timeline sem vidro inferior
+
+A timeline usa recorte retangular nos limites anteriores, sem aro, brilho ou refração inferior. O vidro superior e o contorno externo do widget permanecem iguais.
+
 ## Scripting 0.3.152 - Cantos de domingo e sábado
 
 O vidro superior acomoda as duas curvas na largura visível da semana e respeita a máscara externa. Os dias sem vidro continuam sem fundo adicional.
