@@ -8,7 +8,7 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
   solarY:solarLineY(), timelineY:CANVAS.timelineTop, plotLeft:CANVAS.plotLeft,
   ticks:hourTicks().filter(t=>t.getHours()>=6&&t.getHours()<=18).map(t=>({
     hour:t.getHours(), x:timeToX(t),
-    legend:daylightHourColor(t,timelineRainSourceHours(hourlyWeather)).hex,
+    legend:legendTemperatureColor(t,timelineRainSourceHours(hourlyWeather)).hex,
     sun:timelineAstroPalette(temperatureAtTimestamp(timelineRainSourceHours(hourlyWeather),+t)?.temperature,false).core,
   })),
 },temporal:`));
@@ -35,9 +35,9 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
   for(const tick of [get(12),get(16)]){
     const strip=s.strips.find(x=>x.x<=tick.x&&x.x+x.width>tick.x);
     assert.equal(strip.color,tick.sun,'Same hues in flat sections of the band and in the Sun');
-    const shade=op=>op.type==='fillRect'&&op.state?.fill?.hex===tick.legend&&op.rect.x===strip.x&&op.rect.width===strip.width;
+    const shade=op=>op.type==='fillRect'&&op.state?.fill?.hex===tick.legend&&op.rect.x===s.plotLeft+strip.x&&op.rect.width===strip.width;
     const rows=composed.filter(shade).sort((a,b)=>a.rect.y-b.rect.y);
-    assert(rows.some(o=>o.rect.y<s.timelineY)&&rows.some(o=>o.rect.y>s.timelineY+s.solarY),'Hue continues through the astro band');
+    assert(rows.some(o=>o.rect.y<s.timelineY+s.solarY)&&rows.some(o=>o.rect.y>s.timelineY+s.solarY),'Hue continues through the astro band');
     assert(rows.every(o=>o.rect.height<=1),'No solid line');
     assert(composed.some(o=>o.type==='text'&&o.text===tick.hour+'h'&&o.state?.text?.hex===tick.legend),'Rendered label matches scale');
   }
@@ -45,6 +45,45 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
   const fallback=await probe(host,options(now));
   assert(fallback.solarTest.strips.every(o=>o.night||o.color==='#FFD000'));
   assert(fallback.solarTest.ticks.every(o=>o.legend==='FFD000'));
+  const prior=require('node:child_process').execFileSync('git',['show','33ffe0f:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
+  const instrument=src=>compile(src.replace('return {temporal:', 'return {palette:timelineAstroPalette,astro:drawTimelineAstro,temporal:'));
+  const old=instrument(prior),next=instrument(raw);
+  const {d}=await fixture();
+  const cases=[[-3,'BDE7FF'],[0,'BDE7FF'],[5,'DEF3FF'],[10,'FFFFFF'],[16,'FFF1C0'],[22,'FFE77A'],[26,'FFD140'],[29.7,'FF8008'],[34,'FF3D19'],[37,'F21B19'],[41,'F21B19'],[null,null]];
+  for(const [value,expected] of cases){
+    const hours=Array.from({length:49},(_,i)=>({timestamp:+new Date(2026,11,9,i),temperature:value}));
+    const daily={'2026-12-09':{minimum:value,maximum:value,symbol:'d0'}};
+    const config=options(now,[],{hourlyWeather:{hours,daily},displaySize:{width:364,height:170,family:'systemMedium'},widgetFamily:'medium'});
+    const a=await old(host,config),b=await next(host,config);
+    const lower=m=>m.image.ops.find(o=>o.image?.outerClip).image;
+    const bg=m=>lower(m).ops.filter(o=>o.type==='fillRect');
+    assert(bg(a).length>0);
+    assert.deepEqual(bg(a),bg(b),'atmosphere untouched');
+    assert.deepEqual(a.hourLegend,b.hourLegend);
+    assert.deepEqual(a.touchSplit,b.touchSplit);
+    const labels=m=>m.image.ops.find(o=>o.image?.weekHoursMask).image.ops.filter(o=>o.type==='text');
+    const dates=m=>m.image.ops.filter(o=>o.type==='header')[3].weather.ops.filter(o=>o.type==='text');
+    assert.equal(dates(b).length,2);
+    const geometry=ops=>ops.map(o=>[o.text,o.rect,o.point,o.state.font]);
+    for(const read of [dates,labels])assert.deepEqual(geometry(read(a)),geometry(read(b)));
+    if(expected===null){
+      assert.deepEqual(labels(b),labels(a));assert.deepEqual(dates(b),dates(a));
+      assert(!flatten(b.image).some(o=>o.type==='astroTemperature'));
+      for(const moon of [true,false])assert.deepEqual(b.palette(null,moon),a.palette(null,moon));
+      continue;
+    }
+    for(const op of dates(b))assert.equal(op.state.text.hex.toUpperCase(),expected);
+    const byHour=new Map(labels(b).map(o=>[o.text,o.state.text.hex]));
+    assert(byHour.has('0h')&&byHour.has('12h')&&byHour.has('22h'));
+    for(const color of byHour.values())assert.equal(color.toUpperCase(),expected);
+    for(const hour of [12,22]){
+      const ctx=new d.DrawContext();
+      b.astro(ctx,new Date(2026,11,9,hour),null,{temperature:value});
+      assert(ctx.ops.some(o=>o.type==='astroTemperature'));
+      assert(ctx.ops.some(o=>o.type.startsWith('fill')&&o.state.fill.hex.toUpperCase()===expected),String([value,hour,expected]));
+    }
+  }
+  console.log('PASS: 12 temperature cases across daily extrema, sun, moon and all hour labels including midnight. Background and geometry match 0.3.154.');
   console.log('Solar palette verified in the rendered labels and continuous background: equal temperatures at 10h/12h/14h, strong orange at 30°C and red above 34°C.');
 })().catch(err=>{console.error(err);process.exitCode=1});
 

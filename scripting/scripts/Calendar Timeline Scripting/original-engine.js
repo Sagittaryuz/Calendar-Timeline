@@ -145,6 +145,8 @@ const SOLAR_TEMPERATURE_STOPS = [
   [35, "#FA2518"], [37, "#F21B19"],
 ];
 
+const READING_STOPS = [[0, "#BDE7FF"], [10, "#FFFFFF"], ...SOLAR_TEMPERATURE_STOPS];
+
 const THERMAL_COLOR_STOPS = [
   [15, "#1261C9"],
   [18, "#0A84FF"],
@@ -5520,11 +5522,11 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   ink.ops=[];
   ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));ink.setTextAlignedRight();
-  ink.setTextColor(new Color(SETTINGS.maximumTemperatureColor));
+  ink.setTextColor(new Color(readingColor(fields.maximumValue) ?? SETTINGS.maximumTemperatureColor));
   ink.drawTextInRect(fields.maximum,new Rect(fields.minWidth+fields.gap,20,fields.maxWidth,80));
   drawTitleWeatherIcon(ink,titleForecastForDay(date),fields.minWidth+fields.gap/2,
     20+shared.temperatureSize*0.56,scaleVertical(24));
-  ink.setTextColor(new Color(SETTINGS.minimumTemperatureColor));ink.setTextAlignedLeft();
+  ink.setTextColor(new Color(readingColor(fields.minimumValue) ?? SETTINGS.minimumTemperatureColor));ink.setTextAlignedLeft();
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
   const weather=ink.getImage();ink.ops=[];
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
@@ -7114,18 +7116,8 @@ function drawBottomHourLegend(ctx) {
     const hour = tick.getHours();
     if (hour === 0) continue;
 
-    const isDaylightHour =
-      hour >= SETTINGS.daylightStartHour &&
-      hour <= SETTINGS.daylightEndHour;
-    const isSecondaryNightHour =
-      isSecondaryNightLegendHour(hour);
-
     const labelFont = hourLegendFontForTick(tick, hourFontSize);
-    const labelColor = isSecondaryNightHour
-      ? secondaryNightLegendColor()
-      : isDaylightHour
-        ? daylightHourColor(tick, sources)
-        : Color.white();
+    const labelColor = legendTemperatureColor(tick, sources);
 
     ctx.setFont(labelFont);
     ctx.setTextColor(labelColor);
@@ -7148,6 +7140,7 @@ function drawBottomHourLegend(ctx) {
 }
 
 function drawMidnightHourOnForeground(ctx,offsetX=0,offsetY=0) {
+  const sources = timelineRainSourceHours(hourlyWeather);
   // Draw only 0h after the divider, leaving the line itself continuous.
   const height = bottomHourLegendTextHeight();
   const bottom = bottomLegendTextBottomY(dayChangeLegendCenterY(), height);
@@ -7161,11 +7154,11 @@ function drawMidnightHourOnForeground(ctx,offsetX=0,offsetY=0) {
     const axis = CANVAS.plotLeft + Math.round(x-rasterWidth/2)+rasterWidth/2;
     const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
     const rect = new Rect(local.x-offsetX,CANVAS.timelineTop+local.y-offsetY,local.width,local.height);
-    // A small glyph outline gives gray 0h contrast over the white divider.
+    // A small glyph outline gives 0h contrast over the white divider.
     ctx.setTextColor(new Color("#12141A",0.92));
     for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
       ctx.drawTextInRect("0h",new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
-    ctx.setTextColor(secondaryNightLegendColor());
+    ctx.setTextColor(legendTemperatureColor(tick, sources));
     ctx.drawTextInRect("0h",rect);
   }
 }
@@ -7806,7 +7799,17 @@ function drawWeatherEclipseIcon(
 function solarTemperatureColor(temperature) {
   const value = finiteWeatherNumber(temperature);
   if (value === null) return "#FFD000";
-  const stops = SOLAR_TEMPERATURE_STOPS;
+  return colorAtTemperature(value, SOLAR_TEMPERATURE_STOPS);
+}
+
+// Use the same rounded degree printed in the header and on the astro.
+// The atmosphere keeps its original continuous values and warm lower limit.
+function readingColor(temperature) {
+  const value=finiteWeatherNumber(temperature);
+  return value===null ? null : colorAtTemperature(Math.round(value), READING_STOPS);
+}
+
+function colorAtTemperature(value, stops) {
   if (value <= stops[0][0]) return stops[0][1];
   for (let i = 1; i < stops.length; i++) {
     const [end, hot] = stops[i];
@@ -7822,11 +7825,11 @@ function timelineAstroPalette(temperature, moon) {
   const heat = temperature == null ? 0.40 : Math.max(0, Math.min(1, (temperature - 12) / 26));
   if (moon) {
     return {
-      light: interpolateHexColor("#E7F2FF", "#FFF1DE", heat),
+      light: readingColor(temperature) ?? interpolateHexColor("#E7F2FF", "#FFF1DE", heat),
       shadow: interpolateHexColor("#232F42", "#3D342F", heat),
     };
   }
-  const core = solarTemperatureColor(temperature);
+  const core = readingColor(temperature) ?? solarTemperatureColor(null);
   return { core, rays: interpolateHexColor(core, "#681C10", 0.13) };
 }
 
@@ -10897,9 +10900,13 @@ function hourGridLineColor(tick) {
     : new Color("#3A3A3C", 0.55);
 }
 
-function daylightHourColor(tick, sources) {
-  const temperature = temperatureAtTimestamp(sources, +tick)?.temperature;
-  return new Color(solarTemperatureColor(temperature), 1);
+function legendTemperatureColor(tick, sources) {
+  const color = readingColor(temperatureAtTimestamp(sources, +tick)?.temperature);
+  if (color) return new Color(color);
+  const hour = tick.getHours();
+  if (hour === 0 || isSecondaryNightLegendHour(hour)) return secondaryNightLegendColor();
+  return hour >= SETTINGS.daylightStartHour && hour <= SETTINGS.daylightEndHour
+    ? new Color(solarTemperatureColor(null)) : Color.white();
 }
 
 function isSecondaryNightLegendHour(hour) {
@@ -12536,6 +12543,7 @@ function weekHeaderFields(date) {
   const temp=value=>{const n=finiteWeatherNumber(value);return n===null?'--º':`${Math.round(n)}º`};
   const counts=titleScheduleCountsForDay(date);
   return {headline:`${shortWeekday(date)} ${String(date.getDate()).padStart(2,'0')}`,
+    maximumValue:daily?.maximum,minimumValue:daily?.minimum,
     maximum:temp(daily?.maximum),minimum:temp(daily?.minimum),summary:`E: ${counts.events} | L: ${counts.reminders}`};
 }
 function weekHeaderStyle() {
