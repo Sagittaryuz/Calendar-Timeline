@@ -46,7 +46,7 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
   assert(fallback.solarTest.strips.every(o=>o.night||o.color==='#FFD000'));
   assert(fallback.solarTest.ticks.every(o=>o.legend==='FFD000'));
   const prior=require('node:child_process').execFileSync('git',['show','33ffe0f:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
-  const instrument=src=>compile(src.replace('return {temporal:', 'return {palette:timelineAstroPalette,astro:drawTimelineAstro,temporal:'));
+  const instrument=src=>compile(src.replace('return {temporal:', 'return {fadeEnd:CANVAS.timelineTop+upperDaylightGlowTopY()+atmosphereFeatherWidth(),palette:timelineAstroPalette,astro:drawTimelineAstro,temporal:'));
   const published=require('node:child_process').execFileSync('git',['show','8192fbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
   const old=instrument(prior),next=instrument(raw),last=instrument(published);
   const {d}=await fixture();
@@ -59,7 +59,11 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
     const lower=m=>m.image.ops.find(o=>o.image?.outerClip).image;
     const bg=m=>lower(m).ops.filter(o=>o.type==='fillRect');
     assert(bg(a).length>0);
-    assert.deepEqual(bg(a),bg(b),'atmosphere untouched');
+    const previous=bg(a);
+    const bodyRows=ops=>ops.filter(o=>o.rect.y>=Math.ceil(b.fadeEnd));
+    const expectedRows=bodyRows(previous),actualRows=bodyRows(bg(b));
+    assert.equal(actualRows.length,expectedRows.length);
+    expectedRows.forEach((row,i)=>assert.deepEqual(actualRows[i],row,'atmosphere below fade untouched'));
     assert.deepEqual(a.hourLegend,b.hourLegend);
     assert.deepEqual(a.touchSplit,b.touchSplit);
     const labels=m=>m.image.ops.find(o=>o.image?.weekHoursMask).image.ops.filter(o=>o.type==='text');
@@ -104,7 +108,7 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
       }
     }
   }
-  console.log('PASS: 12 temperature cases across daily extrema, sun, moon and all hour labels including midnight. Background and geometry match 0.3.154.');
+  console.log('PASS: 12 temperature cases across daily extrema, sun, moon and all hour labels including midnight. Solar interior matches 0.3.154.');
   console.log('Solar palette verified in the rendered labels and continuous background: equal temperatures at 10h/12h/14h, strong orange at 30°C and red above 34°C.');
 })().catch(err=>{console.error(err);process.exitCode=1});
 

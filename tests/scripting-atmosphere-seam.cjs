@@ -3,9 +3,9 @@ const cp=require('node:child_process');
 const {fixture,compile,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
 const file='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
-const before=cp.execFileSync('git',['show','143d035:'+file],{encoding:'utf8'});
+const before=cp.execFileSync('git',['show','316ebfa:'+file],{encoding:'utf8'});
 // Flush the fallback base separately to measure only the solar overlay.
-const probe=s=>compile(s.replace('if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower', 'lower.flushRects(); if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower').replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),paint:drawWidgetAtmosphere,width:timelineWidth(),weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
+const probe=s=>compile(s.replace('if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower', 'lower.flushRects(); if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower').replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fade:atmosphereFeatherWidth(),paint:drawWidgetAtmosphere,width:timelineWidth(),weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
 function layer(model,host){
  const ctx=new host.DrawContext();
  ctx.size=model.image.size;
@@ -23,30 +23,42 @@ function alpha(rect,x,y){
    makeRaster=crop=>({native:{},size:{width:crop.width,height:crop.height},pixels:crop.pixels});
  };
  const old=probe(before),next=probe(raw);
- for(const family of ['medium','large'])for(const hasBackdrop of [true,false]){
+ for(const [width,height,family] of [[329,155,'medium'],[364,170,'medium'],[402,188,'medium'],[715,332,'extraLarge']])for(const hasBackdrop of [true,false]){
    host.loadWidgetBackdrop=()=>hasBackdrop?{native:{},size:{width:1092,height:610}}:null;
    const now=new Date(2026,11,9,9,14);
-   const o=options(now,[],{widgetFamily:family});
+   const o=options(now,[],{widgetFamily:family,displaySize:{width,height,family:family==="medium"?"systemMedium":"systemExtraLarge"}});
    const b=await old(host,o),a=await next(host,o);
    assert.deepEqual(a.touchSplit.charts,b.touchSplit.charts);
    assert.equal(a.touchSplit.source,b.touchSplit.source);
 
    assert.deepEqual(a.hourLegend,b.hourLegend);
-   assert(layer(b,host).length>0,'0.3.153 shaded a fully nocturnal strip');
+   assert.equal(layer(b,host).length,0);
    assert.equal(layer(a,host).length,0,'no draw on a fully nocturnal strip');
    const lower=m=>m.image.ops.find(o=>o.image?.outerClip).image;
    assert.deepEqual(lower(a).outerClip,lower(b).outerClip);
    assert.deepEqual(a.image.ops.filter(o=>o.type==='titleGlass'),b.image.ops.filter(o=>o.type==='titleGlass'));
-   const raster=m=>lower(m).ops.find(o=>o.image?.pixels&&o.rect.y===Math.floor(m.seam.fadeStart));
+   const raster=m=>lower(m).ops.find(o=>o.image?.pixels&&o.rect.y>=Math.floor(m.seam.fadeStart));
    const original=raster(b),current=raster(a);
    assert(current&&original);
    const {nightX,x,fadeStart}=a.seam;
-   assert(alpha(original,nightX,fadeStart+15)>0);
-   assert(alpha(current,x,fadeStart)>0);
-   for(let y=fadeStart;y<original.rect.y+original.rect.height;y++){
+   const end=fadeStart+Math.ceil(a.seam.fade);
+   const full=alpha(original,x,fadeStart);
+   assert(full>0);
+   assert.equal(alpha(current,x,fadeStart),0,'first solar row is transparent');
+   let last=0;
+   for(let y=fadeStart;y<=end;y++){
+     const value=alpha(current,x,y);
+     assert(value>=last&&value-last<=Math.ceil(1.5*full/a.seam.fade)+1,'smooth rise');
      assert.equal(alpha(current,nightX,y),0);
-     assert.equal(alpha(current,x,y),alpha(original,x,y),'daytime gradient preserved');
+     last=value;
    }
+   assert.equal(last,full);
+   assert.equal(current.rect.x,original.rect.x);
+   assert.equal(current.rect.width,original.rect.width);
+   const below=layer=>layer.image.pixels.subarray((end-layer.rect.y)*layer.image.size.width*4);
+   assert.deepEqual(below(current),below(original),'all RGBA below top fade unchanged');
+   assert(!lower(a).ops.some(o=>o.type==='titleGlass'));
+   if(hasBackdrop)console.log({width,rows:end-fadeStart,alpha:[0,.5,1].map(t=>alpha(current,x,fadeStart+Math.round(t*a.seam.fade)))});
  }
- console.log('PASS: transparent night, unchanged noon and frame, medium/large with and without shared image');
+ console.log('PASS: transparent night, unchanged noon and frame, four widths with and without shared image');
 })().catch(e=>{console.error(e);process.exitCode=1});

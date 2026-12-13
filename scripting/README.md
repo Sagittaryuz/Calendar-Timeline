@@ -1,3 +1,7 @@
+## Scripting 0.3.157 - Transição superior do brilho solar
+
+O brilho solar começa transparente no topo e usa a mesma curva suave das laterais até atingir a intensidade anterior. A noite permanece sem camada adicional.
+
 ## Scripting 0.3.156 - Temperatura na Lua
 
 A Lua recupera a luz e a sombra da 0.3.154. Apenas o número da temperatura usa a escala térmica na Lua, com o contorno escuro anterior.

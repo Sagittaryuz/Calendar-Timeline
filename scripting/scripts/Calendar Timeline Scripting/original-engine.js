@@ -9287,11 +9287,12 @@ function drawWidgetAtmosphere(ctx, strips) {
   const top=panelY+upperDaylightGlowTopY();
   const peak=panelY+solarLineY()+scaleVertical(1),span=peak-top;
   if(span<=0)return;
+  const topFade=Math.min(span,atmosphereFeatherWidth());
   const fill=ctx.state.fill;
   const glowEnd=panelY+thermalBandBottomY();
   for(let y=Math.floor(top);y<glowEnd;y++){
     const height=Math.min(1,glowEnd-y),mid=y+height/2;
-    const daylight=mid<=peak ? 1
+    const daylight=mid<=peak ? thermalSmoothstep((y-top)/topFade)
       : Math.pow(Math.max(0,(glowEnd-mid)/Math.max(1,glowEnd-peak)),1.05);
     for(const strip of sun){
       const opacity=.78*daylight*strip.strength*SETTINGS.solarGlowIntensity*strip.edge;
