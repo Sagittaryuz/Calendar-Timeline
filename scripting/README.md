@@ -1,3 +1,7 @@
+## Scripting 0.3.160 - Escala de temperatura
+
+Do azul claro em 0 °C, a escala chega ao branco em 18 °C e permanece branca até 20 °C. O amarelo aumenta gradualmente até reencontrar a paleta anterior em 26 °C. O brilho usa as mesmas cores com precisão fracionária.
+
 ## Scripting 0.3.159 - Vidro superior, brilho solar e temperaturas
 
 O interior do vidro superior ganha contraste. A transição do brilho solar usa 10 unidades no topo e nas laterais. Entre 20 e 25 °C, a escala compartilhada fica próxima do branco e volta ao amarelo original em 26 °C.

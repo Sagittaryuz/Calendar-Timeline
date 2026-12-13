@@ -139,13 +139,13 @@ const SETTINGS = {
 
 // One absolute Celsius scale: no special hue just because it is noon.
 const SOLAR_TEMPERATURE_STOPS = [
-  [16, "#FFF1C0"], [20, "#FFFEFA"], [25, "#FFF9E6"], [26, "#FFD140"],
+  [0, "#BDE7FF"], [10, "#E6F6FF"], [18, "#FFFFFF"], [20, "#FFFFFF"],
+  [21, "#FFF9E8"], [22, "#FFF1C8"], [26, "#FFD140"],
   [28, "#FFAD24"], [29, "#FF9412"], [30, "#FF8008"],
   [31, "#FF6907"], [32, "#FF530D"], [34, "#FF3D19"],
   [35, "#FA2518"], [37, "#F21B19"],
 ];
 
-const READING_STOPS = [[0, "#BDE7FF"], [10, "#FFFFFF"], ...SOLAR_TEMPERATURE_STOPS];
 
 const THERMAL_COLOR_STOPS = [
   [15, "#1261C9"],
@@ -7815,10 +7815,10 @@ function solarTemperatureColor(temperature) {
 }
 
 // Use the same rounded degree printed in the header and on the astro.
-// The atmosphere keeps its original continuous values and warm lower limit.
+// The glow uses the same stops with fractional degrees.
 function readingColor(temperature) {
   const value=finiteWeatherNumber(temperature);
-  return value===null ? null : colorAtTemperature(Math.round(value), READING_STOPS);
+  return value===null ? null : solarTemperatureColor(Math.round(value));
 }
 
 function colorAtTemperature(value, stops) {
@@ -7828,7 +7828,7 @@ function colorAtTemperature(value, stops) {
     if (value > end) continue;
     const [start, cool] = stops[i - 1];
     const t = (value - start) / (end - start);
-    return interpolateHexColor(cool, hot, start === 25 && end === 26 ? thermalSmoothstep(t) : t);
+    return interpolateHexColor(cool, hot, t);
   }
   return stops[stops.length - 1][1];
 }

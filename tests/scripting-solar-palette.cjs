@@ -50,7 +50,9 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
   const published=require('node:child_process').execFileSync('git',['show','8192fbf:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'});
   const old=instrument(prior),next=instrument(raw),last=instrument(published);
   const {d}=await fixture();
-  const cases=[[-3,'BDE7FF'],[0,'BDE7FF'],[5,'DEF3FF'],[10,'FFFFFF'],[16,'FFF1C0'],[19,'FFFBEC'],[20,'FFFEFA'],[21,'FFFDF6'],[22,'FFFCF2'],[23,'FFFBEE'],[24,'FFFAEA'],[25,'FFF9E6'],[26,'FFD140'],[29.7,'FF8008'],[34,'FF3D19'],[37,'F21B19'],[41,'F21B19'],[null,null]];
+  const cases=[[-3,'BDE7FF'],[0,'BDE7FF'],[5,'D2EFFF'],[10,'E6F6FF'],[17,'FCFEFF'],
+    [18,'FFFFFF'],[19,'FFFFFF'],[20,'FFFFFF'],[20.5,'FFF9E8'],[21,'FFF9E8'],[22,'FFF1C8'],
+    [23,'FFE9A6'],[24,'FFE184'],[25,'FFD962'],[26,'FFD140'],[29.7,'FF8008'],[34,'FF3D19'],[37,'F21B19'],[41,'F21B19'],[null,null]];
   for(const [value,expected] of cases){
     const hours=Array.from({length:49},(_,i)=>({timestamp:+new Date(2026,11,9,i),temperature:value}));
     const daily={'2026-12-09':{minimum:value,maximum:value,symbol:'d0'}};
@@ -64,11 +66,17 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
     const current=noon(bg(b)),oldNoon=noon(previous);
     assert(current.length>0);
     assert.deepEqual(current.map(o=>[o.rect,o.state.fill.alpha]),oldNoon.map(o=>[o.rect,o.state.fill.alpha]));
-    if(value>=19&&value<=26)assert(current.every(o=>o.state.fill.hex.toUpperCase()===expected));
+    if(value!==null&&value<=26){
+      const glow=value===20.5?'FFFCF4':expected;
+      assert(current.every(o=>o.state.fill.hex.toUpperCase()===glow),'glow at '+value);
+    }
     if(value===25){
       for(let t=26;t<=40;t+=.25)assert.equal(b.solar(t),a.solar(t));
       const blue=t=>parseInt(b.solar(t).slice(-2),16);
-      for(let i=1;i<=100;i++)assert(blue(25+i/100)<=blue(25+(i-1)/100));
+      for(let i=1;i<=600;i++){
+        const step=blue(20+(i-1)/100)-blue(20+i/100);
+        assert(step>=0&&step<=1);
+      }
     }
     assert.deepEqual(a.hourLegend,b.hourLegend);
     assert.deepEqual(a.touchSplit,b.touchSplit);
@@ -114,7 +122,7 @@ const probe = compile(raw.replace('return {temporal:', `return { solarTest: {
       }
     }
   }
-  console.log('PASS: 18 temperature cases across daily extrema, sun, moon and all hour labels including midnight. Noon intensity and lunar drawing match 0.3.154.');
+  console.log('PASS: '+cases.length+' temperature cases across daily extrema, sun, moon and all hour labels including midnight. Noon intensity and lunar drawing match 0.3.154.');
   console.log('Solar palette verified in the rendered labels and continuous background: equal temperatures at 10h/12h/14h, strong orange at 30°C and red above 34°C.');
 })().catch(err=>{console.error(err);process.exitCode=1});
 
