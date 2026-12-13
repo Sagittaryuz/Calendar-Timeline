@@ -3444,16 +3444,16 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
             timedRowLimit - 1
           );
 
-    // Horário definido precede dia inteiro. Dentro de cada grupo, atrasados
-    // vêm primeiro; os demais seguem início/fim e empates estáveis.
+    // Priorize atrasados antes de reservar linhas ou contar excedentes.
+    // Em cada grupo, mantenha horário definido, início/fim e empates estáveis.
     const reminders = [...dayItems]
       .filter((item) => item.kind === "reminder")
       .sort(
         (a, b) =>
-          Number(a.sourceIsAllDay === true) -
-          Number(b.sourceIsAllDay === true) ||
           Number(b.isOverdue === true) -
           Number(a.isOverdue === true) ||
+          Number(a.sourceIsAllDay === true) -
+          Number(b.sourceIsAllDay === true) ||
           byTime(a, b)
       );
     if (reminderFirstRow >= timedRowLimit) {
@@ -3464,14 +3464,14 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
           reminderFirstRow + index,
           timedRowLimit - 1
         );
-        const lastTimedReminderRow = rows.reduce((last, entries, row) =>
+        // Uma vaga compartilhável acima de um atrasado não deve inverter a ordem.
+        const minimumRow = rows.reduce((first, entries, row) =>
           entries.some(existing =>
             existing.kind === "reminder" &&
-            existing.sourceIsAllDay !== true &&
-            displayDayKey(existing) === dayKey
-          ) ? row : last, -1);
-        const minimumRow = item.sourceIsAllDay === true
-          ? lastTimedReminderRow + 1 : 0;
+            displayDayKey(existing) === dayKey &&
+            ((item.isOverdue !== true && existing.isOverdue === true) ||
+             (item.sourceIsAllDay === true && existing.sourceIsAllDay !== true))
+          ) ? row + 1 : first, 0);
         // Uma linha compartilhada não consome uma posição nova. Use a
         // primeira faixa vazia para não deixar lacunas pelo índice do item.
         const firstFreeRow = rows.findIndex((entries, row) =>

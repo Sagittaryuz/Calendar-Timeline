@@ -1,3 +1,7 @@
+## Scripting 0.3.165 - Prioridade dos lembretes atrasados
+
+A seleção de cada dia reserva espaço para os lembretes atrasados antes dos demais lembretes. Dentro de cada grupo continuam valendo a preferência por horário definido, a ordem cronológica e os empates estáveis.
+
 ## Scripting 0.3.164 - Contadores por categoria
 
 Os contadores de lembretes e eventos usam retângulos opacos em verde-água e vermelho suave, com texto escuro. Aniversários mantêm a moldura multicolorida. Todos continuam na camada superior da timeline.
