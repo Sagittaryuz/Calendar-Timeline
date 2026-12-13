@@ -1,3 +1,7 @@
+## Scripting 0.3.159 - Vidro superior, brilho solar e temperaturas
+
+O interior do vidro superior ganha contraste. A transição do brilho solar usa 10 unidades no topo e nas laterais. Entre 20 e 25 °C, a escala compartilhada fica próxima do branco e volta ao amarelo original em 26 °C.
+
 ## Scripting 0.3.158 - Contadores de excedentes
 
 Os contadores de eventos, lembretes e aniversários usam retângulos opacos acima de toda a timeline. Quando falta espaço horizontal junto à meia-noite, ficam empilhados na mesma linha do gráfico.

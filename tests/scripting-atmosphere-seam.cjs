@@ -3,9 +3,9 @@ const cp=require('node:child_process');
 const {fixture,compile,raw}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
 const file='scripting/scripts/Calendar Timeline Scripting/original-engine.js';
-const before=cp.execFileSync('git',['show','316ebfa:'+file],{encoding:'utf8'});
+const before=cp.execFileSync('git',['show','6620a9e:'+file],{encoding:'utf8'});
 // Flush the fallback base separately to measure only the solar overlay.
-const probe=s=>compile(s.replace('if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower', 'lower.flushRects(); if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower').replace('return {temporal:', 'return {seam:{y:CANVAS.timelineTop,solarY:solarLineY(),x:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fade:atmosphereFeatherWidth(),paint:drawWidgetAtmosphere,width:timelineWidth(),weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
+const probe=s=>compile(s.replace('if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower', 'lower.flushRects(); if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower').replace('return {temporal:', 'return {seam:{strips:upperAtmosphereStrips(hourlyWeather),intervals:visibleDaylightIntervals(),y:CANVAS.timelineTop,solarY:solarLineY(),x:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),12)),nightX:CANVAS.plotLeft+timeToX(dateAtHour(startOfDay(windowStart),20)),fadeStart:CANVAS.timelineTop+upperDaylightGlowTopY(),fade:atmosphereFeatherWidth(),paint:drawWidgetAtmosphere,width:timelineWidth(),weekCardBottom:titleDayCardRect(titleTodayCardIndex()).y+titleDayCardRect(titleTodayCardIndex()).height},temporal:'));
 function layer(model,host){
  const ctx=new host.DrawContext();
  ctx.size=model.image.size;
@@ -42,7 +42,14 @@ function alpha(rect,x,y){
    assert(current&&original);
    const {nightX,x,fadeStart}=a.seam;
    const end=fadeStart+Math.ceil(a.seam.fade);
-   const full=alpha(original,x,fadeStart);
+   assert(Math.abs(a.seam.fade-b.seam.fade*10/22)<1e-6);
+   const full=alpha(original,x,fadeStart+Math.ceil(b.seam.fade));
+   for(const strip of a.seam.strips.filter(s=>!s.night)){
+     const mid=strip.x+strip.width/2;
+     const span=a.seam.intervals.find(i=>mid>=i.x0&&mid<=i.x1);
+     const t=Math.min(1,Math.min(mid-span.x0,span.x1-mid)/Math.min(a.seam.fade,(span.x1-span.x0)/2));
+     assert(Math.abs(strip.edge-t*t*(3-2*t))<1e-6);
+   }
    assert(full>0);
    assert.equal(alpha(current,x,fadeStart),0,'first solar row is transparent');
    let last=0;
@@ -53,10 +60,10 @@ function alpha(rect,x,y){
      last=value;
    }
    assert.equal(last,full);
-   assert.equal(current.rect.x,original.rect.x);
-   assert.equal(current.rect.width,original.rect.width);
-   const below=layer=>layer.image.pixels.subarray((end-layer.rect.y)*layer.image.size.width*4);
-   assert.deepEqual(below(current),below(original),'all RGBA below top fade unchanged');
+   for(let y=fadeStart+Math.ceil(b.seam.fade);y<original.rect.y+original.rect.height;y++){
+     assert.equal(alpha(current,x,y),alpha(original,x,y));
+     assert.equal(alpha(current,nightX,y),0);
+   }
    assert(!lower(a).ops.some(o=>o.type==='titleGlass'));
    if(hasBackdrop)console.log({width,rows:end-fadeStart,alpha:[0,.5,1].map(t=>alpha(current,x,fadeStart+Math.round(t*a.seam.fade)))});
  }

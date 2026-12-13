@@ -139,7 +139,7 @@ const SETTINGS = {
 
 // One absolute Celsius scale: no special hue just because it is noon.
 const SOLAR_TEMPERATURE_STOPS = [
-  [16, "#FFF1C0"], [22, "#FFE77A"], [26, "#FFD140"],
+  [16, "#FFF1C0"], [20, "#FFFEFA"], [25, "#FFF9E6"], [26, "#FFD140"],
   [28, "#FFAD24"], [29, "#FF9412"], [30, "#FF8008"],
   [31, "#FF6907"], [32, "#FF530D"], [34, "#FF3D19"],
   [35, "#FA2518"], [37, "#F21B19"],
@@ -7827,7 +7827,8 @@ function colorAtTemperature(value, stops) {
     const [end, hot] = stops[i];
     if (value > end) continue;
     const [start, cool] = stops[i - 1];
-    return interpolateHexColor(cool, hot, (value - start) / (end - start));
+    const t = (value - start) / (end - start);
+    return interpolateHexColor(cool, hot, start === 25 && end === 26 ? thermalSmoothstep(t) : t);
   }
   return stops[stops.length - 1][1];
 }
@@ -9255,7 +9256,7 @@ function upperDaylightGlowTopY() {
   return Math.ceil(today.y+today.height)-CANVAS.timelineTop;
 }
 
-function atmosphereFeatherWidth() { return scaleVertical(22); }
+function atmosphereFeatherWidth() { return scaleVertical(10); }
 
 function upperAtmosphereStrips(weather) {
   const width=timelineWidth(), strips=[];

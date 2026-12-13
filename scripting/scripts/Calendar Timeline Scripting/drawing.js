@@ -274,7 +274,7 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
   // rim bends a bounded copy of it. No screenshot or wallpaper access is needed.
   if(backdrop)replayContourRefraction(ctx,{path,x,y,width,height,backdrop,chromatic,atmosphere,canvasWidth,canvasHeight,role});
 
-  ctx.fillStyle='rgba(255,255,255,0.048)';
+  ctx.fillStyle='rgba(255,255,255,0.078)';
   ctx.fillRect(x,y,width,height);
   const sheen=ctx.createLinearGradient?.(x,y,x,y+height);
   if(sheen?.addColorStop){
