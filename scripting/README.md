@@ -1,3 +1,7 @@
+## Scripting 0.3.166 - Lembretes financeiros por dia
+
+Antes de reservar linhas e calcular o +n, cada dia prioriza a lista Boletos e títulos com boleto, fatura, pagar ou pagamento. Cada grupo conserva a ordem recebida, com pendências de dias anteriores anexadas pela consulta de atrasados. O atraso continua sinalizado. A API Reminder não documenta a ordem visual do Calendário.
+
 ## Scripting 0.3.165 - Prioridade dos lembretes atrasados
 
 A seleção de cada dia reserva espaço para os lembretes atrasados antes dos demais lembretes. Dentro de cada grupo continuam valendo a preferência por horário definido, a ordem cronológica e os empates estáveis.
