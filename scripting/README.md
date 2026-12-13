@@ -1,3 +1,7 @@
+## Scripting 0.3.154 - Fundo noturno da timeline
+
+Os trechos noturnos mostram o fundo original do widget. O brilho diurno se dissolve até a transparência ao amanhecer e ao anoitecer.
+
 ## Scripting 0.3.153 - Timeline sem vidro inferior
 
 A timeline usa recorte retangular nos limites anteriores, sem aro, brilho ou refração inferior. O vidro superior e o contorno externo do widget permanecem iguais.

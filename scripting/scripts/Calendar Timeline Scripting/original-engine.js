@@ -9244,7 +9244,6 @@ function upperDaylightGlowTopY() {
 }
 
 function atmosphereFeatherWidth() { return scaleVertical(22); }
-function atmosphereTopFeatherHeight() { return scaleVertical(12); }
 
 function upperAtmosphereStrips(weather) {
   const width=timelineWidth(), strips=[];
@@ -9277,33 +9276,23 @@ function upperAtmosphereStrips(weather) {
 }
 
 function drawWidgetAtmosphere(ctx, strips) {
-  // One backdrop raster, on absolute pixel rows; the panel's top is not
-  // an image edge for this layer. Draw it before the lens, icons and labels.
+  // Only daylight contributes pixels. Night reveals the underlying widget.
+  const sun=strips.filter(strip=>!strip.night&&strip.edge>0);
+  if(!sun.length)return;
   const panelY=CANVAS.timelineTop;
   const top=panelY+upperDaylightGlowTopY();
   const peak=panelY+solarLineY()+scaleVertical(1),span=peak-top;
   if(span<=0)return;
   const fill=ctx.state.fill;
-  const feather=Math.min(span,atmosphereTopFeatherHeight());
   const glowEnd=panelY+thermalBandBottomY();
   for(let y=Math.floor(top);y<glowEnd;y++){
     const height=Math.min(1,glowEnd-y),mid=y+height/2;
-    const v=Math.max(0,Math.min(1,(mid-top)/span));
-    const mask=thermalSmoothstep((mid-top)/feather);
-    // Solar fill reaches the top at full strength; the night and side fades remain.
     const daylight=mid<=peak ? 1
       : Math.pow(Math.max(0,(glowEnd-mid)/Math.max(1,glowEnd-peak)),1.05);
-    for(const strip of strips){
-      const solarMask=strip.night?0:strip.edge;
-      const solarOpacity=solarMask>0 ? .78*daylight*strip.strength*SETTINGS.solarGlowIntensity*solarMask : 0;
-      // Keep the nighttime/header surface continuous through both ends.
-      // Compose the complementary alpha once, on the same raster.
-      const nightOpacity=.26*mask*(1-v)*(1-solarMask)*(1-solarOpacity);
-      const opacity=solarOpacity+nightOpacity;
+    for(const strip of sun){
+      const opacity=.78*daylight*strip.strength*SETTINGS.solarGlowIntensity*strip.edge;
       if(opacity<=0)continue;
-      const color=solarOpacity<=0?"#030406":nightOpacity<=0?strip.color
-        :interpolateHexColor("#030406",strip.color,solarOpacity/opacity);
-      ctx.setFillColor(new Color(color,opacity));
+      ctx.setFillColor(new Color(strip.color,opacity));
       ctx.fillRect(new Rect(CANVAS.plotLeft+strip.x,y,strip.width,height));
     }
   }
