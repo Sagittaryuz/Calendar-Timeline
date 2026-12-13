@@ -1,3 +1,7 @@
+## Scripting 0.3.163 - Faixas de fim de semana na timeline
+
+As faixas de 9% de opacidade passam do cabeçalho para a área dos gráficos, acima do brilho solar e abaixo dos compromissos. Cada cor acompanha o respectivo dia até a meia-noite local, inclusive à noite.
+
 ## Scripting 0.3.162 - Fim de semana
 
 O sábado usa o turquesa do anel de calorias. Os quadros de domingo e sábado recebem a cor do dia com 9% de opacidade atrás do vidro, das divisórias e das duas linhas.
