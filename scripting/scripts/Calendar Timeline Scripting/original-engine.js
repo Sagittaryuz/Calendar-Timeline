@@ -3870,6 +3870,18 @@ async function renderWidget(items, loadError) {
   if(weekdayRules)hours.weekHoursMask={headers:weekdayRules.headers,dividerWidth:weekdayRules.width,offsetX:CANVAS.plotLeft};
   contentCtx.drawImageInRect(hours,timelineRect);
 
+  // Keep both the backing and the count above chart titles, markers and hours.
+  const badges = lowerClip && !loadError ? items.filter(item => item.isOverflow) : [];
+  if (badges.length) {
+    const overlay = new DrawContext();
+    overlay.size = hourCtx.size;
+    overlay.opaque = false;
+    overlay.respectScreenScale = false;
+    for (const item of badges) drawTimelineOverflowBadgeSurface(overlay, item);
+    for (const item of badges) drawTimelineOverflowBadgeText(overlay, item);
+    contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
+  }
+
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
   const clipPath=new Path();clipPath.move(clipPoints[0]);
@@ -8720,8 +8732,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
     const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
     for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");
-    const overflowBadges = items.filter(item => item.isOverflow);
-    for (const item of overflowBadges) drawTimelineOverflowBadgeSurface(foreground, item);
     for(const item of timelineItemsStartingToday(birthdays)){
       paintBirthday(todayLabels,item,"content");
       titleGroups.push({item,ops:todayLabels.ops.splice(0)});
@@ -8730,8 +8740,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
     // Among today's titles the earlier start is painted last.
     foreground.flushRects();
     for(const group of todayTimelineTitlePaintOrder(titleGroups))foreground.ops.push(...group.ops);
-    // Badge text has its own top pass so long titles cannot hide the count.
-    for (const item of overflowBadges) drawTimelineOverflowBadgeText(foreground, item);
   }
   drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);
@@ -11734,16 +11742,18 @@ function timelineOverflowOverlay(marker, charts) {
       const labelWidth = Math.max(...marker.categories.map(badge =>
         estimatedTextWidth(badge.title, baseFont) * 1.08));
       const available = (limitRight - limitLeft - (count - 1) * badgeGap) / count;
-      const width = Math.min(Math.ceil(labelWidth + 2 * pad), available);
-      const fontSize = Math.min(baseFont, baseFont * (width - 2 * pad) / labelWidth);
-      // Keep the whole group on its civil-day side. Suppress it only when
-      // that side is too narrow to show all its labels legibly.
-      if (fontSize < baseFont * 0.48) continue;
-      const left = limitRight - count * width - (count - 1) * badgeGap;
+      // Stack only when the horizontal group would disappear at midnight.
+      const stack = count > 1 && available < labelWidth * 0.48 + 2 * pad;
+      const width = Math.min(Math.ceil(labelWidth + 2 * pad), stack ? limitRight - limitLeft : available);
+      if (width <= 2 * pad) continue;
+      const badgeHeight = stack ? (height - (count - 1)) / count : height;
+      const fontSize = Math.min(baseFont, baseFont * (width - 2 * pad) / labelWidth, badgeHeight);
+      const left = stack ? limitRight - width : limitRight - count * width - (count - 1) * badgeGap;
       best = marker.categories.map((badge, index) => {
-        const x = left + index * (width + badgeGap);
+        const x = stack ? left : left + index * (width + badgeGap);
+        const y = stack ? top + index * (badgeHeight + 1) : top;
         return {...badge, gridRow:item.gridRow, isOverlay:true, markerX:x, fontSize,
-          badgeRect:new Rect(x, top, width, height)};
+          badgeRect:new Rect(x, y, width, badgeHeight)};
       });
       anchorRight = visibleRight;
     }
@@ -11755,8 +11765,9 @@ function drawTimelineOverflowBadgeSurface(ctx, item) {
   const rect = item.badgeRect;
   const birthday = item.category === "A";
   if (birthday) {
-    ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), rect.height / 2, rect.width / 2),
-      Math.min(scaleVertical(3), rect.width / 4), "birthday-chart");
+    ctx.setFillColor(new Color("#FFFFFF"));
+    ctx.fillRect(rect);
+    ctx.drawRainbowFrame(rect, 0, Math.min(scaleVertical(3), rect.width / 4, rect.height / 10), "birthday-overflow");
   } else {
     drawTimelineBar(ctx, rect, new Color(item.colorRuns[0].color), item);
   }
@@ -11980,8 +11991,13 @@ function drawTimelineBar(ctx, rect, color, item) {
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=timelineChartSurface(source,item.isOverflow?0.40:running?0.36:0.31);
   if(item.isOverflow) {
-    const bands=item.colorRuns.map(run=>({count:run.count,fill:new Color(timelineChartSurface(run.color,0.40),0.88)}));
-    ctx.drawTranslucentChart(rect,radius,bands);
+    const bands=item.colorRuns.map(run=>({count:run.count,fill:new Color(timelineChartSurface(run.color,0.40))}));
+    // Seal antialiased seams between adjacent calendar colors.
+    if (bands.length > 1) {
+      ctx.setFillColor(bands[0].fill);
+      ctx.fillRect(rect);
+    }
+    ctx.drawTranslucentChart(rect,0,bands);
   } else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);

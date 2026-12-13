@@ -1,3 +1,7 @@
+## Scripting 0.3.158 - Contadores de excedentes
+
+Os contadores de eventos, lembretes e aniversários usam retângulos opacos acima de toda a timeline. Quando falta espaço horizontal junto à meia-noite, ficam empilhados na mesma linha do gráfico.
+
 ## Scripting 0.3.157 - Transição superior do brilho solar
 
 O brilho solar começa transparente no topo e usa a mesma curva suave das laterais até atingir a intensidade anterior. A noite permanece sem camada adicional.
