@@ -1,3 +1,7 @@
+## Scripting 0.3.162 - Fim de semana
+
+O sábado usa o turquesa do anel de calorias. Os quadros de domingo e sábado recebem a cor do dia com 9% de opacidade atrás do vidro, das divisórias e das duas linhas.
+
 ## Scripting 0.3.161 - Gradação fria
 
 O branco fica em 20 °C. Aos 19 °C já aparece azul claro, que se intensifica gradualmente até a cor original de 0 °C. Acima de 20 °C a escala permanece igual à da 0.3.160.

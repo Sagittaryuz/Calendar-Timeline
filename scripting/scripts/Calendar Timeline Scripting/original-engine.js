@@ -396,6 +396,9 @@ function drawTightTitleText(ctx, text, x, y, size) {
   }
 }
 
+const SUNDAY_HEADER_COLOR = "#F7114E";
+const SATURDAY_HEADER_COLOR = "#38E7E4";
+
 const TITLE_CARD_COUNT = 7;
 // Weather retains eight prior days; the header itself holds one fixed civil week.
 const WEATHER_HISTORY_DAYS = 8;
@@ -4601,6 +4604,26 @@ function timelineContentClip() {
   return clip.commands;
 }
 
+function drawWeekendBackdrops(ctx) {
+  const inset = timelineGlassSideInset();
+  const step = (CANVAS.width - 2 * inset) / TITLE_CARD_COUNT;
+  const saved = ctx.state.fill;
+  for (const [index, color] of [[0, SUNDAY_HEADER_COLOR], [6, SATURDAY_HEADER_COLOR]]) {
+    const card = titleDayCardRect(index);
+    const band = weekdayHeaderBand(card);
+    const left = Math.max(card.x, inset + index * step + (index === 6 ? weekdayDividerWidth()/2 : 0));
+    const right = Math.min(card.x + card.width, inset + (index+1) * step - (index === 0 ? weekdayDividerWidth()/2 : 0));
+    const bottom = band.y + band.height;
+    const corners = fitGlassCorners(timelineGlassReferenceCorners(), right-left, band.height, 0.30);
+    const path = glassFramePath(left, band.y, right, bottom, corners);
+    if (!fitWeekEnds(path.commands, left, right, band.y, bottom)) continue;
+    ctx.setFillColor(new Color(color, 0.09));
+    ctx.addPath(path);
+    ctx.fillPath();
+  }
+  ctx.setFillColor(saved);
+}
+
 function drawDatePanel(ctx, holidayDates, backdrop) {
   // A área do título agora é uma faixa compacta de previsão. O restante
   // do desenho continua começando no mesmo ponto e não sofre deslocamento.
@@ -4608,6 +4631,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
   // The shared widget backdrop continues behind the weekday cards.
+  drawWeekendBackdrops(ctx);
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
@@ -12193,15 +12217,15 @@ function dayBoundaryLineColor(_, __) {
 }
 
 function titleWeekdayColor(date, holidayDates) {
-  if (date.getDay() === 0) return new Color("#F7114E");
+  if (date.getDay() === 0) return new Color(SUNDAY_HEADER_COLOR);
   if (holidayDates.has(dateKey(date))) return new Color("#FFCC00");
-  if (date.getDay() === 6) return new Color("#0A84FF");
+  if (date.getDay() === 6) return new Color(SATURDAY_HEADER_COLOR);
   return Color.white();
 }
 
 function titleDayColor(date, holidayDates) {
   if (holidayDates.has(dateKey(date))) return new Color("#FFCC00");
-  if (date.getDay() === 6) return new Color("#0A84FF");
+  if (date.getDay() === 6) return new Color(SATURDAY_HEADER_COLOR);
   if (date.getDay() === 0) return new Color("#FF453A");
   return Color.white();
 }
