@@ -1,3 +1,7 @@
+## Scripting 0.3.164 - Contadores por categoria
+
+Os contadores de lembretes e eventos usam retângulos opacos em verde-água e vermelho suave, com texto escuro. Aniversários mantêm a moldura multicolorida. Todos continuam na camada superior da timeline.
+
 ## Scripting 0.3.163 - Faixas de fim de semana na timeline
 
 As faixas de 9% de opacidade passam do cabeçalho para a área dos gráficos, acima do brilho solar e abaixo dos compromissos. Cada cor acompanha o respectivo dia até a meia-noite local, inclusive à noite.

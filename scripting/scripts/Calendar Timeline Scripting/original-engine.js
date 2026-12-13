@@ -11792,7 +11792,8 @@ function drawTimelineOverflowBadgeSurface(ctx, item) {
     ctx.fillRect(rect);
     ctx.drawRainbowFrame(rect, 0, Math.min(scaleVertical(3), rect.width / 4, rect.height / 10), "birthday-overflow");
   } else {
-    drawTimelineBar(ctx, rect, new Color(item.colorRuns[0].color), item);
+    ctx.setFillColor(new Color(item.category === "L" ? "#20B7A5" : "#FF8989"));
+    ctx.fillRect(rect);
   }
 }
 
@@ -11804,7 +11805,7 @@ function drawTimelineOverflowBadgeText(ctx, item) {
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
     Font.mediumSystemFont(item.fontSize),
-    {color:birthday ? "#334155" : "#FFFFFF", singleLine:true});
+    {color:birthday ? "#334155" : "#11151C", singleLine:true});
 }
 
 function visibleTimelineChartTitle(title) {
@@ -12012,16 +12013,8 @@ function drawTimelineBar(ctx, rect, color, item) {
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
-  const surface=timelineChartSurface(source,item.isOverflow?0.40:running?0.36:0.31);
-  if(item.isOverflow) {
-    const bands=item.colorRuns.map(run=>({count:run.count,fill:new Color(timelineChartSurface(run.color,0.40))}));
-    // Seal antialiased seams between adjacent calendar colors.
-    if (bands.length > 1) {
-      ctx.setFillColor(bands[0].fill);
-      ctx.fillRect(rect);
-    }
-    ctx.drawTranslucentChart(rect,0,bands);
-  } else fillRoundedRect(ctx,rect,radius,new Color(surface));
+  const surface=timelineChartSurface(source,running?0.36:0.31);
+  fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
   const inset=Math.min(scaleVertical(3),rect.width*.12);

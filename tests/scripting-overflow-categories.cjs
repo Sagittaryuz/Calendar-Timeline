@@ -10,10 +10,12 @@ const items=(day,e,l,a)=>[
  ...Array.from({length:l},(_,i)=>({kind:'reminder',identifier:'l'+day+'-'+i,title:'REMINDER '+i,start:at(day),end:at(day+1),sourceIsAllDay:true,color:'#8844EE'})),
  ...Array.from({length:a},(_,i)=>({kind:'event',identifier:'a'+day+'-'+i,title:'BIRTHDAY '+i,start:at(day),end:at(day+1),isAllDay:true,isBirthday:true,color:'#FF00FF'})),
 ];
+const lum=hex=>hex.match(/[a-f0-9]{2}/gi).map(c=>parseInt(c,16)/255)
+ .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
 (async()=>{
  const {d,host,options}=await fixture(),render=probe(raw);
- const before=probe(cp.execFileSync('git',['show','ff5fc8d:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+ const before=probe(cp.execFileSync('git',['show','609922f:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  let scenes=0;
  for(const now of [at(8),at(8,6),at(8,12),at(8,20),at(9)]){
    for(const counts of [[7,4,3],[8,0,1],[2,0,0],[6,17,12],[5,0,5]]){
@@ -29,6 +31,8 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
      const previous=old.selected.filter(i=>i.isOverflow);
      if(previous.length)assert.deepEqual(badges.map(b=>b.badgeRect),previous.map(b=>b.badgeRect));
      const ops=model.image.ops.at(-1).image.ops;
+     assert.equal(ops.filter(o=>o.type==='fillRect').length,badges.length);
+     assert(!ops.some(o=>o.type==='translucentChart'));
      assert.deepEqual(ops.slice(-badges.length).map(o=>o.text),badges.map(b=>b.title));
      badges.forEach((b,i)=>{
        const r=b.badgeRect,p=badges[i-1]?.badgeRect;
@@ -43,12 +47,13 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
          assert.equal(ink.ink.color,'#334155');
          assert(ops.some(o=>o.type==='rainbowFrame'&&o.role==='birthday-overflow'&&o.radius===0&&o.rect.x===r.x&&o.rect.y===r.y));
        }else{
-         const fill=ops.find(o=>o.type==="translucentChart"&&o.rect.x===r.x&&o.rect.y===r.y);
-         assert(fill?.radius===0&&fill.bands.every(band=>band.fill.alpha===1));
-         assert.equal(fill.bands.reduce((sum,band)=>sum+band.count,0),b.count);
+         const fill=ops.find(o=>o.type==='fillRect'&&o.rect.x===r.x&&o.rect.y===r.y);
+         assert.deepEqual(fill.rect,r);
+         assert.equal(fill.state.fill.hex,b.category==='L'?'20B7A5':'FF8989');
+         assert.equal(fill.state.fill.alpha,1);
+         assert.equal(ink.ink.color,'#11151C');
+         assert((lum(fill.state.fill.hex)+.05)/(lum(ink.ink.color)+.05)>7);
          assert.deepEqual(b.colorRuns,b.category==="E"?[{color:"#FF8800",count:1},...(b.count>1?[{color:"#2277EE",count:b.count-1}]:[])]:[{color:"#8844EE",count:b.count}]);
-         const line=ops.find(o=>o.type==="fillRect"&&o.rect.x>r.x&&o.rect.x<r.x+5&&o.rect.y>r.y&&o.rect.y<r.y+9&&o.rect.height>r.height/2&&o.rect.width<5&&(b.category==="E"?parseInt(o.state.fill.hex.slice(0,2),16)>210:parseInt(o.state.fill.hex.slice(4,6),16)>210));
-         assert(line, "The left accent follows the earliest hidden item");
        }
      });
      scenes++;
@@ -92,6 +97,7 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
    }
    assert.deepEqual(replay('#FFFFFF'),replay('#000000'));
  }
+ console.log('Contrast L/E:', ['20B7A5','FF8989'].map(c=>((lum(c)+.05)/(lum('11151C')+.05)).toFixed(2)));
  // A rolling window shows separate counts for each date, never across midnight.
  const both=await render(host,options(at(8,12),[...items(8,7,4,3),...items(9,0,8,2)]));
  const today=both.selected.filter(i=>i.isOverflow&&+i.overflowDayStart===+at(8));
