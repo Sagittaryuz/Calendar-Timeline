@@ -3616,10 +3616,10 @@ function timelineItemVisualFootprint(item) {
   const contentLeft = item.kind !== "reminder" && Number.isFinite(badgeRight)
     ? Math.max(left, badgeRight + scaleVertical(4))
     : left;
-  const reminderMarkerDiameter = item.kind === "reminder" ? timelineChartTitleFontSize(item) : 0;
+  const reminderMarkerDiameter = item.kind === "reminder" ? reminderTitleFontSize() : 0;
   const titleX = contentLeft + 7 + reminderMarkerDiameter +
     (item.kind === "reminder" ? 5 : 0);
-  const titleSize = isCompactMode()
+  const titleSize = item.kind === "reminder" ? reminderTitleFontSize() : isCompactMode()
     ? compactTimelineFontSize(item.layoutRows === 5 ? 23 : 22)
     : scaleFontSize(item.layoutRows === 5 ? 30 : 28);
   const title = reminderPriorityPrefix(item) +
@@ -4638,6 +4638,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
+  const rainCap=timelineRainGlyphCap();
   for (let index = 0; index < cardCount; index++) {
     const date = addDays(firstDay, index);
     const card = titleDayCardRect(index);
@@ -4649,7 +4650,8 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
       ctx,
       date,
       card,
-      index
+      index,
+      rainCap
     );
   }
   // Paint after the glass so a rule remains visible when the window crosses it.
@@ -5546,7 +5548,7 @@ function drawCurrentDayFrame(ctx) {
   );
 }
 
-function drawTitleDayCard(ctx,date,card,slotIndex) {
+function drawTitleDayCard(ctx,date,card,slotIndex,rainCap) {
   const fields=weekHeaderLayout(date,card),shared=weekHeaderStyle();
   const ink=new DrawContext();ink.size=new Size(CANVAS.width,CANVAS.height);ink.opaque=false;ink.respectScreenScale=false;
   const text=(value,font,color,width)=>{
@@ -5569,8 +5571,8 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
   const weather=ink.getImage();ink.ops=[];
   const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
-  const rainHeight=Math.max(iconSize*0.65,23);
-  drawTitleRain(ink,date,shared.weekFrameLeft+(slotIndex+0.5)*step,rainHeight,step);
+  const rainHeight=rainCap.rowHeight;
+  drawTitleRain(ink,date,shared.weekFrameLeft+(slotIndex+0.5)*step,rainCap,step);
   const rain={ops:ink.getImage().ops,height:rainHeight};
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
@@ -5671,7 +5673,8 @@ function titleForecastForDay(date) {
     : null;
 }
 
-function drawTitleRain(ctx, date, centerX, maxHeight, step) {
+function drawTitleRain(ctx, date, centerX, cap, step) {
+  const maxHeight=cap.height;
   const day = startOfDay(date), next = addDays(day, 1);
   const peaks = [0, 0, 0, 0, 0];
   for (const hour of hourlyWeather?.hours ?? []) {
@@ -5687,9 +5690,9 @@ function drawTitleRain(ctx, date, centerX, maxHeight, step) {
   peaks.forEach((peak, slot) => {
     if (peak < SETTINGS.rainEvidenceMinMM) return;
     const height = maxHeight * (2 + Math.sqrt(thermalRainBarFraction(peak))) / 3;
-    const width = height * 0.68;
+    const width = Math.min(cap.width,height * 0.68);
     const x = centerX + (slot - 2) * step * 0.18;
-    drawRainDropStack(ctx, new Rect(x - width / 2, maxHeight - height, width, height),
+    drawRainDropStack(ctx, new Rect(x - width / 2, cap.rowHeight - height, width, height),
       new Color(SETTINGS.rainLineColor, 1));
   });
 }
@@ -6053,23 +6056,31 @@ function timelineRainScaleTopY() {
   return scaleVertical(52.6);
 }
 
+function timelineRainStrokeWidth() {
+  const hourWidth=Math.abs(timeToX(new Date(+windowStart+3600000))-timeToX(windowStart));
+  return Math.min(isCompactMode()?5:8,Math.max(2,hourWidth/4*.88));
+}
+
+function timelineRainGlyphCap() {
+  const w=timelineRainStrokeWidth(), nominal=w*1.55;
+  // This limit follows the same recipe as the lower glyphs, not the full
+  // column. With visible rain, never exceed its largest individual drop.
+  const source=timelineRainSourceHours(hourlyWeather);
+  if(!source.some(h=>+h.timestamp>=+windowStart&&+h.timestamp<=+windowEnd))return {height:nominal,width:w,rowHeight:nominal};
+  const sizes=thermalRainEntries(source).filter(e=>e.amount>=SETTINGS.rainEvidenceMinMM)
+    .filter(e=>{const x=timeToX(new Date(e.timestamp));return x>=-w&&x<=timelineWidth()+w})
+    .map(e=>rainDropStackMetrics(w,thermalRainBarHeight(e.amount,timelineRainScaleTopY(),thermalBandBottomY())));
+  if(!sizes.length)return {height:nominal,width:w,rowHeight:nominal};
+  return {height:Math.min(nominal,Math.max(...sizes.map(x=>x.dropHeight))),
+    width:Math.max(...sizes.map(x=>2*x.halfWidth)),rowHeight:nominal};
+}
+
 function drawThermalRainBars(ctx, sourceHours, graphTop, graphBottom, downwardOrigin = null,
   resolveTarget = () => ctx) {
   const rainEntries = thermalRainEntries(sourceHours);
   if (!rainEntries.length) return;
 
-  // Em janelas longas, preserve a separação entre os horários de chuva.
-  const hourWidth = Math.abs(
-    timeToX(
-      new Date(windowStart.getTime() + 60 * 60 * 1000)
-    ) - timeToX(windowStart)
-  );
-  const quarterWidth = hourWidth / 4;
-  const requestedBarWidth = isCompactMode() ? 5 : 8;
-  const barWidth = Math.min(
-    requestedBarWidth,
-    Math.max(2, quarterWidth * 0.88)
-  );
+  const barWidth=timelineRainStrokeWidth();
 
   for (const entry of rainEntries) {
     // A altura representa volume real, não a posição relativa dentro
@@ -6346,13 +6357,16 @@ function drawRainCountdown(ctx, layout) {
 }
 
 // A fileira parte da mesma origem e termina na altura da antiga barra.
+function rainDropStackMetrics(width,height) {
+  const idealHeight=width*1.55,gap=Math.min(3,width*.42);
+  const count=Math.max(1,Math.round((height+gap)/(idealHeight+gap)));
+  const dropHeight=(height-(count-1)*gap)/count;
+  return {count,gap,dropHeight,halfWidth:Math.min(width,dropHeight*.69)/2};
+}
+
 function drawRainDropStack(ctx, rect, fillColor) {
   if (!(rect.width > 0 && rect.height > 0)) return;
-  const idealHeight = rect.width * 1.55;
-  const gap = Math.min(3, rect.width * 0.42);
-  const count = Math.max(1, Math.round((rect.height + gap) / (idealHeight + gap)));
-  const dropHeight = (rect.height - (count - 1) * gap) / count;
-  const halfWidth = Math.min(rect.width, dropHeight * 0.69) / 2;
+  const {count,gap,dropHeight,halfWidth}=rainDropStackMetrics(rect.width,rect.height);
   const center = rect.x + rect.width / 2;
   const path = new Path();
 
@@ -11858,6 +11872,8 @@ function timelineChartTitleFontSize(item) {
     : scaleFontSize(item.layoutRows === 5 ? 29 : 28);
 }
 
+function reminderTitleFontSize(){return isCompactMode()?compactTimelineFontSize(21):scaleFontSize(29);}
+
 function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   const centerY = y + rowHeight / 2;
   const color = new Color(item.color);
@@ -11879,9 +11895,9 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
     const limit=Math.min(bounds.right,
       Number.isFinite(badgeLeft)?badgeLeft-pad:bounds.right,
       Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
-    const fontSize=timelineChartTitleFontSize(item);
+    const fontSize=reminderTitleFontSize();
     const gap=scaleVertical(6);
-    if(limit-left<=fontSize+gap)return;
+    if(limit-left<=fontSize*.72+2)return;
     const barRight=Math.min(limit,Math.max(...barSegments.map(b=>b.x+b.width)));
     const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
     const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,

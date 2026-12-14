@@ -1,3 +1,7 @@
+## Scripting 0.3.170 - Ajuste fino das gotas e lembretes
+
+As gotas dos dias respeitam o tamanho de uma gota da timeline, não o comprimento da coluna. Lembretes usam círculo vazado e fonte fixa; texto estreito recebe reticências sem ser espremido.
+
 ## Scripting 0.3.169 - Chuva e contraste da agenda
 
 As gotas ampliadas reservam pelo menos 23 unidades na terceira linha, mantendo o glifo e as cinco faixas de horário. Data e temperaturas sobem para abrir espaço. As folgas entre as três linhas são iguais pela área visível; o conjunto fica centrado na divisória e reserva a mesma altura em dias secos. Na timeline, eventos ganham fundo mais forte. Lembretes perdem o retângulo: texto branco opaco e ponto opaco na cor da lista, com diâmetro medido pela altura do texto. A divisória da virada é composta por último, sem mudar sua posição.

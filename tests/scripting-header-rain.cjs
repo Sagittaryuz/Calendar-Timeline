@@ -13,11 +13,13 @@ const hours=[
 const drops=h=>h.rain.ops.filter(o=>o.type==='fillPath'&&o.state.fill.hex==='17BAEC');
 const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
 (async()=>{
-  const {host,options,d}=await fixture(),render=compile(raw);
+  const {host,options,d}=await fixture(),render=compile(raw.replace("return {temporal:","return {testRainCap:timelineRainGlyphCap(),temporal:"));
   for(const width of [329,364,402,715]){
-    const run=async hours=>(await render(host,options(at(13,16),[],{widgetFamily:width===715?'extraLarge':'medium',
-      displaySize:{width,height:Math.round(width*.467),family:width===715?'systemExtraLarge':'systemMedium'},hourlyWeather:{daily,hours}})))
-      .image.ops.find(o=>o.type==='weekdayDividers');
+    const run=async hours=>{
+      const m=await render(host,options(at(13,16),[],{widgetFamily:width===715?'extraLarge':'medium',
+        displaySize:{width,height:Math.round(width*.467),family:width===715?'systemExtraLarge':'systemMedium'},hourlyWeather:{daily,hours}}));
+      return {...m.image.ops.find(o=>o.type==='weekdayDividers'),cap:m.testRainCap};
+    };
     const wet=await run(hours),empty=await run([]),headers=wet.headers,dry=empty.headers;
     const {createCanvas}=require('@napi-rs/canvas'),native=createCanvas(1,1).getContext('2d');
     const ctx=new Proxy(native,{get(t,k){return typeof t[k]==='function'?t[k].bind(t):t[k]},
@@ -44,11 +46,13 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
       assert(Math.abs((weatherTop-titleBottom)-(p.rain.y-weatherBottom))<1e-6);
       assert.equal(p.block.top,first);
       assert(p.rain.bottom<h.frame.y+h.frame.height);
-      assert(h.rain.height*width/1092>=4.5);
+      assert.equal(h.rain.height,wet.cap.rowHeight);
+      assert(h.rain.height<=8*1.55+1e-6);
       for(const drop of drops(h)){
         const dx=x(drop)-h.shared.weekFrameLeft-i*step;
         assert(dx>step*.1&&dx<step*.9);
-        assert(drop.path[0][2]>=-1e-6&&height(drop)<=h.rain.height+1e-6);
+        assert(drop.path[0][2]>=-1e-6&&height(drop)<=wet.cap.height+1e-6);
+        assert(2*Math.abs(drop.path[1].at(-2)-x(drop))<=wet.cap.width+1e-6);
       }
     }
     const [all,pair,early,late]=headers.map(drops);
@@ -66,7 +70,7 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
     assert.equal(x(drops(boundary.headers[0])[0]),x(all[4]));
     const rate=await run([sample(13,5,0,{rainRate:12}),sample(13,9,.2),sample(13,19,.3)]);
     assert(drops(rate.headers[0]).every((drop,i)=>Math.abs(x(drop)-x(all[i===0?1:3]))<1e-6));
-    assert.equal(height(drops(rate.headers[0])[0]),height(all[4]));
+    assert(height(drops(rate.headers[0])[0])<=rate.headers[0].rain.height);
   }
   console.log('PASS: fixed local header rain slots, midnight, peaks, cap, rate, probability only, no data and unchanged icon bounds at 329/364/402/715 pt');
 })().catch(e=>{console.error(e);process.exitCode=1});

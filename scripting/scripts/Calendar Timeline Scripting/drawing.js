@@ -484,7 +484,7 @@ function replayAstroTemperature(ctx,op){
 // Font size, title spelling, and row-center stay unchanged when this happens.
 function replayOverflowChartTitle(ctx,op,canvasWidth){
   const {rect,ink}=op,nominal=op.font??op.state.font;
-  const pad=Math.min(1.5,rect.width/8),size=Math.min(nominal.size,rect.height-2);
+  const pad=Math.min(1.5,rect.width/8),size=ink.markerColor?nominal.size:Math.min(nominal.size,rect.height-2);
   if(!(size>0)||!op.text)return;
   ctx.save();ctx.font=canvasFont({...nominal,size});ctx.textAlign="left";ctx.textBaseline="middle";
   const full=String(op.text),m=ctx.measureText(full);
@@ -492,7 +492,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
   const left=measured?-bl:0,right=measured?br:(Number.isFinite(m.width)?m.width:size*0.60*[...full].length);
   const spills=right-left>rect.width-2*pad;
-  let x=rect.x+pad-left;
+  const x=rect.x+pad-left;
   ctx.textBaseline="alphabetic";const baseline=ctx.measureText(full);ctx.textBaseline="middle";
   const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
@@ -501,17 +501,30 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const rightLimit=Number.isFinite(ink.overflowLimitX)
     ? Math.min(canvasWidth,ink.overflowLimitX) : canvasWidth;
   if(ink.markerColor){
-    // Browser and native Canvas may expose different baseline metrics.
-    // Use the alphabetic ink height (or a cap-height fallback) for the dot.
-    const extent=Number(baseline.actualBoundingBoxAscent)+Number(baseline.actualBoundingBoxDescent);
+    // A single font size and a hollow marker matched to the cap height.
+    // Do not scale narrow labels: end with an ellipsis at a grapheme boundary.
+    ctx.textBaseline="alphabetic";const cap=ctx.measureText("H");ctx.textBaseline="middle";
+    const extent=Number(cap.actualBoundingBoxAscent)+Number(cap.actualBoundingBoxDescent);
     const diameter=Math.min(rect.height,extent>0?extent:size*.73);
-    const start=rect.x+pad;
-    x+=diameter+(ink.markerGap??4);
-    if(x+left>=rightLimit-1){ctx.restore();return;}
-    ctx.globalAlpha=1;
-    ctx.fillStyle=ink.markerColor;ctx.beginPath();
-    ctx.ellipse(start+diameter/2,op.point.y,diameter/2,diameter/2,0,0,Math.PI*2);
-    ctx.fill();
+    const start=rect.x+pad,stroke=Math.min(diameter*.25,Math.max(1,size*.12));
+    if(start+diameter>=rightLimit){ctx.restore();return;}
+    ctx.globalAlpha=1;ctx.strokeStyle=ink.markerColor;ctx.lineWidth=stroke;
+    ctx.beginPath();ctx.ellipse(start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
+    ctx.stroke();
+    const textStart=start+diameter+(ink.markerGap??4),room=rightLimit-textStart-1;
+    const width=text=>{const v=ctx.measureText(text),w=Number(v.actualBoundingBoxLeft)+Number(v.actualBoundingBoxRight);return w>0?w:v.width};
+    let shown=full;
+    if(width(full)>room){
+      if(width("…")>room){ctx.restore();return;}
+      const parts=typeof Intl.Segmenter==="function"
+        ? Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(full),s=>s.segment)
+        : Array.from(full);
+      do{parts.pop();shown=parts.join("").trimEnd()+"…";}while(parts.length&&width(shown)>room);
+    }
+    const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
+    ctx.beginPath();ctx.rect(textStart,rect.y,room+1,rect.height);ctx.clip();
+    ctx.fillStyle=ink.color;ctx.fillText(shown,textStart+(Number.isFinite(offset)?offset:0),y);
+    ctx.restore();return;
   }
   const available=Math.max(0,rightLimit-x-1);
   if(Number.isFinite(ink.overflowLimitX)&&available<=0){ctx.restore();return;}
@@ -769,7 +782,7 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
       const inkHeight=(titleBottom-titleTop)+(weatherBottom-weatherTop)+rain.height;
       // Keep the enlarged stack inside the glass seam and the upper contour.
       const halfRoom=Math.min(midpoint-10,op.frame.y+op.frame.height-1-midpoint);
-      const gap=Math.max(2,Math.min(12,(2*halfRoom-inkHeight)/2));
+      const gap=Math.max(2,Math.min(12+(23-rain.height)/2,(2*halfRoom-inkHeight)/2));
       weatherShift=titleBottom+gap-weatherTop;
       const bottom=weatherBottom+weatherShift+gap+rain.height;
       top=midpoint-(titleTop+bottom)/2;

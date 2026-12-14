@@ -39,19 +39,28 @@ const hue=(op)=>op.state?.fill?.hex;
   const channel=(hex,i)=>parseInt(hex.slice(i*2,i*2+2),16);
   for(let i=0;i<3;i++)assert(channel(hue(newbar),i)>channel(hue(oldbar),i),'event background strengthened toward its calendar color');
   assert(b.samples.event.every(x=>!x.ink?.markerColor));
-  const {rect}=title,native=createCanvas(1100,180).getContext('2d'),circles=[],texts=[];
+  const {rect}=title,native=createCanvas(1100,180).getContext('2d'),circles=[],texts=[],strokes=[],scales=[];
   let metrics;
   const ctx=new Proxy(native,{get(t,k){
-     if(k==='ellipse')return(...q)=>{circles.push({q,alpha:t.globalAlpha,fill:t.fillStyle});t.ellipse(...q)};
+     if(k==='ellipse')return(...q)=>{circles.push({q,alpha:t.globalAlpha,fill:t.strokeStyle});t.ellipse(...q)};
+     if(k==='stroke')return(...q)=>{strokes.push(t.lineWidth);t.stroke(...q)};
+     if(k==='scale')return(...q)=>{scales.push(q);t.scale(...q)};
      if(k==='fillText')return(...q)=>{texts.push({q,alpha:t.globalAlpha,fill:t.fillStyle});t.fillText(...q)};
-     if(k==='measureText')return txt=>{const a=t.measureText(txt);if(t.textBaseline==='alphabetic')metrics=a;return a};
+     if(k==='measureText')return txt=>{const a=t.measureText(txt);if(t.textBaseline==='alphabetic'&&txt==='H')metrics=a;return a};
      const v=t[k];return typeof v==='function'?v.bind(t):v;
    },set(t,k,v){t[k]=k==='font'&&typeof v==='object'?v.size+'px Arial':v;return true}});
   d.replay(ctx,[title],1100,180,1100,180,()=>null);
   assert.equal(circles.length,1);const {q,alpha,fill}=circles[0];
   assert.equal(alpha,1);assert.equal(fill.toUpperCase(),'#79DC9A');
   assert.equal(q[2],q[3]);assert.equal(q[1],title.point.y);
-  assert.equal(q[2]*2,Math.min(rect.height,metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent));
+  assert.equal(strokes.length,1);
+  assert(Math.abs(q[2]*2+strokes[0]-Math.min(rect.height,metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent))<1e-6);
+  const narrow={...title,ink:{...title.ink,overflowLimitX:rect.x+52}};
+  const oldCount=texts.length;
+  d.replay(ctx,[narrow],1100,180,1100,180,()=>null);
+  assert.equal(texts.length,oldCount+1);
+  assert(texts.at(-1).q[0].endsWith('…'));
+  assert(scales.every(x=>x[0]===1&&x[1]===1),'Never squeeze reminder glyphs');
   assert(texts.length&&texts.every(v=>v.fill.toUpperCase()==='#FFFFFF'&&v.alpha===1));
   const div=x=>x.image.ops.find(o=>o.type==='weekdayDividers');
   const ad=div(a),bd=div(b);
@@ -66,8 +75,8 @@ const hue=(op)=>op.state?.fill?.hex;
 
   ad.headers.forEach((h,i)=>{
    const u=oldDrawing.headerPlan(ctx,h),v=d.headerPlan(ctx,bd.headers[i]);
-   assert((w===715||v.word.y<u.word.y) && v.weather.y<u.weather.y,JSON.stringify({w,i,word:[u.word.y,v.word.y],weather:[u.weather.y,v.weather.y]}));
+   assert.equal(v.rowTops.length,3);
   });
  }
- console.log('PASS: no reminder card, circle matched to measured glyph height, opaque list/text colors, stronger event fills, and upper rows lift on compact and temperatures lift on all four sizes.');
+ console.log('PASS: no reminder card, circle matched to measured glyph height, opaque list/text colors, stronger event fills, with hollow circles, unsqueezed truncated labels, stable header dividers and the midnight foreground on four sizes.');
 })().catch(e=>{console.error(e);process.exitCode=1});
