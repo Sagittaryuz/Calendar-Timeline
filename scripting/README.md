@@ -1156,3 +1156,7 @@ Removida a barra sob o percentual. Os cinco retângulos usam a altura visível d
 ### 0.3.179
 
 A base visível dos dígitos do percentual passa a compartilhar a mesma coordenada inferior dos cinco retângulos, independente da âncora de texto do iOS. Nenhuma mudança nas cores, fontes de previsão ou na timeline inferior.
+
+### 0.3.180
+
+O 100% usa o mesmo azul, totalmente opaco, do retângulo de maior chance. Os algarismos ficaram mais grossos, mantendo a altura e a base alinhada. O cinza de 0% e as gotas da timeline inferior não mudaram.

@@ -5783,7 +5783,7 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
   ctx.setFont(Font.blackMonospacedSystemFont(fontSize));
   ctx.setTextColor(chance === null ? new Color("#969EA9", 0.68)
     : chance === 0 ? new Color("#A6ADB9", 0.85)
-    : new Color(SETTINGS.rainLineColor, 0.52 + 0.48 * fraction));
+    : new Color(shades[shades.length - 1], 0.52 + 0.48 * fraction));
   ctx.setTextAlignedRight();
   ctx.drawTextInRect(chance === null ? "—" : `${chance}%`,
     new Rect(x, 0, width, cap.rowHeight));

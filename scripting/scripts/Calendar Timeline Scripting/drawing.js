@@ -879,8 +879,9 @@ const rainPercentPaths=[
 ];
 const rainDigitPaths=ch=>ch==='%'?rainPercentPaths:astroDigits[ch==='—'?'-':ch];
 const rainDigitAdvance=ch=>ch==='%'?7.4:ch==='—'?5:7;
+const rainDigitWeight=text=>text==='—'?1.3:1.75;
 function replayHeaderRainDigits(ctx,op){
-  const r=op.rect,scale=r.height/10.3,w=1.3*scale,pad=w/2;
+  const r=op.rect,weight=rainDigitWeight(op.text),scale=r.height/(9+weight),w=weight*scale,pad=w/2;
   ctx.save();ctx.strokeStyle=op.state.text.css();ctx.lineWidth=w;
   ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
   let offset=0;
@@ -903,7 +904,8 @@ export function headerRainRowOps(ctx,rain){
     for(const path of rainDigitPaths(ch))for(const [x] of path)right=Math.max(right,advance+x);
     advance+=rainDigitAdvance(ch);
   }
-  const inkWidth=(right+1.3)*height/10.3;
+  const weight=rainDigitWeight(label.text);
+  const inkWidth=(right+weight)*height/(9+weight);
   const left=rain.centerX-((end-start)+rain.gap+inkWidth)/2;
   return [...blocks.map(o=>({...o,rect:{...o.rect,x:left+o.rect.x-start,y:bottom-height,height}})),
     {type:'headerRainDigits',text:label.text,state:label.state,

@@ -122,7 +122,9 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     assert.deepEqual(rainLabels(headers[3]),['100%']);
 
     const label=h=>h.rain.ops.find(o=>o.type==='text');
-    assert.equal(label(headers[0]).state.text.hex,'17BAEC');
+    assert.equal(label(headers[0]).state.text.hex,shades.at(-1));
+    assert.equal(label(headers[3]).state.text.hex,dashes(headers[0]).at(-1).state.fill.hex);
+    assert.equal(label(headers[3]).state.text.alpha,1);
     assert.equal(label(headers[1]).state.text.hex,'A6ADB9');
     assert.equal(label(headers[2]).state.text.hex,'969EA9');
     assert(label(headers[0]).state.text.alpha<label(headers[3]).state.text.alpha);
