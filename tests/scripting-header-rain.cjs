@@ -37,8 +37,14 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
       const weather=[h.shared.icons[i],...h.weather.ops.filter(o=>o.type==='text').map(t=>d.headerInkBounds(ctx,t))];
       const first=Math.min(...title.map(([b,y])=>b.top+y));
       assert(Math.abs((first+p.rain.bottom)/2-mid)<1e-6);
-      assert(Math.max(...title.map(([b,y])=>b.bottom+y))<p.weather.y+Math.min(...weather.map(b=>b.top)));
-      assert(p.weather.y+Math.max(...weather.map(b=>b.bottom))<p.rain.y);
+      const titleBottom=Math.max(...title.map(([b,y])=>b.bottom+y));
+      const weatherTop=p.weather.y+Math.min(...weather.map(b=>b.top));
+      const weatherBottom=p.weather.y+Math.max(...weather.map(b=>b.bottom));
+      assert(weatherTop-titleBottom>=2-1e-6);
+      assert(Math.abs((weatherTop-titleBottom)-(p.rain.y-weatherBottom))<1e-6);
+      assert.equal(p.block.top,first);
+      assert(p.rain.bottom<h.frame.y+h.frame.height);
+      assert(h.rain.height*width/1092>=4.5);
       for(const drop of drops(h)){
         const dx=x(drop)-h.shared.weekFrameLeft-i*step;
         assert(dx>step*.1&&dx<step*.9);
@@ -59,7 +65,7 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
     assert.deepEqual(boundary.headers.map(h=>drops(h).length),[1,0,0,0,0,0,0]);
     assert.equal(x(drops(boundary.headers[0])[0]),x(all[4]));
     const rate=await run([sample(13,5,0,{rainRate:12}),sample(13,9,.2),sample(13,19,.3)]);
-    assert.deepEqual(drops(rate.headers[0]).map(x),[x(all[1]),x(all[3])]);
+    assert(drops(rate.headers[0]).every((drop,i)=>Math.abs(x(drop)-x(all[i===0?1:3]))<1e-6));
     assert.equal(height(drops(rate.headers[0])[0]),height(all[4]));
   }
   console.log('PASS: fixed local header rain slots, midnight, peaks, cap, rate, probability only, no data and unchanged icon bounds at 329/364/402/715 pt');

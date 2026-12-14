@@ -492,7 +492,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
   const left=measured?-bl:0,right=measured?br:(Number.isFinite(m.width)?m.width:size*0.60*[...full].length);
   const spills=right-left>rect.width-2*pad;
-  const x=rect.x+pad-left;
+  let x=rect.x+pad-left;
   ctx.textBaseline="alphabetic";const baseline=ctx.measureText(full);ctx.textBaseline="middle";
   const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
@@ -500,6 +500,19 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const y=op.point.y-(relative?(desc-asc)/2:0);
   const rightLimit=Number.isFinite(ink.overflowLimitX)
     ? Math.min(canvasWidth,ink.overflowLimitX) : canvasWidth;
+  if(ink.markerColor){
+    // Browser and native Canvas may expose different baseline metrics.
+    // Use the alphabetic ink height (or a cap-height fallback) for the dot.
+    const extent=Number(baseline.actualBoundingBoxAscent)+Number(baseline.actualBoundingBoxDescent);
+    const diameter=Math.min(rect.height,extent>0?extent:size*.73);
+    const start=rect.x+pad;
+    x+=diameter+(ink.markerGap??4);
+    if(x+left>=rightLimit-1){ctx.restore();return;}
+    ctx.globalAlpha=1;
+    ctx.fillStyle=ink.markerColor;ctx.beginPath();
+    ctx.ellipse(start+diameter/2,op.point.y,diameter/2,diameter/2,0,0,Math.PI*2);
+    ctx.fill();
+  }
   const available=Math.max(0,rightLimit-x-1);
   if(Number.isFinite(ink.overflowLimitX)&&available<=0){ctx.restore();return;}
   const scale=Number.isFinite(ink.overflowLimitX)&&right>available ? available/right : 1;
@@ -734,7 +747,7 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   const textY=Math.max(baseTextY+(s.titleOffsetY??0),titleAnchorFloor);
   // Measure ink relative to each draw anchor. Keep the rule on its original
   // line boxes so repeated paints cannot move it along with the labels.
-  let lift=0,rainY;
+  let weatherShift=0,rainY,inkTop;
   if(alignToDivider&&Number.isFinite(midpoint)){
     const weatherY=rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
     const ink=[
@@ -747,11 +760,20 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
     const first=Math.min(...ink.map(([box,y])=>box.top+y));
     const last=Math.max(...ink.map(([box,y])=>box.bottom+y));
     if(rain){
+      // Use the painted extents, not the text boxes, for the two equal gaps.
+      // Reserve the full rain row even on dry days so weather never moves the grid.
+      const titleTop=Math.min(...ink.slice(0,2).map(([box,y])=>box.top+y));
       const titleBottom=Math.max(...ink.slice(0,2).map(([box,y])=>box.bottom+y));
       const weatherTop=Math.min(...ink.slice(2).map(([box,y])=>box.top+y));
-      lift=Math.min(10,weatherTop-titleBottom-4);
-      const bottom=last-lift+3+rain.height;
-      top=midpoint-(first+bottom)/2;
+      const weatherBottom=Math.max(...ink.slice(2).map(([box,y])=>box.bottom+y));
+      const inkHeight=(titleBottom-titleTop)+(weatherBottom-weatherTop)+rain.height;
+      // Keep the enlarged stack inside the glass seam and the upper contour.
+      const halfRoom=Math.min(midpoint-10,op.frame.y+op.frame.height-1-midpoint);
+      const gap=Math.max(2,Math.min(12,(2*halfRoom-inkHeight)/2));
+      weatherShift=titleBottom+gap-weatherTop;
+      const bottom=weatherBottom+weatherShift+gap+rain.height;
+      top=midpoint-(titleTop+bottom)/2;
+      inkTop=top+titleTop;
       rainY=top+bottom-rain.height;
     }else top=midpoint-(first+last)/2;
   }
@@ -770,7 +792,7 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
       headerTextBounds(ctx,resized(op.number,s.titleSize),op.number.text,cache),grid.spaceAdvance+grid.wordAdvance);
     wx=target-box.left-alignedX(box);
   }
-  const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0)-lift;
+  const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0)+weatherShift;
   // Preserve the title ink anchor while keeping wide weather rows inside the
   // same frame edges; their measured widths can exceed the weekday title.
   if(op.fixedWeek&&s.weekWidth&&headerSlotIndex(op)!==0&&headerSlotIndex(op)!==6){
@@ -784,8 +806,9 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   const result={title:{x:tx,y:top,bounds:shift(title,tx,top),visualBounds:visualTitle},word:{x:tx+wordX,y:top+textY-word.top,bounds:shift(word,tx+wordX,top+textY-word.top)},number:{x:tx+numberX,y:top+textY-number.top,bounds:positionedNumber,ink:positionedInk},weather:{x:wx,y:wy,bounds:shift(weather,wx,wy)},circle,circleFilled:!!circle,spacing:{spaceAdvance,wordAdvance,numberAdvance:numberX},alignment,block:{left:Math.min(tx+title.left,wx+weather.left),right:Math.max(tx+title.right,wx+weather.right),top,bottom:top+height},rowTops:[top,top+rowHeight+s.gap+(s.weatherOffsetY??0)]};
   if(rain){
     result.rain={y:rainY,bottom:rainY+rain.height};
-    result.rowTops[1]-=lift;
+    result.rowTops[1]+=weatherShift;
     result.rowTops.push(rainY);
+    result.block.top=inkTop;
     result.block.bottom=result.rain.bottom;
   }
   ctx.restore();return result;

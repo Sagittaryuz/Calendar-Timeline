@@ -3616,11 +3616,7 @@ function timelineItemVisualFootprint(item) {
   const contentLeft = item.kind !== "reminder" && Number.isFinite(badgeRight)
     ? Math.max(left, badgeRight + scaleVertical(4))
     : left;
-  const reminderMarkerDiameter = item.kind === "reminder"
-    ? isCompactMode()
-      ? Math.max(9, compactTimelineScale() * scaleVertical(10))
-      : scaleVertical(12)
-    : 0;
+  const reminderMarkerDiameter = item.kind === "reminder" ? timelineChartTitleFontSize(item) : 0;
   const titleX = contentLeft + 7 + reminderMarkerDiameter +
     (item.kind === "reminder" ? 5 : 0);
   const titleSize = isCompactMode()
@@ -3881,6 +3877,20 @@ async function renderWidget(items, loadError) {
     contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
   }
 
+  // The change-of-day line keeps its geometry, but is composited last,
+  // after labels, weather, event cards, reminder dots, hours and overflow.
+  if(lowerClip){
+    const rules=new DrawContext();
+    rules.size=contentCtx.size;rules.opaque=false;rules.respectScreenScale=false;
+    const strokes=new DrawContext();
+    strokes.size=hourCtx.size;strokes.opaque=false;strokes.respectScreenScale=false;
+    drawTimelineDayBoundariesOnTop(strokes);
+    const marks=strokes.getImage();
+    if(marks.ops.length){
+      rules.drawImageInRect(marks,timelineRect);
+      contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
+    }
+  }
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
   const clipPath=new Path();clipPath.move(clipPoints[0]);
@@ -5559,7 +5569,7 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
   const weather=ink.getImage();ink.ops=[];
   const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
-  const rainHeight=iconSize*0.36;
+  const rainHeight=Math.max(iconSize*0.65,23);
   drawTitleRain(ink,date,shared.weekFrameLeft+(slotIndex+0.5)*step,rainHeight,step);
   const rain={ops:ink.getImage().ops,height:rainHeight};
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
@@ -8750,9 +8760,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       titleGroups
     );
   }
-  // Midnight dividers are part of the frame. Paint them over the chart
-  // bodies, but behind the weather, astros and readable chart labels.
-  drawTimelineDayBoundariesOnTop(ctx);
   const foreground = new DrawContext();
   foreground.size = new Size(timelineWidth(), timelineHeight());
   foreground.opaque = false;
@@ -11724,6 +11731,7 @@ function timelineChartSurface(source, amount) {
     return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
   };
   for(let i=0;i<6&&luminance(surface)<.04;i++)surface=interpolateHexColor(surface,"#FFFFFF",.08);
+  for(let i=0;i<12&&luminance(surface)>.175;i++)surface=interpolateHexColor(surface,"#151B24",.045);
   return surface;
 }
 
@@ -11862,6 +11870,27 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   }
 
   const barSegments = timelineItemBarSegmentsForDisplay(item);
+  if(item.kind==="reminder"){
+    const title=visibleTimelineChartTitle(reminderPriorityPrefix(item)+item.title.toLocaleUpperCase("pt-BR"));
+    if(!title)return;
+    const bounds=timelineVisibleContentBounds(barY,barHeight,4),pad=scaleVertical(8);
+    const left=Math.max(bounds.left,Math.min(...barSegments.map(b=>b.x)))+pad;
+    const badgeLeft=Number(item.overflowBadgeLeft);
+    const limit=Math.min(bounds.right,
+      Number.isFinite(badgeLeft)?badgeLeft-pad:bounds.right,
+      Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
+    const fontSize=timelineChartTitleFontSize(item);
+    const gap=scaleVertical(6);
+    if(limit-left<=fontSize+gap)return;
+    const barRight=Math.min(limit,Math.max(...barSegments.map(b=>b.x+b.width)));
+    const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
+    const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,
+      overflowRight:true,overflowLimitX:limit};
+    labelCtx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
+    const hitRight=Math.min(limit,left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
+    if(hitRight>left)recordTimelineChartRect(new Rect(left,barY,hitRight-left,barHeight));
+    return;
+  }
 
   for (const segment of barSegments) {
     const barRect = new Rect(
@@ -11885,8 +11914,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
     }
   }
 
-  const priorityPrefix = reminderPriorityPrefix(item);
-  const title = visibleTimelineChartTitle(priorityPrefix + item.title.toLocaleUpperCase("pt-BR"));
+  const title = visibleTimelineChartTitle(item.title.toLocaleUpperCase("pt-BR"));
   const textBounds = timelineVisibleContentBounds(barY, barHeight, 4);
   const visibleLeft = Math.max(
     textBounds.left,
@@ -11942,17 +11970,12 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
     : "#FFFFFF";
 
   const pad = scaleVertical(8);
-  const markerDiameter = item.kind === "reminder" ? scaleVertical(9) : 0;
   const badgeLeft = Number(item.overflowBadgeLeft),badgeRight = Number(item.overflowBadgeRight);
-  const innerLeft = Math.max(visibleLeft + pad, item.kind !== "reminder" && Number.isFinite(badgeRight) ? badgeRight + pad : 0);
+  const innerLeft = Math.max(visibleLeft + pad, Number.isFinite(badgeRight) ? badgeRight + pad : 0);
   const innerRight = Math.min(visibleRight - pad, Number.isFinite(badgeLeft) ? badgeLeft - pad : visibleRight,
     Number.isFinite(item.carryoverClipRight) ? item.carryoverClipRight : visibleRight);
   const right = innerRight - statusWidth - metadataWidth;
-  let left=innerLeft;
-  if (markerDiameter && right-left >= markerDiameter+pad*3) {
-    drawReminderMarker(ctx,left + markerDiameter/2,centerY,markerDiameter);
-    left+=markerDiameter+pad;
-  }
+  const left=innerLeft;
   const textRect=(x,width)=>new Rect(x,barY+scaleVertical(2),width,barHeight-scaleVertical(4));
   const inkStyle=emphasizedEventText
     ? {color:item.isStartingSoon?"#FFD5DA":emphasizedTextColor,overflowOutline:"#11151C"}
@@ -11965,7 +11988,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
     const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.mediumSystemFont(titleFontSize),
-      {...inkStyle,priorityPrefix,overflowRight:true});
+      {...inkStyle,overflowRight:true});
   }
 }
 
@@ -12008,19 +12031,6 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both") {
   }
 }
 
-function drawReminderMarker(ctx, centerX, centerY, diameter) {
-  ctx.setStrokeColor(Color.white());
-  ctx.setLineWidth(Math.max(1, scaleVertical(1.55)));
-  ctx.strokeEllipse(
-    new Rect(
-      centerX - diameter / 2,
-      centerY - diameter / 2,
-      diameter,
-      diameter
-    )
-  );
-}
-
 function recordTimelineChartRect(rect) {
   // Record the final painted bars, including overflow and cross-day segments.
   // Timelines use local panel coordinates; touch targets use root coordinates.
@@ -12035,7 +12045,7 @@ function drawTimelineBar(ctx, rect, color, item) {
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
-  const surface=timelineChartSurface(source,running?0.36:0.31);
+  const surface=timelineChartSurface(source,running?0.56:0.49);
   fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
