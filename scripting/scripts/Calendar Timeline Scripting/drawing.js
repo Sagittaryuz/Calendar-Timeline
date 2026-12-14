@@ -791,12 +791,26 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
     if(rain){
       const titleTop=Math.min(...ink.slice(0,2).map(([box,y])=>box.top+y));
       const titleBottom=Math.max(...ink.slice(0,2).map(([box,y])=>box.bottom+y));
-      top=paintedRows.top-titleTop;
+      // Keep the previous slot for the climate row, independent of the
+      // visible top of the weekday (digits can have a different ascent).
+      const slotTop=paintedRows.top-titleTop;
+      const [letters,anchor]=ink[0];
+      let letterTop=letters.top;
+      if(letters.metricMode==='uikit-top-box'){
+        // Zero-origin glyph bounds omit the leading above capitals. Measure
+        // capitals without the descending tail of Q against the font ascent.
+        const caps=op.word.text.replace(/Q/g,'');
+        headerTextBounds(ctx,op.word,caps,cache);
+        const m=cache.get(op.word.state.font.name+':'+size+':'+caps);
+        const leading=m.fontBoundingBoxAscent-m.actualBoundingBoxDescent;
+        if(Number.isFinite(leading)&&leading>0)letterTop+=Math.min(leading,paintedRows.top-1);
+      }
+      top=paintedRows.top-anchor-letterTop;
       inkTop=paintedRows.top;
       rainY=paintedRows.bottom-rain.height;
       // UIKit can report ink bounds smaller than the actual SwiftUI text frame.
       // Give the climate row its own slot between the complete date and rain rows.
-      const titleSafeBottom=top+Math.max(titleBottom,textY+size);
+      const titleSafeBottom=slotTop+Math.max(titleBottom,textY+size);
       const weatherInk=ink.slice(2).map(([box,y])=>({top:box.top+y-weatherY,bottom:box.bottom+y-weatherY}));
       const sourceTop=Math.min(weather.top,...weatherInk.map(box=>box.top));
       const sourceBottom=Math.max(weather.bottom,...weatherInk.map(box=>box.bottom));

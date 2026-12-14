@@ -1,3 +1,7 @@
+## Scripting 0.3.174 - Topo das letras dos dias
+
+A primeira linha usa o topo visível da palavra do dia para alinhar palavra e data ao início da divisória. A posição do clima continua calculada com a reserva anterior, sem deslocar a segunda linha, a chuva ou as divisórias.
+
 ## Scripting 0.3.173 - Nomes sem sobreposição
 
 - Títulos de eventos e lembretes usam a largura medida das letras. Quando encontram outro item na mesma faixa visual, terminam antes dele, com folga e reticências, em até 29 caracteres visíveis. A fonte e os nomes de origem não mudam.
