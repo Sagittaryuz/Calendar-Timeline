@@ -1646,6 +1646,7 @@ async function loadForecaForecast(location, credentials) {
       rainStartTimestamp: timestamp - 60 * 60 * 1000,
       temperature,
       rainChance,
+      headerRainChance: rainChanceValue,
       rainMM: Math.max(
         0,
         Number.isFinite(explicitRain) ? explicitRain : 0
@@ -1733,6 +1734,7 @@ async function loadOpenMeteoWeather(location) {
       rainStartTimestamp: timestamp - 60 * 60 * 1000,
       temperature,
       rainChance,
+      headerRainChance: rainChanceValue,
       rainMM,
       rainRate: 0,
       symbol:
@@ -1929,6 +1931,8 @@ function fuseWeatherForecasts(providers, fetchedAt) {
       (value) => Math.abs(value - rainMedian)));
     const probabilities = model.map((sample) => finiteWeatherNumber(sample.rainChance))
       .filter((value) => value !== null);
+    const headerProbabilities = model.map((sample) => finiteWeatherNumber(sample.headerRainChance))
+      .filter((value) => value !== null);
     const cloudValues = model.map((sample) => finiteWeatherNumber(sample.cloudiness))
       .filter((value) => value !== null);
     const visual = samples.foreca ?? samples["open-meteo"] ?? samples["met-norway"];
@@ -1940,6 +1944,7 @@ function fuseWeatherForecasts(providers, fetchedAt) {
       rainMM,
       rainRate: radarWeight ? radar.rainRate : 0,
       rainChance: probabilities.length ? weatherMedian(probabilities) : 0,
+      headerRainChance: headerProbabilities.length ? weatherMedian(headerProbabilities) : null,
       symbol: visual.symbol ?? "",
       source: "consensus",
       sources: radarWeight ? [...modelNames, "rainbow"] : modelNames,
@@ -2055,6 +2060,7 @@ function mergeDailyWeatherData(...dailySets) {
         maximum,
         source: values?.source ?? "unknown",
         symbol: values?.symbol || merged[key]?.symbol || "",
+        dailyRainChance: finiteWeatherNumber(values?.dailyRainChance),
         fetchedAt: values?.fetchedAt ?? merged[key]?.fetchedAt ?? null,
       };
     }
@@ -2238,6 +2244,7 @@ function buildHourlyWeather(hours, dailyOverrides = {}) {
           0,
           Math.min(100, rainChanceValue ?? 0)
         ),
+        headerRainChance: finiteWeatherNumber(hour?.headerRainChance),
         rainMM: Math.max(0, rainMMValue ?? 0),
         rainRate: Math.max(0, rainRateValue ?? 0),
         rainIntervals: Array.isArray(hour?.rainIntervals)
@@ -2286,6 +2293,7 @@ function buildHourlyWeather(hours, dailyOverrides = {}) {
         maximum,
         source: values?.source ?? "daily",
         symbol: values?.symbol ?? "",
+        dailyRainChance: finiteWeatherNumber(values?.dailyRainChance),
         fetchedAt: values?.fetchedAt ?? null,
       };
     }
@@ -5677,27 +5685,40 @@ function titleForecastForDay(date) {
 }
 
 function drawTitleRain(ctx, date, centerX, cap, step) {
-  const maxHeight=cap.height;
   const day = startOfDay(date), next = addDays(day, 1);
-  const peaks = [0, 0, 0, 0, 0];
+  const peaks = Array(5).fill(null);
   for (const hour of hourlyWeather?.hours ?? []) {
-    // O timestamp fecha o intervalo. A chuva das 23h pertence à véspera.
     const end = finiteWeatherNumber(hour?.timestamp);
-    if (end === null) continue;
+    const chance = finiteWeatherNumber(
+      Object.prototype.hasOwnProperty.call(hour, "headerRainChance")
+        ? hour.headerRainChance : hour.rainChance
+    );
+    if (end === null || chance === null || chance < 0 || chance > 100) continue;
+    // The local hour is identified by the start of the precipitation interval.
     const start = finiteWeatherNumber(hour.rainStartTimestamp);
     const time = start !== null && start < end ? start : end - WEATHER_HOUR_MS;
     if (time < +day || time >= +next) continue;
     const slot = Math.floor(new Date(time).getHours() / 5);
-    peaks[slot] = Math.max(peaks[slot], rainMillimetersForHour(hour), finiteWeatherNumber(hour.rainRate) ?? 0);
+    peaks[slot] = Math.max(peaks[slot] ?? 0, chance);
   }
+  const dailyChance = finiteWeatherNumber(titleDailyWeatherForDay(date)?.dailyRainChance);
+  const showDaily = dailyChance !== null && dailyChance >= 0 && dailyChance <= 100;
+  const shades = ["#596575", "#2B698B", "#248FBD", "#48BFEE", "#8DDFFF"];
+  const unit = step * 0.103;
+  const height = cap.rowHeight * 0.42;
+  const stripLeft = centerX - step * 0.40;
   peaks.forEach((peak, slot) => {
-    if (peak < SETTINGS.rainEvidenceMinMM) return;
-    const height = maxHeight * (2 + Math.sqrt(thermalRainBarFraction(peak))) / 3;
-    const width = Math.min(cap.width,height * 0.68);
-    const x = centerX + (slot - 2) * step * 0.18;
-    drawRainDropStack(ctx, new Rect(x - width / 2, cap.rowHeight - height, width, height),
-      new Color(SETTINGS.rainLineColor, 1));
+    ctx.setFillColor(new Color(peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
+    ctx.fillRect(new Rect(stripLeft + slot * unit, cap.rowHeight - height, unit * 0.76, height));
   });
+  if (showDaily) {
+    const fontSize = Math.min(cap.rowHeight * 1.33, step * 0.118);
+    ctx.setFont(Font.regularMonospacedSystemFont(fontSize));
+    ctx.setTextColor(new Color("#D5F2FF"));
+    ctx.setTextAlignedRight();
+    ctx.drawTextInRect(`${Math.round(dailyChance)}%`,
+      new Rect(centerX + step * 0.12, -fontSize * 0.12, step * 0.30, cap.rowHeight + fontSize * 0.12));
+  }
 }
 
 function drawTitleWeatherIcon(

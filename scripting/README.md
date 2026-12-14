@@ -1,3 +1,7 @@
+## Scripting 0.3.175 - Faixas de chance de chuva
+
+Cinco traços nos quadros indicam o pico de chance horária por período. Cinza escuro indica ausência de previsão; o percentual diário aparece apenas se vier do resumo diário, sem inferência a partir das horas. A previsão horária abaixo continua igual.
+
 ## Scripting 0.3.174 - Topo das letras dos dias
 
 A primeira linha usa o topo visível da palavra do dia para alinhar palavra e data ao início da divisória. A posição do clima continua calculada com a reserva anterior, sem deslocar a segunda linha, a chuva ou as divisórias.
