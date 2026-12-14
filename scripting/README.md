@@ -1144,3 +1144,7 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 ### 0.3.176
 
 Percentual diário à direita dos cinco traços: dado diário direto quando disponível; caso contrário, proporção dos cenários do NOAA GEFS via Open-Meteo que preveem pelo menos 0,1 mm de chuva no dia local. Usa até 31 cenários (mínimo de 25), uma consulta para a semana e cache local de três horas, sem chave nova. As faixas horárias e a timeline inferior mantêm as fontes e regras anteriores.
+
+### 0.3.177
+
+A previsão diária é preenchida mesmo quando o modelo horário reutilizado foi salvo antes dessa fonte; tentativas temporariamente sem resposta aguardam três minutos. Ao lado dos cinco traços, a barra cinza recebe a cor da chuva na proporção diária, o número ganha azul e 0% permanece cinza. Um traço indica falta de dado, não ausência de chuva.

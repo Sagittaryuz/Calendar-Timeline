@@ -554,7 +554,16 @@ const astronomyTask=Promise.resolve(options.astronomy??loadAstronomy());
 const [loadResult,astronomy,hourlyWeather,automaticHolidayDates,nightTextures]=await Promise.all([
   options.loadResult??loadWindow(),
   astronomyTask,
-  options.hourlyWeather??astronomyTask.then(location=>isAccessoryFamily(widgetFamily)?emptyHourlyWeather():loadHourlyWeather(location)),
+  options.hourlyWeather && options.refreshDailyRain && !isAccessoryFamily(widgetFamily)
+    ? astronomyTask.then(async location=>{
+        const dailyRainAttemptAt=Date.now();
+        // A valid old hourly model may predate the daily percentage. Fill
+        // just that missing forecast, without refetching the hourly sources.
+        const previous=options.hourlyWeather;
+        const fresh=await loadDailyRainProbabilities(location,FileManager.local()).catch(()=>({}));
+        return {...previous,dailyRainAttemptAt,dailyRainChances:{...previous.dailyRainChances,...fresh}};
+      }).catch(()=>({...options.hourlyWeather,dailyRainAttemptAt:Date.now()}))
+    : options.hourlyWeather??astronomyTask.then(location=>isAccessoryFamily(widgetFamily)?emptyHourlyWeather():loadHourlyWeather(location)),
   options.holidayDates??astronomyTask.then(loadAutomaticHolidays),
   SETTINGS.showNightTexture&&!isAccessoryFamily(widgetFamily)?loadNightTextures():emptyNightTextures(),
 ]);
@@ -1587,7 +1596,7 @@ async function loadHourlyWeather(location) {
   if (!hasFreshProviderData) {
     const fallback = sameLocation && hasUsableWeatherPayload(cached)
       ? buildHourlyWeather(cached.hours, cached.daily) : emptyHourlyWeather();
-    return {...fallback, dailyRainChances, freshness: weatherSnapshotFreshness(cached,
+    return {...fallback, dailyRainChances, dailyRainAttemptAt:lastAttemptAt, freshness: weatherSnapshotFreshness(cached,
       sameLocation && hasUsableWeatherPayload(cached) ? "cache" : "missing", lastAttemptAt)};
   }
 
@@ -1595,7 +1604,7 @@ async function loadHourlyWeather(location) {
     mergedHours.length === 0 &&
     Object.keys(mergedDaily).length === 0
   ) {
-    return {...emptyHourlyWeather(), dailyRainChances};
+    return {...emptyHourlyWeather(), dailyRainChances, dailyRainAttemptAt:lastAttemptAt};
   }
 
   const stored = {
@@ -1628,7 +1637,7 @@ async function loadHourlyWeather(location) {
       ), stored, validWeatherSnapshot);
   } catch (_) {}
 
-  return {...buildHourlyWeather(mergedHours, mergedDaily), dailyRainChances,
+  return {...buildHourlyWeather(mergedHours, mergedDaily), dailyRainChances, dailyRainAttemptAt:lastAttemptAt,
     freshness: weatherSnapshotFreshness(stored, "live", lastAttemptAt)};
 }
 
@@ -5766,14 +5775,24 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
     ctx.setFillColor(new Color(peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
     ctx.fillRect(new Rect(stripLeft + slot * unit, cap.rowHeight - height, unit * 0.76, height));
   });
-  if (showDaily) {
-    const fontSize = Math.min(cap.rowHeight * 1.33, step * 0.118);
-    ctx.setFont(Font.regularMonospacedSystemFont(fontSize));
-    ctx.setTextColor(new Color("#D5F2FF"));
-    ctx.setTextAlignedRight();
-    ctx.drawTextInRect(`${Math.round(dailyChance)}%`,
-      new Rect(centerX + step * 0.12, -fontSize * 0.12, step * 0.30, cap.rowHeight + fontSize * 0.12));
+  const chance = showDaily ? Math.round(dailyChance) : null;
+  const x = centerX + step * 0.135, width = step * 0.285;
+  const fontSize = Math.min(cap.rowHeight * 1.26, step * 0.113);
+  const trackHeight = Math.max(1, cap.rowHeight * 0.13);
+  const fraction = chance === null ? 0 : chance / 100;
+  ctx.setFillColor(new Color("#969EA9", 0.32));
+  ctx.fillRect(new Rect(x, cap.rowHeight - trackHeight, width, trackHeight));
+  if (fraction > 0) {
+    ctx.setFillColor(new Color(SETTINGS.rainLineColor, 1));
+    ctx.fillRect(new Rect(x, cap.rowHeight - trackHeight, width * fraction, trackHeight));
   }
+  ctx.setFont(Font.blackMonospacedSystemFont(fontSize));
+  ctx.setTextColor(chance === null ? new Color("#969EA9", 0.68)
+    : chance === 0 ? new Color("#A6ADB9", 0.85)
+    : new Color(SETTINGS.rainLineColor, 0.52 + 0.48 * fraction));
+  ctx.setTextAlignedRight();
+  ctx.drawTextInRect(chance === null ? "—" : `${chance}%`,
+    new Rect(x, -fontSize * 0.22, width, cap.rowHeight + fontSize * 0.22 - trackHeight));
 }
 
 function drawTitleWeatherIcon(

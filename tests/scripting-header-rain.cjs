@@ -118,10 +118,32 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     assert.deepEqual(dashes(headers[0]).map(o=>o.state.fill.hex),shades.slice(1));
     assert.deepEqual(rainLabels(headers[0]),['62%']);
     assert.deepEqual(rainLabels(headers[1]),['0%']);
-    assert.deepEqual(rainLabels(headers[2]),[]);
+    assert.deepEqual(rainLabels(headers[2]),['—']);
     assert.deepEqual(rainLabels(headers[3]),['100%']);
+    const track=h=>h.rain.ops.find(o=>o.type==='fillRect'&&o.state.fill.hex==='969EA9');
+    const progress=h=>h.rain.ops.find(o=>o.type==='fillRect'&&o.state.fill.hex==='17BAEC');
+    const label=h=>h.rain.ops.find(o=>o.type==='text');
+    assert.equal(label(headers[0]).state.text.hex,'17BAEC');
+    assert.equal(label(headers[1]).state.text.hex,'A6ADB9');
+    assert.equal(label(headers[2]).state.text.hex,'969EA9');
+    assert(Math.abs(progress(headers[0]).rect.width/track(headers[0]).rect.width-.62)<1e-8);
+    assert.equal(progress(headers[1]),undefined);
+    assert.equal(progress(headers[2]),undefined);
+    assert.equal(progress(headers[3]).rect.width,track(headers[3]).rect.width);
+    assert(label(headers[0]).state.text.alpha<label(headers[3]).state.text.alpha);
+    const percentCanvas=createCanvas(1092,70),percentContext=percentCanvas.getContext('2d');
+    for(const h of [headers[0],headers[1],headers[3]]){
+      const op=label(h),r=op.rect;
+      percentContext.clearRect(0,0,1092,70);
+      percentContext.save();percentContext.translate(0,15);
+      d.replay(percentContext,[op],1092,70,1092,70,()=>null);
+      percentContext.restore();
+      const region=percentContext.getImageData(Math.floor(r.x),14+Math.floor(r.y),Math.ceil(r.width)+2,Math.ceil(r.height)+2);
+      assert(region.data.some((value,i)=>i%4===3&&value>70),'Percentage glyph visible in clipped header row');
+    }
+
     assert.deepEqual(rainLabels(headers[4]),['0%']);
-    assert.deepEqual(rainLabels(headers[5]),[]);
+    assert.deepEqual(rainLabels(headers[5]),['—']);
     assert.deepEqual(dashes(headers[4]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[5],shades[0],shades[0]]);
     assert(dashes(dry[1]).every(o=>o.state.fill.hex===shades[0]));
     assert.deepEqual(headers[0].shared.icons,dry[0].shared.icons);
