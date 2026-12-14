@@ -20,7 +20,7 @@ let count=0,worst=Infinity,improvement=[];for(const [width,height,family] of [[3
 assert.equal(clip[0][1],frame.x);
 assert.equal(clip[1][1],frame.x+frame.width);
 const divider=b.image.ops.find(x=>x.type==='weekdayDividers'),lines=d.weekdayDividerRects(ctx,divider),plans=bh.map(x=>d.headerPlan(ctx,x)),prev=ah.map(x=>d.headerPlan(ctx,x));assert.equal(lines.length,6);
-assert.deepEqual(lines,baseline.weekdayDividerRects(ctx,divider));
+const horizontal=ls=>ls.map(({x,width})=>({x,width}));assert.deepEqual(horizontal(lines),horizontal(baseline.weekdayDividerRects(ctx,divider)));
 assert.deepEqual(lines,d.weekdayDividerRects(ctx,divider));
 const mid=lines[0].y+lines[0].height/2;
 bh.forEach((h,i)=>{

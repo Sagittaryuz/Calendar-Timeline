@@ -1,3 +1,7 @@
+## Scripting 0.3.171 - Folga das gotas nos quadros
+
+A primeira linha cresce de 34 para 36 unidades. A divisória semanal começa no topo da tinta das letras e termina na base das gotas, pelo menos 1 pt acima da moldura. São preservados os dois intervalos iguais, a posição horizontal das divisórias e a chuva da timeline.
+
 ## Scripting 0.3.170 - Ajuste fino das gotas e lembretes
 
 As gotas dos dias respeitam o tamanho de uma gota da timeline, não o comprimento da coluna. Lembretes usam círculo vazado e fonte fixa; texto estreito recebe reticências sem ser espremido.

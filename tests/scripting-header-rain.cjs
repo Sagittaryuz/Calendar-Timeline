@@ -18,7 +18,8 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
     const run=async hours=>{
       const m=await render(host,options(at(13,16),[],{widgetFamily:width===715?'extraLarge':'medium',
         displaySize:{width,height:Math.round(width*.467),family:width===715?'systemExtraLarge':'systemMedium'},hourlyWeather:{daily,hours}}));
-      return {...m.image.ops.find(o=>o.type==='weekdayDividers'),cap:m.testRainCap};
+      const rim=m.image.ops.find(o=>o.type==='titleGlass').rect;
+      return {...m.image.ops.find(o=>o.type==='weekdayDividers'),cap:m.testRainCap,rimBottom:rim.y+rim.height};
     };
     const wet=await run(hours),empty=await run([]),headers=wet.headers,dry=empty.headers;
     const {createCanvas}=require('@napi-rs/canvas'),native=createCanvas(1,1).getContext('2d');
@@ -32,7 +33,7 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
       const p=d.headerPlan(ctx,h);
       assert.deepEqual(p,d.headerPlan(ctx,dry[i]));
       assert.equal(p.rowTops.length,3);
-      assert.equal(h.title.state.font.size,34);
+      assert.equal(h.title.state.font.size,36);
       assert.deepEqual(h.weather.ops,dry[i].weather.ops);
       assert(!h.weather.ops.some(o=>o.type==='fillPath'&&o.state.fill.hex==='17BAEC'));
       const title=['word','number'].map(k=>[d.headerInkBounds(ctx,h[k]),p[k].y]);
@@ -44,8 +45,15 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
       const weatherBottom=p.weather.y+Math.max(...weather.map(b=>b.bottom));
       assert(weatherTop-titleBottom>=2-1e-6);
       assert(Math.abs((weatherTop-titleBottom)-(p.rain.y-weatherBottom))<1e-6);
-      assert.equal(p.block.top,first);
+      assert(Math.abs(p.block.top-first)<1e-6);
+      for(const line of lines){
+        assert(Math.abs(first-line.y)<1e-6);
+        assert(Math.abs(p.rain.bottom-(line.y+line.height))<1e-6);
+      }
       assert(p.rain.bottom<h.frame.y+h.frame.height);
+      const clearance=(wet.rimBottom-p.rain.bottom)*Math.round(width*.467)/510;
+      assert(clearance>=1-1e-6);
+      if(width!==715)assert(Math.abs(clearance-1)<1e-6);
       assert.equal(h.rain.height,wet.cap.rowHeight);
       assert(h.rain.height<=8*1.55+1e-6);
       for(const drop of drops(h)){

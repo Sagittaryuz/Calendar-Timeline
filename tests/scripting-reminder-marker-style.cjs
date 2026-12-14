@@ -65,7 +65,7 @@ const hue=(op)=>op.state?.fill?.hex;
   const div=x=>x.image.ops.find(o=>o.type==='weekdayDividers');
   const ad=div(a),bd=div(b);
   const oldLines=oldDrawing.weekdayDividerRects(ctx,ad),newLines=d.weekdayDividerRects(ctx,bd);
-  assert.deepEqual(newLines,oldLines);
+  const horizontal=ls=>ls.map(({x,width})=>({x,width})); assert.deepEqual(horizontal(newLines),horizontal(oldLines));
   const last=b.image.ops.at(-1);
   assert(last.image?.dayBoundaryOverlay,'Final image layer must be the lower day boundary');
   const painted=last.image.ops.flatMap(o=>o.image?.ops??[o]);
@@ -78,5 +78,5 @@ const hue=(op)=>op.state?.fill?.hex;
    assert.equal(v.rowTops.length,3);
   });
  }
- console.log('PASS: no reminder card, circle matched to measured glyph height, opaque list/text colors, stronger event fills, with hollow circles, unsqueezed truncated labels, stable header dividers and the midnight foreground on four sizes.');
+ console.log('PASS: no reminder card, circle matched to measured glyph height, opaque list/text colors, stronger event fills, with hollow circles, unsqueezed truncated labels, stable horizontal header divisions and the midnight foreground on four sizes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

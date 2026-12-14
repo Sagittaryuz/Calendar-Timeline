@@ -227,7 +227,7 @@ function replayWeekdayShade(ctx,{x,y,width,height},transition=.77,opaque=false){
   ctx.restore();
 }
 
-const weekdayMidpoints=new WeakMap();
+const weekdayRowBounds=new WeakMap();
 export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
   prepareWeekEdgeAlignment(ctx,headers,width);
   const blocks=headers.map(op=>{
@@ -246,9 +246,19 @@ export function weekdayDividerRects(ctx,{rect,headers,width,inset,followRows}){
       return Number.isFinite(gap)&&gap>=width?[{x:(left.right+right.left-width)/2,y,width,height}]:[];
     });
   }
-  for(const op of headers)weekdayMidpoints.set(op,y+height/2);
+  const midpoint=y+height/2;
+  const rain=headers.every(op=>op.rain);
+  let ruleTop=y,ruleBottom=bottom;
+  if(rain){
+    const rimLimit=Math.min(...headers.map(op=>op.rain.bottomLimit??Infinity));
+    const halfRoom=Math.max(0,Math.min(midpoint-10,rect.y+rect.height-1-midpoint,rimLimit-midpoint));
+    ruleTop=midpoint-halfRoom;
+    ruleBottom=midpoint+halfRoom;
+  }
+  const rowBounds={midpoint,top:ruleTop,bottom:ruleBottom};
+  for(const op of headers)weekdayRowBounds.set(op,rowBounds);
   const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
-  return Array.from({length:6},(_,i)=>({x:shared.weekFrameLeft+step*(i+1)-width/2,y,width,height}));
+  return Array.from({length:6},(_,i)=>({x:shared.weekFrameLeft+step*(i+1)-width/2,y:ruleTop,width,height:ruleBottom-ruleTop}));
 }
 // The same live text measurements define the usable horizontal span of
 // the weekday rows and the clipping limits for the hour legend.
@@ -723,7 +733,8 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   ctx.save();
   const s=op.shared;let cache=headerMeasureCache.get(s);if(!cache){cache=new Map();headerMeasureCache.set(s,cache)}
   // Measure the original grid before placing the smaller title and the rain row.
-  const midpoint=weekdayMidpoints.get(op);
+  const paintedRows=weekdayRowBounds.get(op);
+  const midpoint=paintedRows?.midpoint;
   const rain=op.rain&&alignToDivider&&Number.isFinite(midpoint)?op.rain:null;
   const resized=(part,fontSize)=>({...part,state:{...part.state,font:{...part.state.font,size:fontSize}}});
   if(op.rain&&!rain)op={...op,...Object.fromEntries(['word','number','title'].map(k=>[k,resized(op[k],s.titleSize)]))};
@@ -780,14 +791,12 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
       const weatherTop=Math.min(...ink.slice(2).map(([box,y])=>box.top+y));
       const weatherBottom=Math.max(...ink.slice(2).map(([box,y])=>box.bottom+y));
       const inkHeight=(titleBottom-titleTop)+(weatherBottom-weatherTop)+rain.height;
-      // Keep the enlarged stack inside the glass seam and the upper contour.
-      const halfRoom=Math.min(midpoint-10,op.frame.y+op.frame.height-1-midpoint);
-      const gap=Math.max(2,Math.min(12+(23-rain.height)/2,(2*halfRoom-inkHeight)/2));
+      // The vertical rules and the visible rows use the same two anchors.
+      const gap=Math.max(0,(paintedRows.bottom-paintedRows.top-inkHeight)/2);
       weatherShift=titleBottom+gap-weatherTop;
-      const bottom=weatherBottom+weatherShift+gap+rain.height;
-      top=midpoint-(titleTop+bottom)/2;
-      inkTop=top+titleTop;
-      rainY=top+bottom-rain.height;
+      top=paintedRows.top-titleTop;
+      inkTop=paintedRows.top;
+      rainY=paintedRows.bottom-rain.height;
     }else top=midpoint-(first+last)/2;
   }
   const title={...unpositionedTitle,top:textY,bottom:textY+size};

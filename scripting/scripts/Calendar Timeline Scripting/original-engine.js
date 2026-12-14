@@ -203,6 +203,7 @@ const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 // (draw.js layout(): y=8, scaleY=(height-16)/146).
 const ASSETS_VERTICAL_INSET_PT = 8;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
+const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
 const WIDGET_CONTENT_TOP_MARGIN =
   options.displaySize?.family === 'systemMedium' &&
@@ -4639,6 +4640,10 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const headerStart=ctx.ops.length;
 
   const rainCap=timelineRainGlyphCap();
+  const glass=ctx.ops[headerStart-1];
+  const rainBottomLimit=glass?.type==='titleGlass' && Number.isFinite(displayHeight) && displayHeight>0
+    ? glass.rect.y+glass.rect.height-WEEKDAY_RAIN_RIM_CLEARANCE_PT*WIDGET_CANVAS_HEIGHT/displayHeight
+    : undefined;
   for (let index = 0; index < cardCount; index++) {
     const date = addDays(firstDay, index);
     const card = titleDayCardRect(index);
@@ -4651,7 +4656,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
       date,
       card,
       index,
-      rainCap
+      rainCap,rainBottomLimit
     );
   }
   // Paint after the glass so a rule remains visible when the window crosses it.
@@ -5548,7 +5553,7 @@ function drawCurrentDayFrame(ctx) {
   );
 }
 
-function drawTitleDayCard(ctx,date,card,slotIndex,rainCap) {
+function drawTitleDayCard(ctx,date,card,slotIndex,rainCap,rainBottomLimit) {
   const fields=weekHeaderLayout(date,card),shared=weekHeaderStyle();
   const ink=new DrawContext();ink.size=new Size(CANVAS.width,CANVAS.height);ink.opaque=false;ink.respectScreenScale=false;
   const text=(value,font,color,width)=>{
@@ -5557,7 +5562,7 @@ function drawTitleDayCard(ctx,date,card,slotIndex,rainCap) {
     return ink.getImage().ops.splice(-1)[0];
   };
   const isToday=dateKey(date)===dateKey(now);
-  const titleSize=34; // Keep the 37-unit grid reference independent of the painted title.
+  const titleSize=36; // Keep the 37-unit grid reference independent of the painted title.
   const title=text(fields.headline,new Font(isToday?'AvenirNextCondensed-Heavy':'AvenirNextCondensed-Medium',titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
   const weekday=text(shortWeekday(date),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
@@ -5573,7 +5578,7 @@ function drawTitleDayCard(ctx,date,card,slotIndex,rainCap) {
   const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
   const rainHeight=rainCap.rowHeight;
   drawTitleRain(ink,date,shared.weekFrameLeft+(slotIndex+0.5)*step,rainCap,step);
-  const rain={ops:ink.getImage().ops,height:rainHeight};
+  const rain={ops:ink.getImage().ops,height:rainHeight,bottomLimit:rainBottomLimit};
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
   ctx.op('header',{rect:card,frame:{x:card.x,y:band.y,width:card.width,height:band.height},
