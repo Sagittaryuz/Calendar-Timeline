@@ -1140,3 +1140,7 @@ O bolo e o nome do aniversariante comecam na margem normal do seu chart, mesmo c
 ## Scripting 0.3.94
 
 - O cabecalho ganha mais respiro entre as datas e o clima, com temperaturas ligeiramente maiores. As duas linhas sobem para equilibrar as margens verticais da janela translucida.
+
+### 0.3.176
+
+Percentual diário à direita dos cinco traços: dado diário direto quando disponível; caso contrário, proporção dos cenários do NOAA GEFS via Open-Meteo que preveem pelo menos 0,1 mm de chuva no dia local. Usa até 31 cenários (mínimo de 25), uma consulta para a semana e cache local de três horas, sem chave nova. As faixas horárias e a timeline inferior mantêm as fontes e regras anteriores.

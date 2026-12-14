@@ -74,7 +74,8 @@ export function createHost(now=new Date(),options:{background?:boolean}={}) {
       const allowed=['api.open-meteo.com','api.met.no','brasilapi.com.br','nominatim.openstreetmap.org','servicodados.ibge.gov.br','date.nager.at']
       const url=new URL(this.url)
       const holidaySource=url.hostname==='raw.githubusercontent.com'&&url.pathname.startsWith('/joaopbini/feriados-brasil/master/dados/feriados/')
-      if(url.protocol!=='https:'||(!allowed.includes(url.hostname)&&!holidaySource))throw new Error('Destino externo não habilitado nesta edição')
+      const ensembleSource=url.hostname==='ensemble-api.open-meteo.com'&&url.pathname==='/v1/ensemble'
+      if(url.protocol!=='https:'||(!allowed.includes(url.hostname)&&!holidaySource&&!ensembleSource))throw new Error('Destino externo não habilitado nesta edição')
       const remaining=networkDeadline-Date.now()
       if(remaining<=0)throw new Error('Orçamento de rede encerrado; manter cache')
       const timeout=Math.min(this.timeoutInterval,background?3:8,remaining/1000)

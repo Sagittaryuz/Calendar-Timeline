@@ -14,11 +14,29 @@ const shades=['353C48','596575','2B698B','248FBD','48BFEE','8DDFFF'];
 const dashes=h=>h.rain.ops.filter(o=>o.type==='fillRect'&&shades.includes(o.state.fill.hex));
 const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
 (async()=>{
-  const {host,options,d}=await fixture(),render=compile(raw.replace("return {temporal:","return {testRainCap:timelineRainGlyphCap(),temporal:"));
+  const {host,options,d}=await fixture(),render=compile(raw.replace("return {temporal:","return {testRainCap:timelineRainGlyphCap(),getDaily:loadDailyRainProbabilities,temporal:"));
+  const data={daily:{time:['2026-12-13','2026-12-14','2026-12-15','2026-12-16']}};
+  for(let i=0;i<31;i++)data.daily[i===0?'rain_sum':'rain_sum_member'+String(i).padStart(2,'0')]=[i<22?0.1:0.05,0,i<24?0.1:null,3];
+  let calls=0, fail=false;
+  global.UUID={string:()=>'test-daily'};
+  host.Request=class{constructor(url){this.url=new URL(url);calls++}
+    async loadJSON(){assert.equal(this.url.host,'ensemble-api.open-meteo.com');assert.equal(this.url.searchParams.get('daily'),'rain_sum');assert.equal(this.url.searchParams.get('timezone'),'America/Sao_Paulo');assert.equal(this.url.searchParams.get('latitude'),'-17.88');assert.equal(this.timeoutInterval,4);if(fail)throw Error('offline');return data;}};
+  const files=new Map(),fm={documentsDirectory:()=>'/weather',joinPath:(a,b)=>a+'/'+b,fileExists:k=>files.has(k),readString:k=>files.get(k),
+    writeString:(k,v)=>files.set(k,v),remove:k=>files.delete(k),move:(a,b)=>{files.set(b,files.get(a));files.delete(a)}};
+  const probe=await render(host,options(at(13,16)));
+  const location={latitude:-17.88,longitude:-51.72};
+  const estimated=await probe.getDaily(location,fm);
+  assert.deepEqual(estimated,{'2026-12-13':71,'2026-12-14':0,'2026-12-16':100});
+  assert.deepEqual(await probe.getDaily(location,fm),estimated);
+  assert.equal(calls,1,'One request supplies the week and recent repeats reuse local cache.');
+  fail=true;
+  for(const [k,v] of files){const row=JSON.parse(v);row.fetchedAt-=6*3600000;files.set(k,JSON.stringify(row));}
+  assert.deepEqual(await probe.getDaily(location,fm),estimated,'An outage preserves a recent same-location forecast.');
+  assert.deepEqual(await probe.getDaily({...location,longitude:-51.77},fm),{},'No reuse at a different grid location.');
   for(const width of [329,364,402,715]){
     const run=async hours=>{
       const m=await render(host,options(at(13,16),[],{widgetFamily:width===715?'extraLarge':'medium',
-        displaySize:{width,height:Math.round(width*.467),family:width===715?'systemExtraLarge':'systemMedium'},hourlyWeather:{daily,hours}}));
+        displaySize:{width,height:Math.round(width*.467),family:width===715?'systemExtraLarge':'systemMedium'},hourlyWeather:{daily,hours,dailyRainChances:estimated}}));
       const rim=m.image.ops.find(o=>o.type==='titleGlass').rect;
       return {...m.image.ops.find(o=>o.type==='weekdayDividers'),cap:m.testRainCap,rimBottom:rim.y+rim.height};
     };
@@ -99,6 +117,9 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     assert(ys[0]>=Math.floor(uiPlan.weather.fit.top)&&ys.at(-1)<Math.ceil(uiPlan.weather.fit.bottom));
     assert.deepEqual(dashes(headers[0]).map(o=>o.state.fill.hex),shades.slice(1));
     assert.deepEqual(rainLabels(headers[0]),['62%']);
+    assert.deepEqual(rainLabels(headers[1]),['0%']);
+    assert.deepEqual(rainLabels(headers[2]),[]);
+    assert.deepEqual(rainLabels(headers[3]),['100%']);
     assert.deepEqual(rainLabels(headers[4]),['0%']);
     assert.deepEqual(rainLabels(headers[5]),[]);
     assert.deepEqual(dashes(headers[4]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[5],shades[0],shades[0]]);

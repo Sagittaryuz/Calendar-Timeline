@@ -1454,6 +1454,59 @@ async function configureRainbowKey() {
   }
 }
 
+// GEFS provides a whole-day rain total for each ensemble member. Count
+// members with measurable rain (at least 0.1 mm), not peak hourly chances.
+function dailyRainProbabilities(payload) {
+  const daily = payload?.daily;
+  const dates = Array.isArray(daily?.time) ? daily.time.slice(0, 10) : [];
+  const members = Object.keys(daily ?? {}).filter(key =>
+    /^rain_sum_member[0-9]{2}$/.test(key) && Array.isArray(daily[key]));
+  if (!members.includes("rain_sum_member00") && Array.isArray(daily?.rain_sum))
+    members.push("rain_sum"); // Open-Meteo gives the control member no suffix.
+  if (members.length < 25 || members.length > 31) return {};
+  const result = {};
+  for (const [index, date] of dates.entries()) {
+    if (typeof date !== "string" || !/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(date)) continue;
+    const totals = members.map(key => daily[key][index]).filter(value =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0);
+    if (totals.length >= 25)
+      result[date] = Math.round(100 * totals.filter(mm => mm >= 0.1).length / totals.length);
+  }
+  return result;
+}
+
+async function loadDailyRainProbabilities(location, fm) {
+  const lat = finiteWeatherNumber(location?.latitude);
+  const lon = finiteWeatherNumber(location?.longitude);
+  if (lat === null || lon === null) return {};
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo";
+  // A separate cache keeps an outage from affecting the hourly sources.
+  const coord = lat.toFixed(2) + "," + lon.toFixed(2) + "," + zone;
+  const file = fm.joinPath(fm.documentsDirectory(), "Calendar-Timeline-daily-rain-v1.json");
+  const valid = x => x && typeof x.coord === "string" && Number.isFinite(x.fetchedAt)
+    && x.chances && typeof x.chances === "object" && !Array.isArray(x.chances)
+    && Object.keys(x.chances).length > 0
+    && Object.entries(x.chances).every(([day, value]) =>
+      /^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(day) && Number.isFinite(value) && value >= 0 && value <= 100);
+  let cached = null;
+  try { cached = readSafeSnapshot(fm, file, valid); } catch (_) {}
+  const fetchedAt = Date.now();
+  const age = cached?.coord === coord ? fetchedAt - cached.fetchedAt : Infinity;
+  if (age >= 0 && age < 3 * WEATHER_HOUR_MS) return cached.chances;
+  try {
+    const query = "latitude=" + lat.toFixed(2) + "&longitude=" + lon.toFixed(2)
+      + "&timezone=" + encodeURIComponent(zone) + "&daily=rain_sum&models=gfs_seamless&forecast_days=7&past_days=1";
+    const request = new Request("https://ensemble-api.open-meteo.com/v1/ensemble?" + query);
+    request.timeoutInterval = 4;
+    const chances = dailyRainProbabilities(await request.loadJSON());
+    if (Object.keys(chances).length) {
+      try { writeSafeSnapshot(fm, file, { coord, fetchedAt, chances }, valid); } catch (_) {}
+      return chances;
+    }
+  } catch (_) {}
+  return age >= 0 && age < 18 * WEATHER_HOUR_MS ? cached.chances : {};
+}
+
 async function loadHourlyWeather(location) {
   const fm = FileManager.local();
   const cachePaths = [
@@ -1491,7 +1544,7 @@ async function loadHourlyWeather(location) {
   );
   const storedCredentials = loadStoredForecaCredentials();
   const lastAttemptAt = Date.now();
-  const [openMeteo, foreca, metNorway, fetchedRainbow] = await Promise.all([
+  const [openMeteo, foreca, metNorway, fetchedRainbow, dailyRainChances] = await Promise.all([
     loadOpenMeteoWeather(location).catch(() => null),
     storedCredentials
       ? loadForecaForecast(location, storedCredentials).catch(() => null)
@@ -1500,6 +1553,7 @@ async function loadHourlyWeather(location) {
     rainbowKey
       ? loadRainbowNowcast(location, rainbowKey).catch(() => null)
       : Promise.resolve(null),
+    loadDailyRainProbabilities(location, fm).catch(() => ({})),
   ]);
   const rainbow = fetchedRainbow;
   const providerFetchedAt = Date.now();
@@ -1533,7 +1587,7 @@ async function loadHourlyWeather(location) {
   if (!hasFreshProviderData) {
     const fallback = sameLocation && hasUsableWeatherPayload(cached)
       ? buildHourlyWeather(cached.hours, cached.daily) : emptyHourlyWeather();
-    return {...fallback, freshness: weatherSnapshotFreshness(cached,
+    return {...fallback, dailyRainChances, freshness: weatherSnapshotFreshness(cached,
       sameLocation && hasUsableWeatherPayload(cached) ? "cache" : "missing", lastAttemptAt)};
   }
 
@@ -1541,7 +1595,7 @@ async function loadHourlyWeather(location) {
     mergedHours.length === 0 &&
     Object.keys(mergedDaily).length === 0
   ) {
-    return emptyHourlyWeather();
+    return {...emptyHourlyWeather(), dailyRainChances};
   }
 
   const stored = {
@@ -1574,7 +1628,7 @@ async function loadHourlyWeather(location) {
       ), stored, validWeatherSnapshot);
   } catch (_) {}
 
-  return {...buildHourlyWeather(mergedHours, mergedDaily),
+  return {...buildHourlyWeather(mergedHours, mergedDaily), dailyRainChances,
     freshness: weatherSnapshotFreshness(stored, "live", lastAttemptAt)};
 }
 
@@ -5701,7 +5755,8 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
     const slot = Math.floor(new Date(time).getHours() / 5);
     peaks[slot] = Math.max(peaks[slot] ?? 0, chance);
   }
-  const dailyChance = finiteWeatherNumber(titleDailyWeatherForDay(date)?.dailyRainChance);
+  const dailyChance = finiteWeatherNumber(titleDailyWeatherForDay(date)?.dailyRainChance)
+    ?? finiteWeatherNumber(hourlyWeather?.dailyRainChances?.[dateKey(date)]);
   const showDaily = dailyChance !== null && dailyChance >= 0 && dailyChance <= 100;
   const shades = ["#596575", "#2B698B", "#248FBD", "#48BFEE", "#8DDFFF"];
   const unit = step * 0.103;

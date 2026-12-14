@@ -68,8 +68,10 @@ async function main(){
   denied=true;await assert.rejects(()=>createHost(today).CalendarEvent.today());
   await assert.rejects(()=>new host.Request('http://api.open-meteo.com').loadJSON());
   await assert.rejects(()=>new host.Request('https://unapproved.example').loadJSON());
+  await assert.rejects(()=>new host.Request('https://ensemble-api.open-meteo.com/not-ensemble').loadJSON());
   assert.equal(requests,0,'Invalid destinations are rejected before sending');
   assert.equal((await new host.Request('https://api.open-meteo.com/v1/forecast').loadJSON()).ok,true);
+  assert.equal((await new host.Request('https://ensemble-api.open-meteo.com/v1/ensemble').loadJSON()).ok,true);
   const intent=load('app_intents').SelectDay;const now=new Date();
   await intent.perform({date:select.localDay(now)});assert.equal(reloads,0);assert.equal(opens,1);assert(!store.has('selected-day'));
   await intent.perform({date:'2020-01-01'});assert.equal(reloads,0);assert.equal(opens,2);assert(!store.has('selected-day'));
