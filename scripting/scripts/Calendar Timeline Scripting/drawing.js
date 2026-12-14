@@ -92,9 +92,9 @@ export class DrawContext {
     if(ink.overflowRight)this.setTextAlignedLeft();else this.setTextAlignedCenter();
     this.op('text',{text,rect,point:new Point(rect.x+(ink.overflowRight?0:rect.width/2),rect.y+rect.height/2),ink});
   }
-  drawBirthdayTitle(text,rect,font,surfaceRightX=rect.x+rect.width){
+  drawBirthdayTitle(text,rect,font,surfaceRightX=rect.x+rect.width,collisionLimitX){
     this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,
-      ink:{color:'#334155',overflowRight:true,surfaceRightX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
+      ink:{color:'#334155',overflowRight:true,surfaceRightX,collisionLimitX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
   drawTranslucentChart(rect,radius,bands){this.op('translucentChart',{rect,radius,bands});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
@@ -488,60 +488,65 @@ function replayAstroTemperature(ctx,op){
   ctx.restore();
 }
 
-// Measure at readable nominal sizes, then scale the whole ink block if needed.
-// This avoids requesting sub-point fonts from the native Canvas bridge.
-// Actual painted titles may overflow the chart, never the widget viewport.
-// Font size, title spelling, and row-center stay unchanged when this happens.
+let titleGraphemes;
+function fitTimelineLabel(ctx,text,room,collision){
+  const width=value=>{const m=ctx.measureText(value);const ink=Number(m.actualBoundingBoxLeft)+Number(m.actualBoundingBoxRight);return ink>0?ink:m.width;};
+  if(width(text)<=room)return text;
+  const ellipsis="\u2026";
+  if(width(ellipsis)>room)return "";
+  titleGraphemes??=typeof Intl.Segmenter==="function"?new Intl.Segmenter("pt-BR",{granularity:"grapheme"}):false;
+  const parts=titleGraphemes?Array.from(titleGraphemes.segment(text),p=>p.segment):Array.from(text);
+  // At most 28 graphemes plus the ellipsis, only when another item is in the way.
+  let count=Math.min(parts.length-1,collision?28:parts.length);
+  while(count>0){
+    const candidate=parts.slice(0,count--).join("").trimEnd()+ellipsis;
+    if(width(candidate)<=room)return candidate;
+  }
+  return ellipsis;
+}
+
+// Paint intact glyphs at the normal font size; a foreign chart or reminder
+// limits only the label, never the item layout or its calendar title.
 function replayOverflowChartTitle(ctx,op,canvasWidth){
   const {rect,ink}=op,nominal=op.font??op.state.font;
   const pad=Math.min(1.5,rect.width/8),size=ink.markerColor?nominal.size:Math.min(nominal.size,rect.height-2);
   if(!(size>0)||!op.text)return;
   ctx.save();ctx.font=canvasFont({...nominal,size});ctx.textAlign="left";ctx.textBaseline="middle";
-  const full=String(op.text),m=ctx.measureText(full);
-  const bl=Number(m.actualBoundingBoxLeft),br=Number(m.actualBoundingBoxRight);
-  const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
-  const left=measured?-bl:0,right=measured?br:(Number.isFinite(m.width)?m.width:size*0.60*[...full].length);
-  const spills=right-left>rect.width-2*pad;
-  const x=rect.x+pad-left;
-  ctx.textBaseline="alphabetic";const baseline=ctx.measureText(full);ctx.textBaseline="middle";
+  const text=String(op.text),m=ctx.measureText(text);
+  ctx.textBaseline="alphabetic";const baseline=ctx.measureText(text);ctx.textBaseline="middle";
   const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
     (asc!==Number(baseline.actualBoundingBoxAscent)||desc!==Number(baseline.actualBoundingBoxDescent));
   const y=op.point.y-(relative?(desc-asc)/2:0);
-  const rightLimit=Number.isFinite(ink.overflowLimitX)
-    ? Math.min(canvasWidth,ink.overflowLimitX) : canvasWidth;
+  const boundary=Number.isFinite(ink.overflowLimitX)?Math.min(canvasWidth,ink.overflowLimitX):canvasWidth;
+  const collision=Number.isFinite(ink.collisionLimitX)&&ink.collisionLimitX<boundary;
+  const rightLimit=collision?ink.collisionLimitX:boundary;
   if(ink.markerColor){
-    // A single font size and a hollow marker matched to the cap height.
-    // Do not scale narrow labels: end with an ellipsis at a grapheme boundary.
     ctx.textBaseline="alphabetic";const cap=ctx.measureText("H");ctx.textBaseline="middle";
     const extent=Number(cap.actualBoundingBoxAscent)+Number(cap.actualBoundingBoxDescent);
     const diameter=Math.min(rect.height,extent>0?extent:size*.73);
     const start=rect.x+pad,stroke=Math.min(diameter*.25,Math.max(1,size*.12));
-    if(start+diameter>=rightLimit){ctx.restore();return;}
+    if(start+diameter>=boundary){ctx.restore();return;}
     ctx.globalAlpha=1;ctx.strokeStyle=ink.markerColor;ctx.lineWidth=stroke;
     ctx.beginPath();ctx.ellipse(start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
     ctx.stroke();
     const textStart=start+diameter+(ink.markerGap??4),room=rightLimit-textStart-1;
-    const width=text=>{const v=ctx.measureText(text),w=Number(v.actualBoundingBoxLeft)+Number(v.actualBoundingBoxRight);return w>0?w:v.width};
-    let shown=full;
-    if(width(full)>room){
-      if(width("…")>room){ctx.restore();return;}
-      const parts=typeof Intl.Segmenter==="function"
-        ? Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(full),s=>s.segment)
-        : Array.from(full);
-      do{parts.pop();shown=parts.join("").trimEnd()+"…";}while(parts.length&&width(shown)>room);
+    const shown=fitTimelineLabel(ctx,text,room,collision);
+    if(shown){
+      const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
+      ctx.beginPath();ctx.rect(textStart,rect.y,room+1,rect.height);ctx.clip();
+      ctx.fillStyle=ink.color;ctx.fillText(shown,textStart+(Number.isFinite(offset)?offset:0),y);
     }
-    const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
-    ctx.beginPath();ctx.rect(textStart,rect.y,room+1,rect.height);ctx.clip();
-    ctx.fillStyle=ink.color;ctx.fillText(shown,textStart+(Number.isFinite(offset)?offset:0),y);
     ctx.restore();return;
   }
-  const available=Math.max(0,rightLimit-x-1);
-  if(Number.isFinite(ink.overflowLimitX)&&available<=0){ctx.restore();return;}
-  const scale=Number.isFinite(ink.overflowLimitX)&&right>available ? available/right : 1;
+  const start=rect.x+pad;
+  const full=collision?fitTimelineLabel(ctx,text,rightLimit-start-2,true):text;
+  if(!full){ctx.restore();return;}
+  const painted=ctx.measureText(full),bl=Number(painted.actualBoundingBoxLeft),br=Number(painted.actualBoundingBoxRight);
+  const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
+  const x=start+(measured?bl:0),spills=(measured?bl+br:painted.width)>rect.width-2*pad;
   ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,Math.min(rightLimit,
     spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
-  if(scale<1){ctx.translate(x,0);ctx.scale(scale,1);ctx.translate(-x,0);}
   if(ink.outsideColor && spills && Number.isFinite(ink.surfaceRightX)){
     // Keep the white birthday card and flip only the part of the title that
     // leaves it. A white halo on the whole title made small glyphs look heavy.

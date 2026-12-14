@@ -1,3 +1,7 @@
+## Scripting 0.3.173 - Nomes sem sobreposição
+
+- Títulos de eventos e lembretes usam a largura medida das letras. Quando encontram outro item na mesma faixa visual, terminam antes dele, com folga e reticências, em até 29 caracteres visíveis. A fonte e os nomes de origem não mudam.
+
 ## Scripting 0.3.172 - Temperaturas na faixa central
 
 A mínima, o ícone e a máxima são centralizados juntos na faixa entre a data e as gotas. A faixa reserva a caixa inteira da data, mantém folga dos dois lados e garante que a pintura da linha do clima fique dentro dela.

@@ -230,8 +230,6 @@ const WIDGET_LEFT_EDGE_RETRACTION = 1;
 // O topo acompanha a borda inferior da Lua; a base alcança o topo do círculo.
 const TIMELINE_GRID_TOP_EXTENSION = 6;
 const TIMELINE_GRID_BOTTOM_EXTENSION = 4;
-const TIMELINE_CHART_TITLE_LIMIT = 40;
-let chartTitleSegmenter;
 const HOUR_LEGEND_HEIGHT_REDUCTION = 2;
 const THERMAL_LABEL_GAP_MAX_HEIGHT = 0.34;
 const THERMAL_CURVE_MAX_HEIGHT = 30.67;
@@ -8708,6 +8706,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   todayLabels.size=futureLabels.size;
   todayLabels.opaque=false;todayLabels.respectScreenScale=false;
   const titleGroups=[];
+  const titleObstacles=loadError?[]:timelineTitleObstacles(items);
   const blurFuture=shouldBlurFutureTimeline();
   // Mantém a base visual separada da composição final. Isso impede que
   // a rasterização do blur substitua pixels transparentes do dia atual.
@@ -8731,7 +8730,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       timelineItemsStartingTomorrow(items),
       "tomorrow",
       items,
-      blurFuture?baseCtx:futureLabels
+      blurFuture?baseCtx:futureLabels, null, titleObstacles
     );
   }
 
@@ -8776,7 +8775,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       "today",
       items,
       todayLabels,
-      titleGroups
+      titleGroups, titleObstacles
     );
   }
   const foreground = new DrawContext();
@@ -8797,7 +8796,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
       const height = timelineBarHeight(item);
       const y = timelineChartTop() + item.gridRow * rowHeight + (rowHeight - height) / 2;
-      drawBirthdayChart(canvas, item, y, height, phase);
+      drawBirthdayChart(canvas, item, y, height, phase,titleObstacles);
     };
     for(const item of birthdays) paintBirthday(foreground,item,"frame");
     const labels=futureLabels.getImage();
@@ -8839,7 +8838,7 @@ function todayTimelineTitlePaintOrder(groups) {
   return [...groups].reverse().sort((a,b)=>b.item.start-a.item.start||b.item.gridRow-a.item.gridRow);
 }
 
-function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx, titleGroups = null) {
+function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx, titleGroups = null, titleObstacles = []) {
   const chartItems = items.filter(item => !item.isOverflow && !isBirthdayItem(item));
   if (arrivalGuideDay) {
     drawEventArrivalGuides(
@@ -8855,7 +8854,7 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
     a.start - b.start);
   for (const item of ordered) {
     const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
-    drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx);
+    drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx,titleObstacles);
     if(titleGroups)titleGroups.push({item,ops:labelCtx.ops.splice(0)});
   }
 }
@@ -11857,19 +11856,7 @@ function drawTimelineOverflowBadgeText(ctx, item) {
     {color:birthday ? "#334155" : "#11151C", singleLine:true});
 }
 
-function visibleTimelineChartTitle(title) {
-  const text = title.normalize("NFC");
-  if (text.length <= TIMELINE_CHART_TITLE_LIMIT) return text;
-  // Count user-visible characters; keep accents and compound emoji together
-  // when the native locale implementation exposes grapheme segmentation.
-  chartTitleSegmenter ??= typeof Intl.Segmenter === "function"
-    ? new Intl.Segmenter("pt-BR",{granularity:"grapheme"}) : false;
-  const chars = chartTitleSegmenter
-    ? Array.from(chartTitleSegmenter.segment(text), part => part.segment)
-    : Array.from(text);
-  return chars.length <= TIMELINE_CHART_TITLE_LIMIT
-    ? text : chars.slice(0,TIMELINE_CHART_TITLE_LIMIT-1).join("").trimEnd()+"\u2026";
-}
+function visibleTimelineChartTitle(title) { return title.normalize("NFC"); }
 
 function timelineChartTitleFontSize(item) {
   return isCompactMode()
@@ -11879,14 +11866,47 @@ function timelineChartTitleFontSize(item) {
 
 function reminderTitleFontSize(){return isCompactMode()?compactTimelineFontSize(21):scaleFontSize(29);}
 
-function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
+function timelineTitleObstacles(items) {
+  return items.flatMap(item=>{
+    if(item.isOverflow)return [];
+    const row=timelineRowHeight(null,timelineRowCountForItem(item)),height=timelineBarHeight(item);
+    const y=timelineChartTop()+item.gridRow*row+(row-height)/2;
+    const segments=timelineItemBarSegmentsForDisplay(item);
+    const birthday=isBirthdayItem(item);
+    const bounds=timelineVisibleContentBounds(y,height,birthday?2:4);
+    if(item.kind==="reminder"){
+      if(!segments.length||!item.title)return [];
+      const x=Math.max(bounds.left,Math.min(...segments.map(b=>b.x)))+scaleVertical(8);
+      const badge=Number(item.overflowBadgeLeft);
+      const right=Math.min(bounds.right,Number.isFinite(badge)?badge-scaleVertical(8):bounds.right,
+        Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
+      return right-x>reminderTitleFontSize()*.72+2?[{item,x,y,height}]:[];
+    }
+    return segments.flatMap(b=>{
+      const x=Math.max(bounds.left,b.x),right=Math.min(bounds.right,b.x+b.width,birthday?timeToX(item.end):bounds.right);
+      return right>x?[{item,x,y,height}]:[];
+    });
+  });
+}
+
+function timelineTitleCollisionLimit(obstacles,item,x,y,height) {
+  let limit;
+  for(const o of obstacles){
+    if(o.item===item||o.x<=x||o.y>=y+height||o.y+o.height<=y)continue;
+    const edge=o.x-Math.max(3,scaleVertical(8));
+    limit=limit===undefined?edge:Math.min(limit,edge);
+  }
+  return limit;
+}
+
+function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacles = []) {
   const centerY = y + rowHeight / 2;
   const color = new Color(item.color);
   const barHeight = timelineBarHeight(item);
   const barY = centerY - barHeight / 2;
 
   if (isBirthdayItem(item)) {
-    drawBirthdayChart(ctx, item, barY, barHeight);
+    drawBirthdayChart(ctx, item, barY, barHeight,"both",titleObstacles);
     return;
   }
 
@@ -11906,9 +11926,10 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
     const barRight=Math.min(limit,Math.max(...barSegments.map(b=>b.x+b.width)));
     const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
     const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,
-      overflowRight:true,overflowLimitX:limit};
+      overflowRight:true,overflowLimitX:limit,
+      collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
     labelCtx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
-    const hitRight=Math.min(limit,left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
+    const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
     if(hitRight>left)recordTimelineChartRect(new Rect(left,barY,hitRight-left,barHeight));
     return;
   }
@@ -12009,7 +12030,8 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx) {
   if (visibleTitle && (right>left || visibleRight>visibleLeft)) {
     const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.mediumSystemFont(titleFontSize),
-      {...inkStyle,overflowRight:true});
+      {...inkStyle,overflowRight:true,
+        collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,titleSpace.y,titleSpace.height)});
   }
 }
 
@@ -12019,7 +12041,7 @@ function birthdayChartTitle(item) {
   return names.join("  •  ") || "Aniversário";
 }
 
-function drawBirthdayChart(ctx, item, y, height, phase = "both") {
+function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles = []) {
   const bounds = timelineVisibleContentBounds(y, height, 2);
   const dayEndX = timeToX(item.end);
   const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
@@ -12047,7 +12069,8 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both") {
     const available=right-textLeft-inset;
     if (available > 0) ctx.drawBirthdayTitle(
       title, new Rect(textLeft, y + scaleVertical(2), available, height - scaleVertical(4)),
-      font, right - Math.min(scaleVertical(3), width / 4)
+      font, right - Math.min(scaleVertical(3), width / 4),
+      timelineTitleCollisionLimit(titleObstacles,item,textLeft,y+scaleVertical(2),height-scaleVertical(4))
     );
   }
 }
