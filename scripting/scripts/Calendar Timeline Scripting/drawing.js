@@ -696,10 +696,14 @@ function equalWeekTitleLeft(ctx,op,cache){
 function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   ctx.save();
   const s=op.shared;let cache=headerMeasureCache.get(s);if(!cache){cache=new Map();headerMeasureCache.set(s,cache)}
+  // Measure the original grid before placing the smaller title and the rain row.
+  const midpoint=weekdayMidpoints.get(op);
+  const rain=op.rain&&alignToDivider&&Number.isFinite(midpoint)?op.rain:null;
+  const resized=(part,fontSize)=>({...part,state:{...part.state,font:{...part.state.font,size:fontSize}}});
+  if(op.rain&&!rain)op={...op,...Object.fromEntries(['word','number','title'].map(k=>[k,resized(op[k],s.titleSize)]))};
   const word=headerTextBounds(ctx,op.word,op.word.text,cache),number=headerTextBounds(ctx,op.number,op.number.text,cache),weather=headerWeatherBounds(ctx,op,cache),numberInk=headerInkBounds(ctx,op.number,cache);
   const size=op.title.state.font.size;
   const titleLayoutSize=s.titleLayoutSize??size;
-  const resized=(part,fontSize)=>({...part,state:{...part.state,font:{...part.state.font,size:fontSize}}});
   const spacingAt=fontSize=>{
     const metric=(name,text)=>{const spec={...op.word,state:{...op.word.state,font:{name,size:fontSize}}};headerTextBounds(ctx,spec,text,cache);return cache.get(name+':'+fontSize+':'+text)};
     const faces=op.word.state.font.name.startsWith('AvenirNextCondensed')
@@ -730,7 +734,7 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   const textY=Math.max(baseTextY+(s.titleOffsetY??0),titleAnchorFloor);
   // Measure ink relative to each draw anchor. Keep the rule on its original
   // line boxes so repeated paints cannot move it along with the labels.
-  const midpoint=weekdayMidpoints.get(op);
+  let lift=0,rainY;
   if(alignToDivider&&Number.isFinite(midpoint)){
     const weatherY=rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
     const ink=[
@@ -742,7 +746,14 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
     if(icon&&icon.bottom>icon.top)ink.push([icon,weatherY]);
     const first=Math.min(...ink.map(([box,y])=>box.top+y));
     const last=Math.max(...ink.map(([box,y])=>box.bottom+y));
-    top=midpoint-(first+last)/2;
+    if(rain){
+      const titleBottom=Math.max(...ink.slice(0,2).map(([box,y])=>box.bottom+y));
+      const weatherTop=Math.min(...ink.slice(2).map(([box,y])=>box.top+y));
+      lift=Math.min(10,weatherTop-titleBottom-4);
+      const bottom=last-lift+3+rain.height;
+      top=midpoint-(first+bottom)/2;
+      rainY=top+bottom-rain.height;
+    }else top=midpoint-(first+last)/2;
   }
   const title={...unpositionedTitle,top:textY,bottom:textY+size};
   // Only the two spatial edge slots use internal edge alignment.
@@ -753,7 +764,13 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   // Keep both lines paired by their shared left, right, or center anchor.
   const target=op.fixedWeek&&s.weekWidth?equalWeekTitleLeft(ctx,op,cache):null;
   let wx=target===null?center-(commonLeft+commonRight)/2:target-title.left-alignedX(title);
-  const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
+  if(rain&&target!==null){
+    const grid=spacingAt(s.titleSize);
+    const box=titleBox(headerTextBounds(ctx,resized(op.word,s.titleSize),op.word.text,cache),
+      headerTextBounds(ctx,resized(op.number,s.titleSize),op.number.text,cache),grid.spaceAdvance+grid.wordAdvance);
+    wx=target-box.left-alignedX(box);
+  }
+  const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0)-lift;
   // Preserve the title ink anchor while keeping wide weather rows inside the
   // same frame edges; their measured widths can exceed the weekday title.
   if(op.fixedWeek&&s.weekWidth&&headerSlotIndex(op)!==0&&headerSlotIndex(op)!==6){
@@ -765,6 +782,12 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   const circle=null;
   const visualTitle=unionHeaderBounds([shift(title,tx,top),...(circle?[{left:circle.x,right:circle.x+circle.width,top:circle.y,bottom:circle.y+circle.height}]:[])]);
   const result={title:{x:tx,y:top,bounds:shift(title,tx,top),visualBounds:visualTitle},word:{x:tx+wordX,y:top+textY-word.top,bounds:shift(word,tx+wordX,top+textY-word.top)},number:{x:tx+numberX,y:top+textY-number.top,bounds:positionedNumber,ink:positionedInk},weather:{x:wx,y:wy,bounds:shift(weather,wx,wy)},circle,circleFilled:!!circle,spacing:{spaceAdvance,wordAdvance,numberAdvance:numberX},alignment,block:{left:Math.min(tx+title.left,wx+weather.left),right:Math.max(tx+title.right,wx+weather.right),top,bottom:top+height},rowTops:[top,top+rowHeight+s.gap+(s.weatherOffsetY??0)]};
+  if(rain){
+    result.rain={y:rainY,bottom:rainY+rain.height};
+    result.rowTops[1]-=lift;
+    result.rowTops.push(rainY);
+    result.block.bottom=result.rain.bottom;
+  }
   ctx.restore();return result;
 }
 
@@ -778,6 +801,7 @@ function replayHeader(ctx,op,resolveSymbol){
   const plan=headerPlan(ctx,op);
   if(op.twoRows){
     const ops=[offsetHeaderOp(op.word,plan.word.x,plan.word.y),offsetHeaderOp(op.number,plan.number.x,plan.number.y),...op.weather.ops.map(o=>offsetHeaderOp(o,plan.weather.x,plan.weather.y))];
+    if(plan.rain)for(const drop of op.rain.ops)ops.push(offsetHeaderOp(drop,0,plan.rain.y));
     if(plan.circle)ops.unshift({type:'fillEllipse',rect:plan.circle,state:{...op.title.state,fill:new Color('FFFFFF')}});
     for(const part of segments({size:{width:1092,height:510},ops})){
       if(part.type==='canvas')replay(ctx,part.ops,1092,510,1092,510,resolveSymbol);

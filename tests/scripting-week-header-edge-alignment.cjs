@@ -13,7 +13,7 @@ const errors=[];
 function offset(adapter,h,i,mid){
   const p=adapter.headerPlan(ctx,h);
   const first=Math.min(...['word','number'].map(k=>p[k].y+adapter.headerInkBounds(ctx,h[k]).top));
-  const last=p.weather.y+Math.max(h.shared.icons[i].bottom,...h.weather.ops.filter(t=>t.type==='text').map(t=>adapter.headerInkBounds(ctx,t).bottom));
+  const last=p.rain?.bottom??p.weather.y+Math.max(h.shared.icons[i].bottom,...h.weather.ops.filter(t=>t.type==='text').map(t=>adapter.headerInkBounds(ctx,t).bottom));
   return (first+last)/2-mid;
 }
 let count=0,worst=Infinity,improvement=[];for(const [width,height,family] of [[329,155,'systemMedium'],[364,170,'systemMedium'],[402,188,'systemMedium'],[715,332,'systemExtraLarge']])for(const day of [6,7,11,12])for(const [min,max] of [[21,30],[-12,100]]){const now=new Date(2026,11,day,15,58),daily=Object.fromEntries(Array.from({length:7},(_,i)=>['2026-12-'+String(6+i).padStart(2,'0'),{minimum:min,maximum:max,symbol:'d0'}])),o=options(now,[],{displaySize:{width,height,family},widgetFamily:width===715?'extraLarge':'medium',hourlyWeather:{hours:[],daily}}),a=await compile(old)(host,o),b=await compile(raw)(host,o),upper=m=>m.image.ops.filter(x=>x.type==='header'),ah=upper(a),bh=upper(b),lower=m=>m.image.ops.find(x=>x.image?.outerClip).image.ops.find(x=>x.type==='titleGlass'&&x.role==='timeline');assert.equal(bh.length,7);assert.deepEqual(a.touchSplit,b.touchSplit);assert.deepEqual(a.hourLegend,b.hourLegend);const frame=lower(a).rect,clip=b.image.ops.find(x=>x.image?.outerClip).image.outerClip;

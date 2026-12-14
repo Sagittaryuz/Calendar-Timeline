@@ -1,3 +1,7 @@
+## Scripting 0.3.168 - Terceira linha de chuva
+
+A primeira linha passa de 37 para 34 unidades. Mínima, ícone e máxima sobem juntos. A terceira linha reserva espaço mesmo sem chuva e distribui as cinco faixas por todo o quadro. O mesmo glifo cresce de 24% a 36% do tamanho nominal do ícone com a curva anterior de intensidade. A grade e o recorte da legenda mantêm a referência da 0.3.167.
+
 ## Scripting 0.3.167 - Chuva por horário nos quadros da semana
 
 O ícone de cada dia reserva cinco posições da esquerda para a direita, pelo início local da hora de chuva: 00–05, 05–10, 10–15, 15–20 e 20–24, sem incluir o fim. Uma gota por faixa usa o pico de volume horário ou taxa, a partir de 0,1 mm/h. A altura cresce com a raiz quadrada da intensidade até 10 mm/h, de 15% a 22,5% do tamanho nominal do ícone. Probabilidade isolada e lacunas não geram gotas. Sem cobertura horária, o símbolo original permanece e a ausência de gotas não garante tempo seco.

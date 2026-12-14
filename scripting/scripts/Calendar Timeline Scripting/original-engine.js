@@ -5545,7 +5545,7 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
     return ink.getImage().ops.splice(-1)[0];
   };
   const isToday=dateKey(date)===dateKey(now);
-  const titleSize=shared.titleSize;
+  const titleSize=34; // Keep the 37-unit grid reference independent of the painted title.
   const title=text(fields.headline,new Font(isToday?'AvenirNextCondensed-Heavy':'AvenirNextCondensed-Medium',titleSize),titleWeekdayColor(date,loadResult.holidayDates),300);
   const weekday=text(shortWeekday(date),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
   const number=text(String(date.getDate()).padStart(2,'0'),title.state.font,titleWeekdayColor(date,loadResult.holidayDates),300);
@@ -5557,13 +5557,16 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
   drawTitleWeatherIcon(ink,titleForecastForDay(date),iconX,iconY,iconSize);
   ink.setTextColor(new Color(readingColor(fields.minimumValue) ?? SETTINGS.minimumTemperatureColor));ink.setTextAlignedLeft();
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
-  drawTitleRain(ink,date,iconX,iconY,iconSize);
   const weather=ink.getImage();ink.ops=[];
+  const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
+  const rainHeight=iconSize*0.36;
+  drawTitleRain(ink,date,shared.weekFrameLeft+(slotIndex+0.5)*step,rainHeight,step);
+  const rain={ops:ink.getImage().ops,height:rainHeight};
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
   ctx.op('header',{rect:card,frame:{x:card.x,y:band.y,width:card.width,height:band.height},
     weekday:date.getDay(),slotIndex,edgeAlignment:titleHeaderEdgeAlignment(slotIndex),
-    title,word:weekday,number,isToday,twoRows:true,fixedWeek:true,weather,shared});
+    title,word:weekday,number,isToday,twoRows:true,fixedWeek:true,weather,rain,shared});
 }
 
 function titleDailyTemperatureForDay(date) {
@@ -5658,7 +5661,7 @@ function titleForecastForDay(date) {
     : null;
 }
 
-function drawTitleRain(ctx, date, centerX, centerY, size) {
+function drawTitleRain(ctx, date, centerX, maxHeight, step) {
   const day = startOfDay(date), next = addDays(day, 1);
   const peaks = [0, 0, 0, 0, 0];
   for (const hour of hourlyWeather?.hours ?? []) {
@@ -5673,10 +5676,10 @@ function drawTitleRain(ctx, date, centerX, centerY, size) {
   }
   peaks.forEach((peak, slot) => {
     if (peak < SETTINGS.rainEvidenceMinMM) return;
-    const height = size * (0.15 + 0.075 * Math.sqrt(thermalRainBarFraction(peak)));
+    const height = maxHeight * (2 + Math.sqrt(thermalRainBarFraction(peak))) / 3;
     const width = height * 0.68;
-    const x = centerX + (slot - 2) * size * 0.18;
-    drawRainDropStack(ctx, new Rect(x - width / 2, centerY + size * 0.45 - height, width, height),
+    const x = centerX + (slot - 2) * step * 0.18;
+    drawRainDropStack(ctx, new Rect(x - width / 2, maxHeight - height, width, height),
       new Color(SETTINGS.rainLineColor, 1));
   });
 }
