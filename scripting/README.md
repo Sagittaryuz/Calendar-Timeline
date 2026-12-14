@@ -1,3 +1,7 @@
+## Scripting 0.3.172 - Temperaturas na faixa central
+
+A mínima, o ícone e a máxima são centralizados juntos na faixa entre a data e as gotas. A faixa reserva a caixa inteira da data, mantém folga dos dois lados e garante que a pintura da linha do clima fique dentro dela.
+
 ## Scripting 0.3.171 - Folga das gotas nos quadros
 
 A primeira linha cresce de 34 para 36 unidades. A divisória semanal começa no topo da tinta das letras e termina na base das gotas, pelo menos 1 pt acima da moldura. São preservados os dois intervalos iguais, a posição horizontal das divisórias e a chuva da timeline.

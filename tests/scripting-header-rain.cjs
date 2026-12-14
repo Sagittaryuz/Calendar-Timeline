@@ -37,13 +37,14 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
       assert.deepEqual(h.weather.ops,dry[i].weather.ops);
       assert(!h.weather.ops.some(o=>o.type==='fillPath'&&o.state.fill.hex==='17BAEC'));
       const title=['word','number'].map(k=>[d.headerInkBounds(ctx,h[k]),p[k].y]);
-      const weather=[h.shared.icons[i],...h.weather.ops.filter(o=>o.type==='text').map(t=>d.headerInkBounds(ctx,t))];
       const first=Math.min(...title.map(([b,y])=>b.top+y));
       assert(Math.abs((first+p.rain.bottom)/2-mid)<1e-6);
-      const titleBottom=Math.max(...title.map(([b,y])=>b.bottom+y));
-      const weatherTop=p.weather.y+Math.min(...weather.map(b=>b.top));
-      const weatherBottom=p.weather.y+Math.max(...weather.map(b=>b.bottom));
-      assert(weatherTop-titleBottom>=2-1e-6);
+      const titleBottom=Math.max(p.word.bounds.bottom,p.number.bounds.bottom,...title.map(([b,y])=>b.bottom+y));
+      const fit=p.weather.fit;
+      assert(fit.scale>0.7&&fit.scale<=1);
+      assert(fit.top>titleBottom&&fit.bottom<p.rain.y);
+      const weatherTop=p.weather.bounds.top,weatherBottom=p.weather.bounds.bottom;
+      assert(weatherTop>=fit.top-1e-6&&weatherBottom<=fit.bottom+1e-6);
       assert(Math.abs((weatherTop-titleBottom)-(p.rain.y-weatherBottom))<1e-6);
       assert(Math.abs(p.block.top-first)<1e-6);
       for(const line of lines){
@@ -63,6 +64,36 @@ const x=o=>o.path[0][1],height=o=>o.path[2].at(-1)-o.path[0][2];
         assert(2*Math.abs(drop.path[1].at(-2)-x(drop))<=wet.cap.width+1e-6);
       }
     }
+    // A native-style bridge can report a zero-origin text rectangle but draw with a different top anchor.
+    const canvas=createCanvas(1092,140),probe=canvas.getContext('2d');
+    const labels=new Set(headers[0].weather.ops.filter(o=>o.type==='text').map(o=>o.text));
+    let tempPaints=0,fontSize=22;
+    const uikit=new Proxy(probe,{get(t,k){
+      if(k==='measureText')return value=>{
+        const m=t.measureText(value);
+        return {width:m.width,actualBoundingBoxLeft:m.actualBoundingBoxLeft,actualBoundingBoxRight:m.actualBoundingBoxRight,
+          actualBoundingBoxAscent:0,actualBoundingBoxDescent:fontSize*0.60,fontBoundingBoxAscent:fontSize};
+      };
+      if(k==='fillText')return (value,x,y,...rest)=>{
+        if(!labels.has(value))return t.fillText(value,x,y,...rest);
+        tempPaints++;t.save();t.fillStyle='#FF00FE';t.fillText(value,x,y+2,...rest);t.restore();
+      };
+      const v=t[k];return typeof v==='function'?v.bind(t):v;
+    },set(t,k,v){if(k==='font'){fontSize=v.size;t.font=v.size+'px Arial'}else t[k]=v;return true}});
+    const uiHeader={...headers[0],shared:{...headers[0].shared}};
+    const uiWeek={...wet,headers:[uiHeader,...headers.slice(1)]};
+    d.weekdayDividerRects(uikit,uiWeek);
+    const uiPlan=d.headerPlan(uikit,uiHeader);
+    d.replay(uikit,[uiHeader],1092,510,1092,510,()=>null);
+    assert.equal(tempPaints,2);
+    const {data}=probe.getImageData(0,0,1092,140);
+    const ys=[];
+    for(let y=0;y<140;y++)for(let x=0;x<1092;x++){
+      const i=(y*1092+x)*4;
+      if(data[i]>240&&data[i+1]<12&&data[i+2]>240&&data[i+3]>95){ys.push(y);break;}
+    }
+    assert(ys.length>=6,'Both temperatures must paint visibly, not disappear through the row mask');
+    assert(ys[0]>=Math.floor(uiPlan.weather.fit.top)&&ys.at(-1)<Math.ceil(uiPlan.weather.fit.bottom));
     const [all,pair,early,late]=headers.map(drops);
     assert.deepEqual(headers.map(h=>drops(h).length),[5,2,1,1,0,0,0]);
     for(let i=1;i<5;i++)assert(Math.abs(x(all[i])-x(all[i-1])-(x(all[1])-x(all[0])))<1e-6);

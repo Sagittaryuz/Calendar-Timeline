@@ -771,7 +771,7 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   const textY=Math.max(baseTextY+(s.titleOffsetY??0),titleAnchorFloor);
   // Measure ink relative to each draw anchor. Keep the rule on its original
   // line boxes so repeated paints cannot move it along with the labels.
-  let weatherShift=0,rainY,inkTop;
+  let rainY,inkTop,weatherFit;
   if(alignToDivider&&Number.isFinite(midpoint)){
     const weatherY=rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
     const ink=[
@@ -784,19 +784,22 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
     const first=Math.min(...ink.map(([box,y])=>box.top+y));
     const last=Math.max(...ink.map(([box,y])=>box.bottom+y));
     if(rain){
-      // Use the painted extents, not the text boxes, for the two equal gaps.
-      // Reserve the full rain row even on dry days so weather never moves the grid.
       const titleTop=Math.min(...ink.slice(0,2).map(([box,y])=>box.top+y));
       const titleBottom=Math.max(...ink.slice(0,2).map(([box,y])=>box.bottom+y));
-      const weatherTop=Math.min(...ink.slice(2).map(([box,y])=>box.top+y));
-      const weatherBottom=Math.max(...ink.slice(2).map(([box,y])=>box.bottom+y));
-      const inkHeight=(titleBottom-titleTop)+(weatherBottom-weatherTop)+rain.height;
-      // The vertical rules and the visible rows use the same two anchors.
-      const gap=Math.max(0,(paintedRows.bottom-paintedRows.top-inkHeight)/2);
-      weatherShift=titleBottom+gap-weatherTop;
       top=paintedRows.top-titleTop;
       inkTop=paintedRows.top;
       rainY=paintedRows.bottom-rain.height;
+      // UIKit can report ink bounds smaller than the actual SwiftUI text frame.
+      // Give the climate row its own slot between the complete date and rain rows.
+      const titleSafeBottom=top+Math.max(titleBottom,textY+size);
+      const weatherInk=ink.slice(2).map(([box,y])=>({top:box.top+y-weatherY,bottom:box.bottom+y-weatherY}));
+      const sourceTop=Math.min(weather.top,...weatherInk.map(box=>box.top));
+      const sourceBottom=Math.max(weather.bottom,...weatherInk.map(box=>box.bottom));
+      const clearance=Math.min(4,Math.max(0,(rainY-titleSafeBottom)*0.12));
+      const start=titleSafeBottom+clearance,end=rainY-clearance;
+      const fit=Math.max(0,Math.min(1,(end-start)/Math.max(1,sourceBottom-sourceTop)));
+      weatherFit={top:start,bottom:end,scale:fit,sourceY:(sourceTop+sourceBottom)/2,
+        y:(start+end)/2,sourceTop,sourceBottom,sourceX:(weather.left+weather.right)/2};
     }else top=midpoint-(first+last)/2;
   }
   const title={...unpositionedTitle,top:textY,bottom:textY+size};
@@ -814,7 +817,7 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
       headerTextBounds(ctx,resized(op.number,s.titleSize),op.number.text,cache),grid.spaceAdvance+grid.wordAdvance);
     wx=target-box.left-alignedX(box);
   }
-  const tx=wx+alignedX(title),wy=top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0)+weatherShift;
+  const tx=wx+alignedX(title),wy=weatherFit?weatherFit.y-weatherFit.sourceY*weatherFit.scale:top+rowHeight+s.gap-row2.top+(s.weatherOffsetY??0);
   // Preserve the title ink anchor while keeping wide weather rows inside the
   // same frame edges; their measured widths can exceed the weekday title.
   if(op.fixedWeek&&s.weekWidth&&headerSlotIndex(op)!==0&&headerSlotIndex(op)!==6){
@@ -828,7 +831,12 @@ function twoRowHeaderPlan(ctx,op,alignToDivider=true){
   const result={title:{x:tx,y:top,bounds:shift(title,tx,top),visualBounds:visualTitle},word:{x:tx+wordX,y:top+textY-word.top,bounds:shift(word,tx+wordX,top+textY-word.top)},number:{x:tx+numberX,y:top+textY-number.top,bounds:positionedNumber,ink:positionedInk},weather:{x:wx,y:wy,bounds:shift(weather,wx,wy)},circle,circleFilled:!!circle,spacing:{spaceAdvance,wordAdvance,numberAdvance:numberX},alignment,block:{left:Math.min(tx+title.left,wx+weather.left),right:Math.max(tx+title.right,wx+weather.right),top,bottom:top+height},rowTops:[top,top+rowHeight+s.gap+(s.weatherOffsetY??0)]};
   if(rain){
     result.rain={y:rainY,bottom:rainY+rain.height};
-    result.rowTops[1]+=weatherShift;
+    result.weather.fit=weatherFit;
+    if(weatherFit){
+      result.rowTops[1]=wy+weatherFit.sourceTop*weatherFit.scale;
+      result.weather.bounds.top=result.rowTops[1];
+      result.weather.bounds.bottom=wy+weatherFit.sourceBottom*weatherFit.scale;
+    }
     result.rowTops.push(rainY);
     result.block.top=inkTop;
     result.block.bottom=result.rain.bottom;
@@ -845,12 +853,25 @@ function offsetHeaderOp(op,x,y){
 function replayHeader(ctx,op,resolveSymbol){
   const plan=headerPlan(ctx,op);
   if(op.twoRows){
-    const ops=[offsetHeaderOp(op.word,plan.word.x,plan.word.y),offsetHeaderOp(op.number,plan.number.x,plan.number.y),...op.weather.ops.map(o=>offsetHeaderOp(o,plan.weather.x,plan.weather.y))];
+    const paint=ops=>{
+      for(const part of segments({size:{width:1092,height:510},ops})){
+        if(part.type==='canvas')replay(ctx,part.ops,1092,510,1092,510,resolveSymbol);
+        else if(part.image?.native)ctx.drawImage({image:part.image.native},part.rect.x,part.rect.y,part.rect.width,part.rect.height);
+      }
+    };
+    const ops=[offsetHeaderOp(op.word,plan.word.x,plan.word.y),offsetHeaderOp(op.number,plan.number.x,plan.number.y)];
+    const fit=plan.weather.fit;
+    if(!fit)ops.push(...op.weather.ops.map(o=>offsetHeaderOp(o,plan.weather.x,plan.weather.y)));
     if(plan.rain)for(const drop of op.rain.ops)ops.push(offsetHeaderOp(drop,0,plan.rain.y));
     if(plan.circle)ops.unshift({type:'fillEllipse',rect:plan.circle,state:{...op.title.state,fill:new Color('FFFFFF')}});
-    for(const part of segments({size:{width:1092,height:510},ops})){
-      if(part.type==='canvas')replay(ctx,part.ops,1092,510,1092,510,resolveSymbol);
-      else if(part.image?.native)ctx.drawImage({image:part.image.native},part.rect.x,part.rect.y,part.rect.width,part.rect.height);
+    paint(ops);
+    if(fit&&fit.scale>0){
+      ctx.save();
+      ctx.beginPath();ctx.rect(0,fit.top,1092,fit.bottom-fit.top);ctx.clip();
+      const pivot=plan.weather.x+fit.sourceX;
+      ctx.translate(pivot,fit.y);ctx.scale(fit.scale,fit.scale);ctx.translate(-pivot,-fit.sourceY);
+      paint(op.weather.ops.map(o=>offsetHeaderOp(o,plan.weather.x,0)));
+      ctx.restore();
     }
     return;
   }
