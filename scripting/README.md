@@ -1148,3 +1148,7 @@ Percentual diário à direita dos cinco traços: dado diário direto quando disp
 ### 0.3.177
 
 A previsão diária é preenchida mesmo quando o modelo horário reutilizado foi salvo antes dessa fonte; tentativas temporariamente sem resposta aguardam três minutos. Ao lado dos cinco traços, a barra cinza recebe a cor da chuva na proporção diária, o número ganha azul e 0% permanece cinza. Um traço indica falta de dado, não ausência de chuva.
+
+### 0.3.178
+
+Removida a barra sob o percentual. Os cinco retângulos usam a altura visível do número, com o conjunto centralizado por quadro. O azul do número continua proporcional à chance; 0% fica cinza.

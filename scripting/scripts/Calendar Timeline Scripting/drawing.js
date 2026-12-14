@@ -869,6 +869,32 @@ function offsetHeaderOp(op,x,y){
     ...(op.rect?{rect:{...op.rect,x:op.rect.x+x,y:op.rect.y+y}}:{}),
     ...(op.path?{path:op.path.map(([method,...args])=>[method,...args.map((v,i)=>v+(i%2?y:x))])}:{})};
 }
+// Align the five forecast blocks to the visible percentage glyphs, not to
+// its text frame. Center the combined width, even when 0% changes to 100%.
+export function headerRainRowOps(ctx,rain){
+  const blocks=rain.ops.filter(o=>o.type==='fillRect');
+  const label=rain.ops.find(o=>o.type==='text');
+  if(blocks.length!==5||!label||!Number.isFinite(rain.centerX))return rain.ops;
+  ctx.save();
+  const cache=new Map();
+  const text={...label,point:{x:0,y:0},rect:undefined,state:{...label.state,align:'left'}};
+  let ink=headerInkBounds(ctx,text,cache);
+  const heightOf=b=>b.bottom-b.top;
+  let capInk=text.text==='—'?headerInkBounds(ctx,{...text,text:'0%'},cache):ink;
+  if(heightOf(capInk)>rain.height){
+    text.state.font={...text.state.font,size:text.state.font.size*rain.height/heightOf(capInk)};
+    ink=headerInkBounds(ctx,text,cache);
+    capInk=text.text==='—'?headerInkBounds(ctx,{...text,text:'0%'},cache):ink;
+  }
+  ctx.restore();
+  const start=blocks[0].rect.x,end=blocks[4].rect.x+blocks[4].rect.width;
+  const boxWidth=end-start,inkWidth=Math.max(1,ink.right-ink.left);
+  const height=Math.min(rain.height,Math.max(1,heightOf(capInk)));
+  const left=rain.centerX-(boxWidth+rain.gap+inkWidth)/2;
+  const bottom=rain.height,mid=bottom-height/2;
+  return [...blocks.map(o=>({...o,rect:{...o.rect,x:left+o.rect.x-start,y:bottom-height,height}})),
+    {...text,point:{x:left+boxWidth+rain.gap-ink.left,y:mid-(ink.top+ink.bottom)/2}}];
+}
 function replayHeader(ctx,op,resolveSymbol){
   const plan=headerPlan(ctx,op);
   if(op.twoRows){
@@ -881,7 +907,7 @@ function replayHeader(ctx,op,resolveSymbol){
     const ops=[offsetHeaderOp(op.word,plan.word.x,plan.word.y),offsetHeaderOp(op.number,plan.number.x,plan.number.y)];
     const fit=plan.weather.fit;
     if(!fit)ops.push(...op.weather.ops.map(o=>offsetHeaderOp(o,plan.weather.x,plan.weather.y)));
-    if(plan.rain)for(const drop of op.rain.ops)ops.push(offsetHeaderOp(drop,0,plan.rain.y));
+    if(plan.rain)for(const part of headerRainRowOps(ctx,op.rain))ops.push(offsetHeaderOp(part,0,plan.rain.y));
     if(plan.circle)ops.unshift({type:'fillEllipse',rect:plan.circle,state:{...op.title.state,fill:new Color('FFFFFF')}});
     paint(ops);
     if(fit&&fit.scale>0){

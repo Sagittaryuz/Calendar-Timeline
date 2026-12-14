@@ -5646,8 +5646,9 @@ function drawTitleDayCard(ctx,date,card,slotIndex,rainCap,rainBottomLimit) {
   const weather=ink.getImage();ink.ops=[];
   const step=(shared.weekFrameRight-shared.weekFrameLeft)/7;
   const rainHeight=rainCap.rowHeight;
-  drawTitleRain(ink,date,shared.weekFrameLeft+(slotIndex+0.5)*step,rainCap,step);
-  const rain={ops:ink.getImage().ops,height:rainHeight,bottomLimit:rainBottomLimit};
+  const rainCenter=shared.weekFrameLeft+(slotIndex+0.5)*step;
+  drawTitleRain(ink,date,rainCenter,rainCap,step);
+  const rain={ops:ink.getImage().ops,height:rainHeight,bottomLimit:rainBottomLimit,centerX:rainCenter,gap:step*.04};
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
   ctx.op('header',{rect:card,frame:{x:card.x,y:band.y,width:card.width,height:band.height},
@@ -5769,7 +5770,7 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
   const showDaily = dailyChance !== null && dailyChance >= 0 && dailyChance <= 100;
   const shades = ["#596575", "#2B698B", "#248FBD", "#48BFEE", "#8DDFFF"];
   const unit = step * 0.103;
-  const height = cap.rowHeight * 0.42;
+  const height = cap.rowHeight * 0.84;
   const stripLeft = centerX - step * 0.40;
   peaks.forEach((peak, slot) => {
     ctx.setFillColor(new Color(peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
@@ -5778,21 +5779,14 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
   const chance = showDaily ? Math.round(dailyChance) : null;
   const x = centerX + step * 0.135, width = step * 0.285;
   const fontSize = Math.min(cap.rowHeight * 1.26, step * 0.113);
-  const trackHeight = Math.max(1, cap.rowHeight * 0.13);
   const fraction = chance === null ? 0 : chance / 100;
-  ctx.setFillColor(new Color("#969EA9", 0.32));
-  ctx.fillRect(new Rect(x, cap.rowHeight - trackHeight, width, trackHeight));
-  if (fraction > 0) {
-    ctx.setFillColor(new Color(SETTINGS.rainLineColor, 1));
-    ctx.fillRect(new Rect(x, cap.rowHeight - trackHeight, width * fraction, trackHeight));
-  }
   ctx.setFont(Font.blackMonospacedSystemFont(fontSize));
   ctx.setTextColor(chance === null ? new Color("#969EA9", 0.68)
     : chance === 0 ? new Color("#A6ADB9", 0.85)
     : new Color(SETTINGS.rainLineColor, 0.52 + 0.48 * fraction));
   ctx.setTextAlignedRight();
   ctx.drawTextInRect(chance === null ? "—" : `${chance}%`,
-    new Rect(x, -fontSize * 0.22, width, cap.rowHeight + fontSize * 0.22 - trackHeight));
+    new Rect(x, 0, width, cap.rowHeight));
 }
 
 function drawTitleWeatherIcon(
