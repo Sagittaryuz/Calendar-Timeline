@@ -1152,3 +1152,7 @@ A previsão diária é preenchida mesmo quando o modelo horário reutilizado foi
 ### 0.3.178
 
 Removida a barra sob o percentual. Os cinco retângulos usam a altura visível do número, com o conjunto centralizado por quadro. O azul do número continua proporcional à chance; 0% fica cinza.
+
+### 0.3.179
+
+A base visível dos dígitos do percentual passa a compartilhar a mesma coordenada inferior dos cinco retângulos, independente da âncora de texto do iOS. Nenhuma mudança nas cores, fontes de previsão ou na timeline inferior.

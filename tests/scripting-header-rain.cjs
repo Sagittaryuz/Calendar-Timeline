@@ -126,27 +126,33 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     assert.equal(label(headers[1]).state.text.hex,'A6ADB9');
     assert.equal(label(headers[2]).state.text.hex,'969EA9');
     assert(label(headers[0]).state.text.alpha<label(headers[3]).state.text.alpha);
-    const percentCanvas=createCanvas(1092,70),percentContext=percentCanvas.getContext('2d');
+
+    const percentCanvas=createCanvas(2184,140),percentContext=percentCanvas.getContext('2d');
     for(const h of [headers[0],headers[1],headers[2],headers[3]]){
       const aligned=d.headerRainRowOps(percentContext,h.rain);
       assert.equal(aligned.length,6,'five forecast boxes plus one value, no second bar');
       const [first,,,,last,op]=aligned;
-      const ink=d.headerInkBounds(percentContext,op);
-      assert(Math.abs((first.rect.x+ink.right)/2-h.rain.centerX)<1e-6,'combined group centered');
-      assert(Math.abs(last.rect.x+last.rect.width+h.rain.gap-ink.left)<1e-6);
+      assert.equal(op.type,'headerRainDigits');
+      assert(Math.abs((first.rect.x+op.rect.x+op.rect.width)/2-h.rain.centerX)<1e-6,'combined group centered');
+      assert(Math.abs(last.rect.x+last.rect.width+h.rain.gap-op.rect.x)<1e-6);
       for(const block of aligned.slice(0,5)){
-        assert(Math.abs(block.rect.y+block.rect.height-h.rain.height)<1e-6);
-        assert(Math.abs(block.rect.y+block.rect.height/2-(ink.top+ink.bottom)/2)<1e-6);
-        if(op.text!=='—')assert(Math.abs(block.rect.height-(ink.bottom-ink.top))<1e-6,'forecast boxes match visible percent height');
+        assert.equal(block.rect.y,op.rect.y);
+        assert.equal(block.rect.height,op.rect.height);
       }
-      percentContext.clearRect(0,0,1092,70);
-      percentContext.save();percentContext.translate(0,15);
-      d.replay(percentContext,aligned,1092,70,1092,70,()=>null);
-      percentContext.restore();
-      const x=Math.floor(ink.left),y=14+Math.floor(ink.top);
-      const region=percentContext.getImageData(x,y,Math.ceil(ink.right-ink.left)+2,Math.ceil(ink.bottom-ink.top)+3);
-      assert(region.data.some((value,i)=>i%4===3&&value>70),'Percentage glyph visible in rendered header row');
+      function lowerEdge(item){
+        percentContext.clearRect(0,0,2184,140);
+        percentContext.save();percentContext.translate(0,22);
+        d.replay(percentContext,[item],1092,59,2184,118,()=>null);
+        percentContext.restore();
+        const r=item.rect,x=Math.floor(r.x*2),w=Math.ceil(r.width*2)+2;
+        const pixels=percentContext.getImageData(x,0,w,140).data;
+        let bottom=-1;
+        for(let i=3;i<pixels.length;i+=4)if(pixels[i]>25)bottom=Math.floor(i/4/w);
+        return bottom;
+      }
+      if(op.text!=='—')assert(Math.abs(lowerEdge(first)-lowerEdge(op))<=1,'Painted numeral edge aligns to the blocks within one raster pixel');
     }
+
     assert.deepEqual(rainLabels(headers[4]),['0%']);
     assert.deepEqual(rainLabels(headers[5]),['—']);
     assert.deepEqual(dashes(headers[4]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[5],shades[0],shades[0]]);

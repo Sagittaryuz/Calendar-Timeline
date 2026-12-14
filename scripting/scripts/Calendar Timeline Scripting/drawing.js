@@ -125,6 +125,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
+    else if(op.type==='headerRainDigits')replayHeaderRainDigits(ctx,op);
     else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
     else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
@@ -869,31 +870,44 @@ function offsetHeaderOp(op,x,y){
     ...(op.rect?{rect:{...op.rect,x:op.rect.x+x,y:op.rect.y+y}}:{}),
     ...(op.path?{path:op.path.map(([method,...args])=>[method,...args.map((v,i)=>v+(i%2?y:x))])}:{})};
 }
-// Align the five forecast blocks to the visible percentage glyphs, not to
-// its text frame. Center the combined width, even when 0% changes to 100%.
+// Share the baseline across physical pixels, without UIKit/SwiftUI text
+// anchor differences. Reuse the compact weather numerals and their color.
+const rainPercentPaths=[
+  [[0.3,2.7],[0.3,0.4],[2.5,0.4],[2.5,2.7],[0.3,2.7]],
+  [[0,9],[6,0]],
+  [[3.5,8.6],[3.5,6.3],[5.7,6.3],[5.7,8.6],[3.5,8.6]],
+];
+const rainDigitPaths=ch=>ch==='%'?rainPercentPaths:astroDigits[ch==='—'?'-':ch];
+const rainDigitAdvance=ch=>ch==='%'?7.4:ch==='—'?5:7;
+function replayHeaderRainDigits(ctx,op){
+  const r=op.rect,scale=r.height/10.3,w=1.3*scale,pad=w/2;
+  ctx.save();ctx.strokeStyle=op.state.text.css();ctx.lineWidth=w;
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
+  let offset=0;
+  for(const ch of op.text){
+    for(const path of rainDigitPaths(ch)??[])path.forEach(([x,y],i)=>{
+      ctx[i===0?'moveTo':'lineTo'](r.x+pad+(offset+x)*scale,r.y+pad+y*scale);
+    });
+    offset+=rainDigitAdvance(ch);
+  }
+  ctx.stroke();ctx.restore();
+}
 export function headerRainRowOps(ctx,rain){
   const blocks=rain.ops.filter(o=>o.type==='fillRect');
   const label=rain.ops.find(o=>o.type==='text');
-  if(blocks.length!==5||!label||!Number.isFinite(rain.centerX))return rain.ops;
-  ctx.save();
-  const cache=new Map();
-  const text={...label,point:{x:0,y:0},rect:undefined,state:{...label.state,align:'left'}};
-  let ink=headerInkBounds(ctx,text,cache);
-  const heightOf=b=>b.bottom-b.top;
-  let capInk=text.text==='—'?headerInkBounds(ctx,{...text,text:'0%'},cache):ink;
-  if(heightOf(capInk)>rain.height){
-    text.state.font={...text.state.font,size:text.state.font.size*rain.height/heightOf(capInk)};
-    ink=headerInkBounds(ctx,text,cache);
-    capInk=text.text==='—'?headerInkBounds(ctx,{...text,text:'0%'},cache):ink;
-  }
-  ctx.restore();
+  if(blocks.length!==5||!label||!Number.isFinite(rain.centerX)||!/^([0-9]{1,3}%|—)$/.test(label.text))return rain.ops;
   const start=blocks[0].rect.x,end=blocks[4].rect.x+blocks[4].rect.width;
-  const boxWidth=end-start,inkWidth=Math.max(1,ink.right-ink.left);
-  const height=Math.min(rain.height,Math.max(1,heightOf(capInk)));
-  const left=rain.centerX-(boxWidth+rain.gap+inkWidth)/2;
-  const bottom=rain.height,mid=bottom-height/2;
+  const height=rain.height*.92,bottom=rain.height;
+  let advance=0,right=0;
+  for(const ch of label.text){
+    for(const path of rainDigitPaths(ch))for(const [x] of path)right=Math.max(right,advance+x);
+    advance+=rainDigitAdvance(ch);
+  }
+  const inkWidth=(right+1.3)*height/10.3;
+  const left=rain.centerX-((end-start)+rain.gap+inkWidth)/2;
   return [...blocks.map(o=>({...o,rect:{...o.rect,x:left+o.rect.x-start,y:bottom-height,height}})),
-    {...text,point:{x:left+boxWidth+rain.gap-ink.left,y:mid-(ink.top+ink.bottom)/2}}];
+    {type:'headerRainDigits',text:label.text,state:label.state,
+      rect:{x:left+end-start+rain.gap,y:bottom-height,width:inkWidth,height}}];
 }
 function replayHeader(ctx,op,resolveSymbol){
   const plan=headerPlan(ctx,op);
