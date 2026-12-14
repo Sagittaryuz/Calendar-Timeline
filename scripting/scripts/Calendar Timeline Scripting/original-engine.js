@@ -5553,10 +5553,11 @@ function drawTitleDayCard(ctx,date,card,slotIndex) {
   ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));ink.setTextAlignedRight();
   ink.setTextColor(new Color(readingColor(fields.maximumValue) ?? SETTINGS.maximumTemperatureColor));
   ink.drawTextInRect(fields.maximum,new Rect(fields.minWidth+fields.gap,20,fields.maxWidth,80));
-  drawTitleWeatherIcon(ink,titleForecastForDay(date),fields.minWidth+fields.gap/2,
-    20+shared.temperatureSize*0.56,scaleVertical(24));
+  const iconX=fields.minWidth+fields.gap/2,iconY=20+shared.temperatureSize*0.56,iconSize=scaleVertical(24);
+  drawTitleWeatherIcon(ink,titleForecastForDay(date),iconX,iconY,iconSize);
   ink.setTextColor(new Color(readingColor(fields.minimumValue) ?? SETTINGS.minimumTemperatureColor));ink.setTextAlignedLeft();
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
+  drawTitleRain(ink,date,iconX,iconY,iconSize);
   const weather=ink.getImage();ink.ops=[];
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
@@ -5655,6 +5656,29 @@ function titleForecastForDay(date) {
   return weatherSymbolGroup(daily) !== null
     ? { ...daily, timestamp: target, temperature: daily.maximum }
     : null;
+}
+
+function drawTitleRain(ctx, date, centerX, centerY, size) {
+  const day = startOfDay(date), next = addDays(day, 1);
+  const peaks = [0, 0, 0, 0, 0];
+  for (const hour of hourlyWeather?.hours ?? []) {
+    // O timestamp fecha o intervalo. A chuva das 23h pertence à véspera.
+    const end = finiteWeatherNumber(hour?.timestamp);
+    if (end === null) continue;
+    const start = finiteWeatherNumber(hour.rainStartTimestamp);
+    const time = start !== null && start < end ? start : end - WEATHER_HOUR_MS;
+    if (time < +day || time >= +next) continue;
+    const slot = Math.floor(new Date(time).getHours() / 5);
+    peaks[slot] = Math.max(peaks[slot], rainMillimetersForHour(hour), finiteWeatherNumber(hour.rainRate) ?? 0);
+  }
+  peaks.forEach((peak, slot) => {
+    if (peak < SETTINGS.rainEvidenceMinMM) return;
+    const height = size * (0.15 + 0.075 * Math.sqrt(thermalRainBarFraction(peak)));
+    const width = height * 0.68;
+    const x = centerX + (slot - 2) * size * 0.18;
+    drawRainDropStack(ctx, new Rect(x - width / 2, centerY + size * 0.45 - height, width, height),
+      new Color(SETTINGS.rainLineColor, 1));
+  });
 }
 
 function drawTitleWeatherIcon(

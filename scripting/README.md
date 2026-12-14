@@ -1,3 +1,7 @@
+## Scripting 0.3.167 - Chuva por horário nos quadros da semana
+
+O ícone de cada dia reserva cinco posições da esquerda para a direita, pelo início local da hora de chuva: 00–05, 05–10, 10–15, 15–20 e 20–24, sem incluir o fim. Uma gota por faixa usa o pico de volume horário ou taxa, a partir de 0,1 mm/h. A altura cresce com a raiz quadrada da intensidade até 10 mm/h, de 15% a 22,5% do tamanho nominal do ícone. Probabilidade isolada e lacunas não geram gotas. Sem cobertura horária, o símbolo original permanece e a ausência de gotas não garante tempo seco.
+
 ## Scripting 0.3.166 - Lembretes financeiros por dia
 
 Antes de reservar linhas e calcular o +n, cada dia prioriza a lista Boletos e títulos com boleto, fatura, pagar ou pagamento. Cada grupo conserva a ordem recebida, com pendências de dias anteriores anexadas pela consulta de atrasados. O atraso continua sinalizado. A API Reminder não documenta a ordem visual do Calendário.
