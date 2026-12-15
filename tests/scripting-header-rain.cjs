@@ -141,12 +141,10 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
     const percentCanvas=createCanvas(2184,140),percentContext=percentCanvas.getContext('2d');
     for(const h of [headers[0],headers[1],headers[2],headers[3]]){
       const aligned=d.headerRainRowOps(percentContext,h.rain);
-      assert.equal(aligned.length,h.rain.chance>0?7:6,'four blocks, value and proportional track');
-      const [first,second,third,last,number,track,fill]=aligned;
+      assert.equal(aligned.length,5,'four blocks and daily value without a track');
+      const [first,second,third,last,number]=aligned;
       assert(Math.abs((first.rect.x+last.rect.x+last.rect.width)/2-h.rain.centerX)<1e-6,'blocks centered');
       assert(second.rect.x+second.rect.width<number.rect.x&&number.rect.x+number.rect.width<third.rect.x);
-      assert(track.rect.y>first.rect.y+first.rect.height);
-      if(fill)assert(Math.abs(fill.rect.width/track.rect.width-h.rain.chance/100)<1e-9);
       function lowerEdge(item){
         percentContext.clearRect(0,0,2184,140);
         percentContext.save();percentContext.translate(0,22);

@@ -13,21 +13,17 @@ process.env.TZ='America/Sao_Paulo';
   const ctx=new Proxy(c,{get(t,k){return typeof t[k]==='function'?t[k].bind(t):t[k]},set(t,k,v){t[k]=k==='font'?v.size+'px Arial':v;return true}});
   const dividers=d.weekdayDividerRects(ctx,model.image.ops.find(o=>o.type==='weekdayDividers'));
   for(const [i,h] of headers.entries()){
-   const items=d.headerRainRowOps(ctx,h.rain),[a,b,c,digit4,label,track,fill]=items;
+   const items=d.headerRainRowOps(ctx,h.rain),[a,b,c,digit4,label]=items;
+   assert.equal(items.length,5,'four blocks and value without a track');
    assert.equal(label.text,chance===null?'—':chance+'%');
    assert(b.rect.x+b.rect.width<label.rect.x&&label.rect.x+label.rect.width<c.rect.x);
-   assert(Math.abs((track.rect.x+track.rect.width/2)-h.rain.centerX)<1e-6);
-   assert(Math.abs(track.rect.x-a.rect.x)<1e-6);
-   assert(Math.abs(track.rect.x+track.rect.width-digit4.rect.x-digit4.rect.width)<1e-6);
-   assert(track.rect.y>a.rect.y+a.rect.height);
-   if(chance>0)assert(Math.abs(fill.rect.width/track.rect.width-chance/100)<1e-9);
-   else assert.equal(fill,undefined,'0 or missing never imply rain');
-   if(i>0)assert(track.rect.x>dividers[i-1].x+dividers[i-1].width);
-   if(i<6)assert(track.rect.x+track.rect.width<dividers[i].x);
+   assert(Math.abs((a.rect.x+digit4.rect.x+digit4.rect.width)/2-h.rain.centerX)<1e-6);
+   if(i>0)assert(a.rect.x>dividers[i-1].x+dividers[i-1].width);
+   if(i<6)assert(digit4.rect.x+digit4.rect.width<dividers[i].x);
    const min=h.weather.ops.find(o=>o.type==='text'&&o.text==='-12º');assert.equal(min.state.text.hex.toLowerCase(),'bde7ff');
    assert(!h.weather.ops.some(o=>o.type==='text'&&o.text.includes('%')));
    const plan=d.headerPlan(ctx,h);assert(plan.weather.fit.scale>0);
   }
  }
- console.log('PASS: two blocks each side, centered daily value, proportional line, 0-100%, missing and four sizes');
+ console.log('PASS: two blocks each side, centered daily value, no line, 0-100%, missing and four sizes');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,3 +1,9 @@
+## Scripting 0.3.186 - Chance sem barra inferior
+
+Remove a linha de progresso sob os quatro retângulos. O percentual diário e
+os retângulos permanecem nas posições anteriores. Testes sintéticos em quatro
+tamanhos e verificação da timeline passaram; iPhone físico não verificado.
+
 ## Scripting 0.3.185 - Chuva integrada no quadro
 
 Cada quadro mostra dois retângulos, a chance diária e outros dois retângulos,

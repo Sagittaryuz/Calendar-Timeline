@@ -902,7 +902,7 @@ export function headerRainRowOps(ctx,rain){
     return blocks.map(o=>({...o,rect:{...o.rect,x:o.rect.x+rain.centerX-center}}));
   }
   if(blocks.length!==4||!label||!Number.isFinite(rain.centerX)||!/^([0-9]{1,3}%|—)$/.test(label.text))return rain.ops;
-  const height=rain.height*.72, trackHeight=rain.height*.11;
+  const height=rain.height*.72;
   let advance=0,right=0;
   for(const ch of label.text){
     for(const path of rainDigitPaths(ch))for(const [x] of path)right=Math.max(right,advance+x);
@@ -914,11 +914,7 @@ export function headerRainRowOps(ctx,rain){
   const width=4*blockWidth+4*gap+inkWidth,left=rain.centerX-width/2;
   const labelX=left+2*(blockWidth+gap), rightX=labelX+inkWidth+gap;
   const placed=blocks.map((o,i)=>({...o,rect:{...o.rect,x:i<2?left+i*(blockWidth+gap):rightX+(i-2)*(blockWidth+gap),y:0,height}}));
-  const trackY=rain.height-trackHeight,trackState={...blocks[0].state,fill:new Color('#353C48')};
-  const ops=[...placed,{type:'headerRainDigits',text:label.text,state:label.state,rect:{x:labelX,y:0,width:inkWidth,height}},
-    {type:'fillRect',rect:{x:left,y:trackY,width,height:trackHeight},state:trackState}];
-  if(Number.isFinite(rain.chance)&&rain.chance>0)ops.push({type:'fillRect',rect:{x:left,y:trackY,width:width*Math.max(0,Math.min(1,rain.chance/100)),height:trackHeight},state:{...trackState,fill:new Color('#17BAEC')}});
-  return ops;
+  return [...placed,{type:'headerRainDigits',text:label.text,state:label.state,rect:{x:labelX,y:0,width:inkWidth,height}}];
 }
 function replayHeader(ctx,op,resolveSymbol){
   const plan=headerPlan(ctx,op);
