@@ -73,7 +73,7 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
       assert(p.rain.bottom<h.frame.y+h.frame.height);
       const clearance=(wet.rimBottom-p.rain.bottom)*Math.round(width*.467)/510;
       assert(clearance>=1-1e-6);
-      if(width!==715)assert(Math.abs(clearance-1)<1e-6);
+      if(width!==715)assert(clearance>1&&clearance<=3+1e-6);
       assert.equal(h.rain.height,wet.cap.rowHeight);
       assert(h.rain.height<=8*1.55+1e-6);
       const ds=dashes(h);

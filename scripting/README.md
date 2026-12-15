@@ -1,3 +1,13 @@
+## Scripting 0.3.182 - Altura da moldura superior
+
+A moldura de vidro superior cresce simetricamente, sem mover seu centro ou
+conteúdo. Nas larguras de 329, 364, 402 e 715 pt, cada borda avança,
+respectivamente, 1,36, 1,45, 1,57 e 1,07 pt, preservando 1 pt de folga
+da área inferior. Chuva, divisória, recorte inferior e toques permanecem.
+Comparação sintética com chuva e cinco horários em domingo, segunda e sábado;
+sem verificação física no iPhone. Os testes históricos de moldura inferior e
+centragem da meia-noite falham igualmente na base 0.3.181.
+
 ## Scripting 0.3.181 - Evidência de chuva por período
 
 Quando uma posição de chuva horária ou radar desenharia gotas, mas falta a

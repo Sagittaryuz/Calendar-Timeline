@@ -4575,7 +4575,15 @@ function weekdayHeaderBand(card) {
 function drawTitleWindow(ctx, backdrop) {
   const window=titleWindowGeometry();
   if(!window)return;
-  const {x,y,width,height,clipRight}=window;
+  const {x,width,clipRight}=window;
+  // Expand only the visible upper lens; retain one point at the top edge.
+  // Keep its original lower edge available for the rain layout below.
+  const point = Number.isFinite(displayHeight) && displayHeight > 0
+    ? WIDGET_CANVAS_HEIGHT / displayHeight : 0;
+  const lowerTop = timelineGlassGeometry()?.top ?? WIDGET_CANVAS_HEIGHT;
+  const expand = Math.max(0, Math.min(2 * point, window.y - point,
+    lowerTop - (window.y + window.height) - point));
+  const y = window.y - expand, height = window.height + 2 * expand;
   const end=x+width, right=Math.min(end,clipRight);
   if(right-x<.25 || height<=0)return;
   // Match the lower frame's continuous contour. In the shorter weekly
@@ -4588,7 +4596,8 @@ function drawTitleWindow(ctx, backdrop) {
   ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
   ctx.flushRects?.();
   ctx.ops.push({type:'titleGlass',path:path.commands,rect:new Rect(x,y,right-x,height),
-    backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),canvasWidth:CANVAS.width,canvasHeight:CANVAS.height});
+    backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),canvasWidth:CANVAS.width,canvasHeight:CANVAS.height,
+    rainLayoutBottom:window.y+window.height});
 }
 
 function timelineGlassContourInset() {
@@ -4711,7 +4720,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const rainCap=timelineRainGlyphCap();
   const glass=ctx.ops[headerStart-1];
   const rainBottomLimit=glass?.type==='titleGlass' && Number.isFinite(displayHeight) && displayHeight>0
-    ? glass.rect.y+glass.rect.height-WEEKDAY_RAIN_RIM_CLEARANCE_PT*WIDGET_CANVAS_HEIGHT/displayHeight
+    ? glass.rainLayoutBottom-WEEKDAY_RAIN_RIM_CLEARANCE_PT*WIDGET_CANVAS_HEIGHT/displayHeight
     : undefined;
   for (let index = 0; index < cardCount; index++) {
     const date = addDays(firstDay, index);
