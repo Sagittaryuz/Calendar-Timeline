@@ -6217,14 +6217,30 @@ function drawThermalRainBars(ctx, sourceHours, graphTop, graphBottom, downwardOr
       const rect = new Rect(centerX - barWidth / 2,
         downwardOrigin ?? graphBottom - height, barWidth, height);
       const target = resolveTarget(entry.timestamp);
-      const color = new Color(SETTINGS.rainLineColor, 1);
+      const chance = downwardOrigin === null ? null : timelineRainChanceAt(sourceHours, entry.timestamp);
+      const color = chance === null ? new Color(SETTINGS.rainLineColor, 1)
+        : new Color(RAIN_CHANCE_SHADES[Math.min(4, Math.floor(chance / 20))], 1);
       if (downwardOrigin == null) {
         drawRainBar(target, rect, color);
       } else {
-        drawRainDropStack(target, rect, color);
+        drawRainDropStack(target, rect, color, chance !== null);
       }
     }
   }
+}
+
+function timelineRainChanceAt(sourceHours, timestamp) {
+  for (const hour of sourceHours) {
+    const end=finiteWeatherNumber(hour?.timestamp);
+    const declared=finiteWeatherNumber(hour?.rainStartTimestamp);
+    if(end===null)continue;
+    const start=declared!==null&&declared<end?declared:end-WEATHER_HOUR_MS;
+    if(timestamp<start||timestamp>=end)continue;
+    const chance=finiteWeatherNumber(Object.prototype.hasOwnProperty.call(hour,'headerRainChance')
+      ? hour.headerRainChance : hour.rainChance);
+    return chance!==null&&chance>=0&&chance<=100?chance:null;
+  }
+  return null;
 }
 
 function thermalRainEntries(sourceHours, rangeStart = windowStart.getTime() - WEATHER_QUARTER_MS,
@@ -6483,7 +6499,7 @@ function rainDropStackMetrics(width,height) {
   return {count,gap,dropHeight,halfWidth:Math.min(width,dropHeight*.69)/2};
 }
 
-function drawRainDropStack(ctx, rect, fillColor) {
+function drawRainDropStack(ctx, rect, fillColor, probabilityColor = false) {
   if (!(rect.width > 0 && rect.height > 0)) return;
   const {count,gap,dropHeight,halfWidth}=rainDropStackMetrics(rect.width,rect.height);
   const center = rect.x + rect.width / 2;
@@ -6505,7 +6521,7 @@ function drawRainDropStack(ctx, rect, fillColor) {
   ctx.setLineWidth(Math.max(1,scaleVertical(1.2)));
   ctx.addPath(path);ctx.strokePath();
   ctx.setStrokeColor(previousStroke);ctx.setLineWidth(previousWidth);
-  ctx.setFillColor(new Color(fillColor.hex, fillColor.alpha * 0.90));
+  ctx.setFillColor(new Color(fillColor.hex, fillColor.alpha * (probabilityColor ? 1 : 0.90)));
   ctx.addPath(path);ctx.fillPath();
 }
 

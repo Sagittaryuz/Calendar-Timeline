@@ -29,7 +29,13 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
   const compareOptions=options(at(14,14),[],{displaySize:{width:364,height:170,family:'systemMedium'},hourlyWeather:{daily,hours}});
   const before=await old(host,compareOptions),after=await render(host,compareOptions);
   const outsideHeader=model=>JSON.parse(JSON.stringify(model.image.ops.filter(o=>!['header','weekdayDividers'].includes(o.type)),
-    (key,value)=>key==='weekHoursMask'?undefined:value));
+    (key,value)=>{
+      if(key==='weekHoursMask')return undefined;
+      if(['fillPath','strokePath'].includes(value?.type)&&value.path?.length>0&&value.path.length%6===0&&
+        value.path.every((v,i)=>v[0]===['moveTo','bezierCurveTo','bezierCurveTo','bezierCurveTo','bezierCurveTo','closePath'][i%6]))
+        return {...value,state:{...value.state,fill:null}};
+      return value;
+    }));
   assert.deepEqual(outsideHeader(after),outsideHeader(before),
     'weather timeline, drops, frame and other content remain unchanged');
   assert.deepEqual(after.temporal,before.temporal);assert.deepEqual(after.touchSplit,before.touchSplit);

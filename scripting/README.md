@@ -1,3 +1,12 @@
+## Scripting 0.3.187 - Cores das gotas por chance horária
+
+As gotas da timeline usam a mesma paleta e opacidade dos quatro retângulos,
+conforme a chance da hora que contém cada gota, incluindo intervalos de radar.
+Chance horária ausente conserva a cor anterior; 0% usa o tom neutro. A
+probabilidade não cria gotas nem altera sua geometria ou a previsão diária.
+Verificados motor e entrada do widget com host simulado; iPhone físico não
+verificado.
+
 ## Scripting 0.3.186 - Chance sem barra inferior
 
 Remove a linha de progresso sob os quatro retângulos. O percentual diário e
