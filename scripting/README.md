@@ -1,3 +1,11 @@
+## Scripting 0.3.184 - Chance diária entre as temperaturas
+
+Uma gota discreta e o percentual diário ficam entre mínima e máxima, que
+mantêm suas cores térmicas; os quatro retângulos ficam sozinhos abaixo. O
+percentual usa a mesma escala de cinza e azul dos períodos, de 0 a 100%.
+Percentual desconhecido continua com traço. Testes sintéticos cobrem quatro
+tamanhos, percentuais extremos e ausência de dados; sem validação em iPhone.
+
 ## Scripting 0.3.183 - Quatro períodos de chuva
 
 Os indicadores passam a quatro períodos locais: 00–06, 06–12, 12–18 e

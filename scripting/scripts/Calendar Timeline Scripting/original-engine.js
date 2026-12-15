@@ -174,6 +174,7 @@ const ALL_DAY_REMINDER_DISPLAY_START_HOUR = 6;
 const PENDING_DAY_CARRYOVER_CUTOFF_HOUR=12;
 const PENDING_DAY_CARRYOVER_END_HOUR=6;
 const WEATHER_HOUR_MS = 60 * 60 * 1000;
+const RAIN_CHANCE_SHADES = ["#596575", "#2B698B", "#248FBD", "#48BFEE", "#8DDFFF"];
 const WEATHER_QUARTER_MS = 15 * 60 * 1000;
 const WEATHER_EDGE_TOLERANCE_MS = 90 * 60 * 1000;
 const WEATHER_MAX_INTERPOLATION_GAP_MS = 2 * WEATHER_HOUR_MS;
@@ -5648,8 +5649,21 @@ function drawTitleDayCard(ctx,date,card,slotIndex,rainCap,rainBottomLimit) {
   ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));ink.setTextAlignedRight();
   ink.setTextColor(new Color(readingColor(fields.maximumValue) ?? SETTINGS.maximumTemperatureColor));
   ink.drawTextInRect(fields.maximum,new Rect(fields.minWidth+fields.gap,20,fields.maxWidth,80));
-  const iconX=fields.minWidth+fields.gap/2,iconY=20+shared.temperatureSize*0.56,iconSize=scaleVertical(24);
-  drawTitleWeatherIcon(ink,titleForecastForDay(date),iconX,iconY,iconSize);
+  const center=fields.minWidth+fields.gap/2;
+  const chance=titleDailyRainChance(date);
+  const color=chance===null?new Color('#969EA9',0.68):new Color(RAIN_CHANCE_SHADES[Math.min(4,Math.floor(chance/20))]);
+  const percent=chance===null?'—':`${chance}%`;
+  const fontSize=Math.min(scaleFontSize(16),fields.gap/4.2);
+  const textWidth=percent.length*fontSize*.62;
+  const dropWidth=fontSize*.45,dropX=center-textWidth/2-dropWidth-scaleVertical(2),dropY=20+fontSize*.22;
+  const drop=new Path();drop.move(new Point(dropX+dropWidth/2,dropY));
+  drop.addCurve(new Point(dropX,dropY+fontSize*.65),new Point(dropX+dropWidth*.16,dropY+fontSize*.25),new Point(dropX,dropY+fontSize*.43));
+  drop.addCurve(new Point(dropX+dropWidth,dropY+fontSize*.65),new Point(dropX,dropY+fontSize*.98),new Point(dropX+dropWidth,dropY+fontSize*.98));
+  drop.addCurve(new Point(dropX+dropWidth/2,dropY),new Point(dropX+dropWidth,dropY+fontSize*.43),new Point(dropX+dropWidth*.84,dropY+fontSize*.25));drop.closeSubpath();
+  ink.setFillColor(color);ink.addPath(drop);ink.fillPath();
+  ink.setFont(Font.blackMonospacedSystemFont(fontSize));ink.setTextColor(color);ink.setTextAlignedCenter();
+  ink.drawTextInRect(percent,new Rect(center-textWidth/2,20,textWidth,80));
+  ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));
   ink.setTextColor(new Color(readingColor(fields.minimumValue) ?? SETTINGS.minimumTemperatureColor));ink.setTextAlignedLeft();
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
   const weather=ink.getImage();ink.ops=[];
@@ -5757,6 +5771,11 @@ function titleForecastForDay(date) {
     : null;
 }
 
+function titleDailyRainChance(date) {
+  const value=finiteWeatherNumber(titleDailyWeatherForDay(date)?.dailyRainChance)
+    ?? finiteWeatherNumber(hourlyWeather?.dailyRainChances?.[dateKey(date)]);
+  return value!==null&&value>=0&&value<=100?Math.round(value):null;
+}
 function drawTitleRain(ctx, date, centerX, cap, step) {
   const day = startOfDay(date), next = addDays(day, 1);
   const peaks = Array(4).fill(null);
@@ -5793,10 +5812,7 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
     const slot = Math.floor(new Date(time).getHours() / 6);
     peaks[slot] = Math.max(peaks[slot] ?? 0, chance);
   }
-  const dailyChance = finiteWeatherNumber(titleDailyWeatherForDay(date)?.dailyRainChance)
-    ?? finiteWeatherNumber(hourlyWeather?.dailyRainChances?.[dateKey(date)]);
-  const showDaily = dailyChance !== null && dailyChance >= 0 && dailyChance <= 100;
-  const shades = ["#596575", "#2B698B", "#248FBD", "#48BFEE", "#8DDFFF"];
+  const shades = RAIN_CHANCE_SHADES;
   const unit = step * 0.103;
   const height = cap.rowHeight * 0.84;
   const stripLeft = centerX - step * 0.40;
@@ -5805,17 +5821,6 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
       ? shades[1] : peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
     ctx.fillRect(new Rect(stripLeft + slot * unit, cap.rowHeight - height, unit * 0.76, height));
   });
-  const chance = showDaily ? Math.round(dailyChance) : null;
-  const x = centerX + step * 0.135, width = step * 0.285;
-  const fontSize = Math.min(cap.rowHeight * 1.26, step * 0.113);
-  const fraction = chance === null ? 0 : chance / 100;
-  ctx.setFont(Font.blackMonospacedSystemFont(fontSize));
-  ctx.setTextColor(chance === null ? new Color("#969EA9", 0.68)
-    : chance === 0 ? new Color("#A6ADB9", 0.85)
-    : new Color(shades[shades.length - 1], 0.52 + 0.48 * fraction));
-  ctx.setTextAlignedRight();
-  ctx.drawTextInRect(chance === null ? "—" : `${chance}%`,
-    new Rect(x, 0, width, cap.rowHeight));
 }
 
 function drawTitleWeatherIcon(
@@ -12785,7 +12790,7 @@ function weekHeaderStyle() {
 function weekHeaderLayout(date,card) {
   const fields=weekHeaderFields(date),style=weekHeaderStyle();
   const maxWidth=fields.maximum.length*style.temperatureSize*0.62,minWidth=fields.minimum.length*style.temperatureSize*0.62;
-  const gap=scaleFontSize(21)*3*0.62*2+scaleVertical(40)-maxWidth-minWidth;
+  const gap=scaleVertical(62);
   return {...fields,maxWidth,minWidth,gap};
 }
 function headerVectorBounds(ops) {

@@ -896,6 +896,11 @@ function replayHeaderRainDigits(ctx,op){
 export function headerRainRowOps(ctx,rain){
   const blocks=rain.ops.filter(o=>o.type==='fillRect');
   const label=rain.ops.find(o=>o.type==='text');
+  if(blocks.length===4&&!label&&Number.isFinite(rain.centerX)){
+    const first=blocks[0].rect.x,last=blocks.at(-1).rect;
+    const center=(first+last.x+last.width)/2;
+    return blocks.map(o=>({...o,rect:{...o.rect,x:o.rect.x+rain.centerX-center}}));
+  }
   if(blocks.length!==4||!label||!Number.isFinite(rain.centerX)||!/^([0-9]{1,3}%|—)$/.test(label.text))return rain.ops;
   const start=blocks[0].rect.x,end=blocks.at(-1).rect.x+blocks.at(-1).rect.width;
   const height=rain.height*.92,bottom=rain.height;
