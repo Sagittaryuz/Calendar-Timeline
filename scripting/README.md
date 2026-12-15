@@ -1,3 +1,12 @@
+## Scripting 0.3.181 - Evidência de chuva por período
+
+Quando uma posição de chuva horária ou radar desenharia gotas, mas falta a
+probabilidade horária correspondente, o período recebe um azul discreto se não
+houver probabilidade positiva disponível nele. A indicação não inventa valor;
+0% horário válido continua distinto de ausência de dados. A chance diária e as
+gotas permanecem independentes. Testes sintéticos cobrem quatro larguras,
+limites dos períodos, meia-noite, radar e dados ausentes; iPhone não verificado.
+
 ## Scripting 0.3.175 - Faixas de chance de chuva
 
 Cinco traços nos quadros indicam o pico de chance horária por período. Cinza escuro indica ausência de previsão; o percentual diário aparece apenas se vier do resumo diário, sem inferência a partir das horas. A previsão horária abaixo continua igual.

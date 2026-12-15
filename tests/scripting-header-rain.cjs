@@ -163,6 +163,30 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     const boundary=await run([{timestamp:Date.UTC(2026,11,14,3),temperature:22,rainMM:0,rainChance:87}]);
     assert.deepEqual(dashes(boundary.headers[0]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[0],shades[0],shades[5]]);
 
+    // Rain evidence without an hourly chance must not disappear, including
+    // when another hour in that slot has a valid zero chance.
+    const missing=(day,h,mm=2)=>sample(day,h,mm,{headerRainChance:null});
+    const observed=await run([sample(14,10,0,{headerRainChance:0}),missing(14,14),
+      sample(14,15,0,{headerRainChance:0}),missing(14,23),missing(15,0)]);
+    assert.deepEqual(dashes(observed.headers[1]).map(o=>o.state.fill.hex),
+      [shades[0],shades[0],shades[2],shades[1],shades[2]]);
+    assert.deepEqual(dashes(observed.headers[2]).map(o=>o.state.fill.hex),
+      [shades[2],shades[0],shades[0],shades[0],shades[0]]);
+    assert.deepEqual(rainLabels(observed.headers[1]),['0%']);
+    const edge=await run([missing(14,15),sample(14,14,0,{headerRainChance:0})]);
+    assert.deepEqual(dashes(edge.headers[1]).map(o=>o.state.fill.hex),
+      [shades[0],shades[0],shades[1],shades[2],shades[0]]);
+    const explicitZero=await run([sample(14,14,2,{headerRainChance:0})]);
+    assert.equal(dashes(explicitZero.headers[1])[2].state.fill.hex,shades[1]);
+    const ranked=await run([missing(14,14),sample(14,10,0,{headerRainChance:85})]);
+    assert.equal(dashes(ranked.headers[1])[2].state.fill.hex,shades[5]);
+    const radar=await run([sample(14,14,0,{headerRainChance:null,rainIntervals:[{
+      timestamp:+at(14,14),coveredMinutes:15,rainMM:0.3,rainRate:1.2,hasRain:true}]})]);
+    assert.equal(dashes(radar.headers[1])[2].state.fill.hex,shades[2]);
+    const dryRadar=await run([sample(14,14,2,{headerRainChance:null,rainIntervals:[0,15,30,45].map(m=>({
+      timestamp:+at(14,14)+m*60000,coveredMinutes:15,rainMM:0,rainRate:0,hasRain:false}))})]);
+    assert.equal(dashes(dryRadar.headers[1])[2].state.fill.hex,shades[0]);
+
   }
   console.log('PASS: weekly chance dashes, probability-only data, daily 0% and no data, midnight, bounds and unchanged icon bounds at 329/364/402/715 pt');
 })().catch(e=>{console.error(e);process.exitCode=1});

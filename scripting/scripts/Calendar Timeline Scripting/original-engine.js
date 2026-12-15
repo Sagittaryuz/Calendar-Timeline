@@ -5751,6 +5751,25 @@ function titleForecastForDay(date) {
 function drawTitleRain(ctx, date, centerX, cap, step) {
   const day = startOfDay(date), next = addDays(day, 1);
   const peaks = Array(5).fill(null);
+  const missingRain = Array(5).fill(false);
+  const sourceHours = timelineRainSourceHours(hourlyWeather);
+  // Reuse the same quarter-hour evidence and radar precedence as the drops,
+  // but evaluate the entire civil day rather than only the visible window.
+  for (const entry of thermalRainEntries(sourceHours, +day, +next - 1)) {
+    if (entry.amount < SETTINGS.rainEvidenceMinMM) continue;
+    const hour = sourceHours.find(sample => {
+      const end = finiteWeatherNumber(sample.timestamp);
+      const start = finiteWeatherNumber(sample.rainStartTimestamp);
+      return end !== null && entry.timestamp >= (start !== null && start < end ? start : end - WEATHER_HOUR_MS)
+        && entry.timestamp < end;
+    });
+    if (!hour) continue;
+    const chance = finiteWeatherNumber(Object.prototype.hasOwnProperty.call(hour, 'headerRainChance')
+      ? hour.headerRainChance : hour.rainChance);
+    if (chance !== null && chance >= 0 && chance <= 100) continue;
+    const slot = Math.floor(new Date(entry.timestamp).getHours() / 5);
+    missingRain[slot] = true;
+  }
   for (const hour of hourlyWeather?.hours ?? []) {
     const end = finiteWeatherNumber(hour?.timestamp);
     const chance = finiteWeatherNumber(
@@ -5773,7 +5792,8 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
   const height = cap.rowHeight * 0.84;
   const stripLeft = centerX - step * 0.40;
   peaks.forEach((peak, slot) => {
-    ctx.setFillColor(new Color(peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
+    ctx.setFillColor(new Color(missingRain[slot] && (peak === null || peak === 0)
+      ? shades[1] : peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
     ctx.fillRect(new Rect(stripLeft + slot * unit, cap.rowHeight - height, unit * 0.76, height));
   });
   const chance = showDaily ? Math.round(dailyChance) : null;
@@ -6201,10 +6221,11 @@ function drawThermalRainBars(ctx, sourceHours, graphTop, graphBottom, downwardOr
   }
 }
 
-function thermalRainEntries(sourceHours) {
+function thermalRainEntries(sourceHours, rangeStart = windowStart.getTime() - WEATHER_QUARTER_MS,
+  rangeEnd = windowEnd.getTime()) {
   const quarterHourMilliseconds = WEATHER_QUARTER_MS;
-  const visibleStart = windowStart.getTime() - quarterHourMilliseconds;
-  const visibleEnd = windowEnd.getTime();
+  const visibleStart = rangeStart;
+  const visibleEnd = rangeEnd;
   const rainByQuarter = new Map();
   const radarByQuarter = new Map();
   const radarSamples = new Set();
