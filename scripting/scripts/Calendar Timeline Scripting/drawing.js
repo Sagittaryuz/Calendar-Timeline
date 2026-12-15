@@ -902,8 +902,7 @@ export function headerRainRowOps(ctx,rain){
     return blocks.map(o=>({...o,rect:{...o.rect,x:o.rect.x+rain.centerX-center}}));
   }
   if(blocks.length!==4||!label||!Number.isFinite(rain.centerX)||!/^([0-9]{1,3}%|—)$/.test(label.text))return rain.ops;
-  const start=blocks[0].rect.x,end=blocks.at(-1).rect.x+blocks.at(-1).rect.width;
-  const height=rain.height*.92,bottom=rain.height;
+  const height=rain.height*.72, trackHeight=rain.height*.11;
   let advance=0,right=0;
   for(const ch of label.text){
     for(const path of rainDigitPaths(ch))for(const [x] of path)right=Math.max(right,advance+x);
@@ -911,10 +910,15 @@ export function headerRainRowOps(ctx,rain){
   }
   const weight=rainDigitWeight(label.text);
   const inkWidth=(right+weight)*height/(9+weight);
-  const left=rain.centerX-((end-start)+rain.gap+inkWidth)/2;
-  return [...blocks.map(o=>({...o,rect:{...o.rect,x:left+o.rect.x-start,y:bottom-height,height}})),
-    {type:'headerRainDigits',text:label.text,state:label.state,
-      rect:{x:left+end-start+rain.gap,y:bottom-height,width:inkWidth,height}}];
+  const blockWidth=blocks[0].rect.width,gap=Math.min(rain.gap,blockWidth*.28);
+  const width=4*blockWidth+4*gap+inkWidth,left=rain.centerX-width/2;
+  const labelX=left+2*(blockWidth+gap), rightX=labelX+inkWidth+gap;
+  const placed=blocks.map((o,i)=>({...o,rect:{...o.rect,x:i<2?left+i*(blockWidth+gap):rightX+(i-2)*(blockWidth+gap),y:0,height}}));
+  const trackY=rain.height-trackHeight,trackState={...blocks[0].state,fill:new Color('#353C48')};
+  const ops=[...placed,{type:'headerRainDigits',text:label.text,state:label.state,rect:{x:labelX,y:0,width:inkWidth,height}},
+    {type:'fillRect',rect:{x:left,y:trackY,width,height:trackHeight},state:trackState}];
+  if(Number.isFinite(rain.chance)&&rain.chance>0)ops.push({type:'fillRect',rect:{x:left,y:trackY,width:width*Math.max(0,Math.min(1,rain.chance/100)),height:trackHeight},state:{...trackState,fill:new Color('#17BAEC')}});
+  return ops;
 }
 function replayHeader(ctx,op,resolveSymbol){
   const plan=headerPlan(ctx,op);

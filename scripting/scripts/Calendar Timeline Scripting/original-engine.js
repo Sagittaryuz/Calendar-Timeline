@@ -5649,21 +5649,8 @@ function drawTitleDayCard(ctx,date,card,slotIndex,rainCap,rainBottomLimit) {
   ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));ink.setTextAlignedRight();
   ink.setTextColor(new Color(readingColor(fields.maximumValue) ?? SETTINGS.maximumTemperatureColor));
   ink.drawTextInRect(fields.maximum,new Rect(fields.minWidth+fields.gap,20,fields.maxWidth,80));
-  const center=fields.minWidth+fields.gap/2;
-  const chance=titleDailyRainChance(date);
-  const color=chance===null?new Color('#969EA9',0.68):new Color(RAIN_CHANCE_SHADES[Math.min(4,Math.floor(chance/20))]);
-  const percent=chance===null?'—':`${chance}%`;
-  const fontSize=Math.min(scaleFontSize(16),fields.gap/4.2);
-  const textWidth=percent.length*fontSize*.62;
-  const dropWidth=fontSize*.45,dropX=center-textWidth/2-dropWidth-scaleVertical(2),dropY=20+fontSize*.22;
-  const drop=new Path();drop.move(new Point(dropX+dropWidth/2,dropY));
-  drop.addCurve(new Point(dropX,dropY+fontSize*.65),new Point(dropX+dropWidth*.16,dropY+fontSize*.25),new Point(dropX,dropY+fontSize*.43));
-  drop.addCurve(new Point(dropX+dropWidth,dropY+fontSize*.65),new Point(dropX,dropY+fontSize*.98),new Point(dropX+dropWidth,dropY+fontSize*.98));
-  drop.addCurve(new Point(dropX+dropWidth/2,dropY),new Point(dropX+dropWidth,dropY+fontSize*.43),new Point(dropX+dropWidth*.84,dropY+fontSize*.25));drop.closeSubpath();
-  ink.setFillColor(color);ink.addPath(drop);ink.fillPath();
-  ink.setFont(Font.blackMonospacedSystemFont(fontSize));ink.setTextColor(color);ink.setTextAlignedCenter();
-  ink.drawTextInRect(percent,new Rect(center-textWidth/2,20,textWidth,80));
-  ink.setFont(Font.regularMonospacedSystemFont(shared.temperatureSize));
+  const iconX=fields.minWidth+fields.gap/2,iconY=20+shared.temperatureSize*0.56,iconSize=scaleVertical(24);
+  drawTitleWeatherIcon(ink,titleForecastForDay(date),iconX,iconY,iconSize);
   ink.setTextColor(new Color(readingColor(fields.minimumValue) ?? SETTINGS.minimumTemperatureColor));ink.setTextAlignedLeft();
   ink.drawTextInRect(fields.minimum,new Rect(0,20,fields.minWidth,80));
   const weather=ink.getImage();ink.ops=[];
@@ -5671,7 +5658,7 @@ function drawTitleDayCard(ctx,date,card,slotIndex,rainCap,rainBottomLimit) {
   const rainHeight=rainCap.rowHeight;
   const rainCenter=shared.weekFrameLeft+(slotIndex+0.5)*step;
   drawTitleRain(ink,date,rainCenter,rainCap,step);
-  const rain={ops:ink.getImage().ops,height:rainHeight,bottomLimit:rainBottomLimit,centerX:rainCenter,gap:step*.04};
+  const rain={ops:ink.getImage().ops,height:rainHeight,bottomLimit:rainBottomLimit,centerX:rainCenter,gap:step*.025,chance:titleDailyRainChance(date)};
   shared.icons[slotIndex]=headerVectorBounds(weather.ops.filter(o=>o.type!=='text'));
   const band=WIDGET_CONTENT_TOP_MARGIN ? weekdayHeaderBand(card) : card;
   ctx.op('header',{rect:card,frame:{x:card.x,y:band.y,width:card.width,height:band.height},
@@ -5821,6 +5808,11 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
       ? shades[1] : peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
     ctx.fillRect(new Rect(stripLeft + slot * unit, cap.rowHeight - height, unit * 0.76, height));
   });
+  const chance=titleDailyRainChance(date);
+  ctx.setFont(Font.blackMonospacedSystemFont(Math.min(cap.rowHeight,step*.11)));
+  ctx.setTextColor(chance===null?new Color('#969EA9',0.68):new Color(shades[Math.min(4,Math.floor(chance/20))]));
+  ctx.setTextAlignedCenter();
+  ctx.drawTextInRect(chance===null?'—':`${chance}%`,new Rect(centerX-step*.15,0,step*.3,cap.rowHeight));
 }
 
 function drawTitleWeatherIcon(
@@ -12790,7 +12782,7 @@ function weekHeaderStyle() {
 function weekHeaderLayout(date,card) {
   const fields=weekHeaderFields(date),style=weekHeaderStyle();
   const maxWidth=fields.maximum.length*style.temperatureSize*0.62,minWidth=fields.minimum.length*style.temperatureSize*0.62;
-  const gap=scaleVertical(62);
+  const gap=scaleFontSize(21)*3*0.62*2+scaleVertical(40)-maxWidth-minWidth;
   return {...fields,maxWidth,minWidth,gap};
 }
 function headerVectorBounds(ops) {

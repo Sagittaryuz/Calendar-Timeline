@@ -1,3 +1,12 @@
+## Scripting 0.3.185 - Chuva integrada no quadro
+
+Cada quadro mostra dois retângulos, a chance diária e outros dois retângulos,
+com uma linha logo abaixo preenchida proporcionalmente à chance diária. Sem
+chance conhecida, a linha permanece neutra e o percentual é substituído por
+um traço. Os quatro períodos e suas fontes não mudam. O ícone diário volta
+entre as temperaturas com suas cores térmicas. Comparação e testes em Canvas
+simulado em quatro tamanhos; não houve verificação física no iPhone.
+
 ## Scripting 0.3.184 - Chance diária entre as temperaturas
 
 Uma gota discreta e o percentual diário ficam entre mínima e máxima, que

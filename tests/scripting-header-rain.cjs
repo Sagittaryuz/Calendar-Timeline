@@ -13,7 +13,7 @@ const hours=[
 ];
 const shades=['353C48','596575','2B698B','248FBD','48BFEE','8DDFFF'];
 const dashes=h=>h.rain.ops.filter(o=>o.type==='fillRect'&&shades.includes(o.state.fill.hex));
-const rainLabels=h=>h.weather.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.text)).map(o=>o.text);
+const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.text)).map(o=>o.text);
 (async()=>{
   const {host,options,d}=await fixture(),render=compile(raw.replace("return {temporal:","return {testRainCap:timelineRainGlyphCap(),getDaily:loadDailyRainProbabilities,temporal:"));
   const data={daily:{time:['2026-12-13','2026-12-14','2026-12-15','2026-12-16']}};
@@ -115,7 +115,7 @@ const rainLabels=h=>h.weather.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test
     d.weekdayDividerRects(uikit,uiWeek);
     const uiPlan=d.headerPlan(uikit,uiHeader);
     d.replay(uikit,[uiHeader],1092,510,1092,510,()=>null);
-    assert.equal(tempPaints,3);
+    assert.equal(tempPaints,2);
     const {data}=probe.getImageData(0,0,1092,140);
     const ys=[];
     for(let y=0;y<140;y++)for(let x=0;x<1092;x++){
@@ -130,7 +130,7 @@ const rainLabels=h=>h.weather.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test
     assert.deepEqual(rainLabels(headers[2]),['—']);
     assert.deepEqual(rainLabels(headers[3]),['100%']);
 
-    const label=h=>h.weather.ops.find(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.text));
+    const label=h=>h.rain.ops.find(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.text));
     assert.equal(label(headers[0]).state.text.hex,shades[4]);
     assert.equal(label(headers[3]).state.text.hex,dashes(headers[0]).at(-1).state.fill.hex);
     assert.equal(label(headers[3]).state.text.alpha,1);
@@ -141,9 +141,12 @@ const rainLabels=h=>h.weather.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test
     const percentCanvas=createCanvas(2184,140),percentContext=percentCanvas.getContext('2d');
     for(const h of [headers[0],headers[1],headers[2],headers[3]]){
       const aligned=d.headerRainRowOps(percentContext,h.rain);
-      assert.equal(aligned.length,4,'four forecast boxes alone');
-      const [first,,,last]=aligned;
+      assert.equal(aligned.length,h.rain.chance>0?7:6,'four blocks, value and proportional track');
+      const [first,second,third,last,number,track,fill]=aligned;
       assert(Math.abs((first.rect.x+last.rect.x+last.rect.width)/2-h.rain.centerX)<1e-6,'blocks centered');
+      assert(second.rect.x+second.rect.width<number.rect.x&&number.rect.x+number.rect.width<third.rect.x);
+      assert(track.rect.y>first.rect.y+first.rect.height);
+      if(fill)assert(Math.abs(fill.rect.width/track.rect.width-h.rain.chance/100)<1e-9);
       function lowerEdge(item){
         percentContext.clearRect(0,0,2184,140);
         percentContext.save();percentContext.translate(0,22);
