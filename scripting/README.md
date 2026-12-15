@@ -1,3 +1,12 @@
+## Scripting 0.3.183 - Quatro períodos de chuva
+
+Os indicadores passam a quatro períodos locais: 00–06, 06–12, 12–18 e
+18–24. Cada cor usa o pico de probabilidade horária dos dados de clima já
+carregados; chuva localizada reconhecida pelas gotas continua indicada quando
+falta chance horária. O percentual diário, fontes, cache e gotas não mudam.
+Testados limites de períodos, radar, ausência de dados e quatro larguras em
+Canvas simulado; a aparência e a atualização no iPhone não foram verificadas.
+
 ## Scripting 0.3.182 - Altura da moldura superior
 
 A moldura de vidro superior cresce simetricamente, sem mover seu centro ou

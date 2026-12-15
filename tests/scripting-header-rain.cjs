@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 const {fixture,compile,raw}=require('./scripting-rolling.cjs');
+const cp=require('node:child_process');
 process.env.TZ='America/Sao_Paulo';
 const at=(day,h)=>new Date(2026,11,day,h);
 const sample=(day,h,rainMM,extra={})=>({timestamp:+at(day,h+1),rainStartTimestamp:+at(day,h),
@@ -24,6 +25,14 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
   const files=new Map(),fm={documentsDirectory:()=>'/weather',joinPath:(a,b)=>a+'/'+b,fileExists:k=>files.has(k),readString:k=>files.get(k),
     writeString:(k,v)=>files.set(k,v),remove:k=>files.delete(k),move:(a,b)=>{files.set(b,files.get(a));files.delete(a)}};
   const probe=await render(host,options(at(13,16)));
+  const old=compile(cp.execFileSync('git',['show','b58347b:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+  const compareOptions=options(at(14,14),[],{displaySize:{width:364,height:170,family:'systemMedium'},hourlyWeather:{daily,hours}});
+  const before=await old(host,compareOptions),after=await render(host,compareOptions);
+  const outsideHeader=model=>JSON.parse(JSON.stringify(model.image.ops.filter(o=>!['header','weekdayDividers'].includes(o.type)),
+    (key,value)=>key==='weekHoursMask'?undefined:value));
+  assert.deepEqual(outsideHeader(after),outsideHeader(before),
+    'weather timeline, drops, frame and other content remain unchanged');
+  assert.deepEqual(after.temporal,before.temporal);assert.deepEqual(after.touchSplit,before.touchSplit);
   const location={latitude:-17.88,longitude:-51.72};
   const estimated=await probe.getDaily(location,fm);
   assert.deepEqual(estimated,{'2026-12-13':71,'2026-12-14':0,'2026-12-16':100});
@@ -77,7 +86,7 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
       assert.equal(h.rain.height,wet.cap.rowHeight);
       assert(h.rain.height<=8*1.55+1e-6);
       const ds=dashes(h);
-      assert.equal(ds.length,5);
+      assert.equal(ds.length,4);
       for(const [j,dash] of ds.entries()){
         const dx=dash.rect.x-h.shared.weekFrameLeft-i*step;
         assert(dx>=step*.1-1e-6&&dx+dash.rect.width<step*.9);
@@ -115,7 +124,7 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     }
     assert(ys.length>=6,'Both temperatures must paint visibly, not disappear through the row mask');
     assert(ys[0]>=Math.floor(uiPlan.weather.fit.top)&&ys.at(-1)<Math.ceil(uiPlan.weather.fit.bottom));
-    assert.deepEqual(dashes(headers[0]).map(o=>o.state.fill.hex),shades.slice(1));
+    assert.deepEqual(dashes(headers[0]).map(o=>o.state.fill.hex),shades.slice(2));
     assert.deepEqual(rainLabels(headers[0]),['62%']);
     assert.deepEqual(rainLabels(headers[1]),['0%']);
     assert.deepEqual(rainLabels(headers[2]),['—']);
@@ -132,12 +141,12 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     const percentCanvas=createCanvas(2184,140),percentContext=percentCanvas.getContext('2d');
     for(const h of [headers[0],headers[1],headers[2],headers[3]]){
       const aligned=d.headerRainRowOps(percentContext,h.rain);
-      assert.equal(aligned.length,6,'five forecast boxes plus one value, no second bar');
-      const [first,,,,last,op]=aligned;
+      assert.equal(aligned.length,5,'four forecast boxes plus one value, no second bar');
+      const [first,,,last,op]=aligned;
       assert.equal(op.type,'headerRainDigits');
       assert(Math.abs((first.rect.x+op.rect.x+op.rect.width)/2-h.rain.centerX)<1e-6,'combined group centered');
       assert(Math.abs(last.rect.x+last.rect.width+h.rain.gap-op.rect.x)<1e-6);
-      for(const block of aligned.slice(0,5)){
+      for(const block of aligned.slice(0,4)){
         assert.equal(block.rect.y,op.rect.y);
         assert.equal(block.rect.height,op.rect.height);
       }
@@ -157,11 +166,11 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
 
     assert.deepEqual(rainLabels(headers[4]),['0%']);
     assert.deepEqual(rainLabels(headers[5]),['—']);
-    assert.deepEqual(dashes(headers[4]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[5],shades[0],shades[0]]);
+    assert.deepEqual(dashes(headers[4]).map(o=>o.state.fill.hex),[shades[0],shades[5],shades[0],shades[0]]);
     assert(dashes(dry[1]).every(o=>o.state.fill.hex===shades[0]));
     assert.deepEqual(headers[0].shared.icons,dry[0].shared.icons);
     const boundary=await run([{timestamp:Date.UTC(2026,11,14,3),temperature:22,rainMM:0,rainChance:87}]);
-    assert.deepEqual(dashes(boundary.headers[0]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[0],shades[0],shades[5]]);
+    assert.deepEqual(dashes(boundary.headers[0]).map(o=>o.state.fill.hex),[shades[0],shades[0],shades[0],shades[5]]);
 
     // Rain evidence without an hourly chance must not disappear, including
     // when another hour in that slot has a valid zero chance.
@@ -169,16 +178,16 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     const observed=await run([sample(14,10,0,{headerRainChance:0}),missing(14,14),
       sample(14,15,0,{headerRainChance:0}),missing(14,23),missing(15,0)]);
     assert.deepEqual(dashes(observed.headers[1]).map(o=>o.state.fill.hex),
-      [shades[0],shades[0],shades[2],shades[1],shades[2]]);
+      [shades[0],shades[1],shades[2],shades[2]]);
     assert.deepEqual(dashes(observed.headers[2]).map(o=>o.state.fill.hex),
-      [shades[2],shades[0],shades[0],shades[0],shades[0]]);
+      [shades[2],shades[0],shades[0],shades[0]]);
     assert.deepEqual(rainLabels(observed.headers[1]),['0%']);
     const edge=await run([missing(14,15),sample(14,14,0,{headerRainChance:0})]);
     assert.deepEqual(dashes(edge.headers[1]).map(o=>o.state.fill.hex),
-      [shades[0],shades[0],shades[1],shades[2],shades[0]]);
+      [shades[0],shades[0],shades[2],shades[0]]);
     const explicitZero=await run([sample(14,14,2,{headerRainChance:0})]);
     assert.equal(dashes(explicitZero.headers[1])[2].state.fill.hex,shades[1]);
-    const ranked=await run([missing(14,14),sample(14,10,0,{headerRainChance:85})]);
+    const ranked=await run([missing(14,14),sample(14,12,0,{headerRainChance:85})]);
     assert.equal(dashes(ranked.headers[1])[2].state.fill.hex,shades[5]);
     const radar=await run([sample(14,14,0,{headerRainChance:null,rainIntervals:[{
       timestamp:+at(14,14),coveredMinutes:15,rainMM:0.3,rainRate:1.2,hasRain:true}]})]);
@@ -186,6 +195,13 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text').map(o=>o.text);
     const dryRadar=await run([sample(14,14,2,{headerRainChance:null,rainIntervals:[0,15,30,45].map(m=>({
       timestamp:+at(14,14)+m*60000,coveredMinutes:15,rainMM:0,rainRate:0,hasRain:false}))})]);
     assert.equal(dashes(dryRadar.headers[1])[2].state.fill.hex,shades[0]);
+
+    for(const [hour,slot] of [[0,0],[5,0],[6,1],[11,1],[12,2],[17,2],[18,3],[23,3]]){
+      const point=await run([sample(14,hour,0,{headerRainChance:95})]);
+      const values=dashes(point.headers[1]).map(o=>o.state.fill.hex);
+      assert.equal(values[slot],shades[5],`hour ${hour} belongs to slot ${slot}`);
+      assert.equal(values.filter(x=>x===shades[5]).length,1);
+    }
 
   }
   console.log('PASS: weekly chance dashes, probability-only data, daily 0% and no data, midnight, bounds and unchanged icon bounds at 329/364/402/715 pt');

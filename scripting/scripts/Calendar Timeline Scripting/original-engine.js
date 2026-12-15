@@ -5759,8 +5759,8 @@ function titleForecastForDay(date) {
 
 function drawTitleRain(ctx, date, centerX, cap, step) {
   const day = startOfDay(date), next = addDays(day, 1);
-  const peaks = Array(5).fill(null);
-  const missingRain = Array(5).fill(false);
+  const peaks = Array(4).fill(null);
+  const missingRain = Array(4).fill(false);
   const sourceHours = timelineRainSourceHours(hourlyWeather);
   // Reuse the same quarter-hour evidence and radar precedence as the drops,
   // but evaluate the entire civil day rather than only the visible window.
@@ -5776,7 +5776,7 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
     const chance = finiteWeatherNumber(Object.prototype.hasOwnProperty.call(hour, 'headerRainChance')
       ? hour.headerRainChance : hour.rainChance);
     if (chance !== null && chance >= 0 && chance <= 100) continue;
-    const slot = Math.floor(new Date(entry.timestamp).getHours() / 5);
+    const slot = Math.floor(new Date(entry.timestamp).getHours() / 6);
     missingRain[slot] = true;
   }
   for (const hour of hourlyWeather?.hours ?? []) {
@@ -5790,7 +5790,7 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
     const start = finiteWeatherNumber(hour.rainStartTimestamp);
     const time = start !== null && start < end ? start : end - WEATHER_HOUR_MS;
     if (time < +day || time >= +next) continue;
-    const slot = Math.floor(new Date(time).getHours() / 5);
+    const slot = Math.floor(new Date(time).getHours() / 6);
     peaks[slot] = Math.max(peaks[slot] ?? 0, chance);
   }
   const dailyChance = finiteWeatherNumber(titleDailyWeatherForDay(date)?.dailyRainChance)
