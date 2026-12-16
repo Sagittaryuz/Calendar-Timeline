@@ -1,3 +1,7 @@
+## Scripting 0.3.188 - Recuperacao da fila de Lembretes
+
+Uma falha no aparelho durante um comando agora e registrada de forma individual, sem expor dados do lembrete nem interromper os comandos seguintes. Preserva a verificacao de revisao, o diario local e as recorrencias. Teste sintetico reproduz a falha e verifica que o comando seguinte termina. Nenhuma mudanca no widget.
+
 ## Scripting 0.3.187 - Cores das gotas por chance horária
 
 As gotas da timeline usam a mesma paleta e opacidade dos quatro retângulos,

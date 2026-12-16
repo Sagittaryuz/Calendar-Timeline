@@ -50,7 +50,12 @@ export async function syncQueue(send:(body:any)=>Promise<any>, left:()=>number, 
  for(const c of first.commands){
   if(left()<1500)break
   if(!allowed(c)||!(Date.parse(c.leaseUntil)>Date.now())||typeof c.leaseToken!=='string'){skipped++;continue}
-  const result=await executeReal(c)
+  let result:any
+  try{result=await executeReal(c)}catch{
+   // Report this command instead of stranding it and every later leased item.
+   // Native errors may contain private titles or notes. Never forward them.
+   result={status:'failed',error:'Nao foi possivel gravar ou confirmar o lembrete no iPhone. Nenhuma segunda gravacao foi iniciada.'}
+  }
   const ack={op:'real-result',commandId:c.id,leaseToken:c.leaseToken,...result}
   write(outboxKey,{...ack,command:c,device:deviceId});await send(ack);Storage.remove(outboxKey)
   if(result.status==='applied')applied++;else conflicts++

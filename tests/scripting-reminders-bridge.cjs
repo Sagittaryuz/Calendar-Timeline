@@ -27,6 +27,15 @@ function bundle(file,extra={}){
  const first=await syncQueue(async body=>{sent.push(body);return body.op==='real-sync'?{commands:[old,event,unknown,c],pendingCount:4}:{}},()=>15000,'one')
  assert.equal(first.applied,1);assert.equal(first.skipped,3);assert.equal(trace.length,1);assert.equal(sent[0].state.calendars.length,1);assert(sent[0].state.calendars.every(x=>x.kind==='reminder'));assert.equal(sent[1].item.due,'2026-12-07')
  await syncQueue(async body=>body.op==='real-sync'?{commands:[c]}:{},()=>15000,'one');assert.equal(trace.length,1)
+ const bad={...c,id:'bad',payload:{title:'Simulated failed native save',due:'2026-12-08'}}
+ const good={...c,id:'good',payload:{title:'Independent fixture',due:'2026-12-09'}}
+ const save=Reminder.prototype.save
+ Reminder.prototype.save=async function(){if(this.title===bad.payload.title)throw Error('Sensitive fixture text must not be uploaded');return save.call(this)}
+ const failedBatch=[]
+ await syncQueue(async body=>{failedBatch.push(body);return body.op==='real-sync'?{commands:[bad,good],pendingCount:2}:{}},()=>15000,'one')
+ assert.equal(failedBatch[1].commandId,'bad');assert.equal(failedBatch[1].status,'failed');assert(!failedBatch[1].error.includes('Sensitive fixture'))
+ assert.equal(failedBatch[2].commandId,'good');assert.equal(failedBatch[2].status,'applied')
+ rows.splice(rows.findIndex(x=>x.title===good.payload.title),1)
  const snapshot=await bundle('bridge-agenda.ts',fixture).collectAgenda(new Date(2026,11,5,10))
  assert.equal(snapshot.items.length,1);assert.equal(snapshot.items[0].kind,'reminder');assert.equal(snapshot.coverage.event.count,0);assert(!('notes' in snapshot.items[0]))
  for(const file of ['app_intents.tsx','widget-refresh.ts']){
