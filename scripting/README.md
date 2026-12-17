@@ -1,3 +1,11 @@
+## Scripting 0.3.193 — luz solar, origem da chuva e curva térmica (4×2)
+
+O fundo âmbar ganha opacidade nas duas escalas. O recorte entre nascer e pôr do sol e o fade até a base horizontal são mantidos. Os traços de chuva partem de uma linha fixa logo abaixo dos cabeçalhos semanais e da divisória no painel inferior. Os dois usam a mesma espessura, cor por probabilidade e comprimento por volume, inclusive quando não há leitura de temperatura. Para os traços não se fundirem no quadro menor, cada hora usa a amostra de maior volume e a probabilidade dessa mesma amostra. A curva recebe uma paleta sólida do azul-claro ao laranja-avermelhado, compartilhada pelas duas escalas.
+
+O limite de cinco charts é independente para cada dia, inclusive quando a timeline exibe dois dias seguidos. O +N de um dia conta exclusivamente os itens que excedem as cinco vagas daquele dia. A seleção e as faixas são compartilhadas entre os quadros e a timeline. Eventos de dia inteiro ocupam as últimas faixas, imediatamente acima do aniversário. Um único evento de dia inteiro fica na quarta posição com aniversário, ou na quinta sem aniversário. O aniversário que perde a vaga é contado no +N.
+
+Verificação em Canvas de 329×155, 364×170 e 402×186 pt. Testados o fade solar, as origens dos traços, a equivalência da chuva por horário, a escala térmica e uma janela com cinco charts no primeiro dia e seis no segundo. A conferência física no iPhone permanece separada.
+
 ## Scripting 0.3.192 — títulos na virada, régua horária e hierarquia
 
 A timeline do 4×2 permite que o nome de um chart continue além do fim da barra e da meia-noite, com até 30 caracteres visíveis, incluindo reticências quando necessárias. As barras ainda respeitam seu horário e o respiro da divisória. Rótulos de hoje são medidos e colocados primeiro; os seguintes usam o espaço livre. O contador de um trecho curto de hoje fica abaixo da linha do título. A régua mostra cada hora visível com números de 0 a 23.

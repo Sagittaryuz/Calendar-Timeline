@@ -12,7 +12,7 @@ const hour = 3600000;
 const at = (day, h = 0, m = 0) => new Date(2026, 11, day, h, m);
 process.env.TZ = 'America/Sao_Paulo';
 const rainColors = ['596575','2B698B','248FBD','48BFEE','8DDFFF','57C9F5'];
-const isRain = o=>o.type==='strokePath'&&rainColors.includes(o.state.stroke.hex)&&[1.6,2.3].includes(o.state.width);
+const isRain = o=>o.type==='strokePath'&&rainColors.includes(o.state.stroke.hex)&&o.state.width===1.6;
 const colors = ['DC525C', '4AC4B0', '4FAE70', 'C29443', '788BDF'];
 
 function paint(drawing, image, width, height, printed = []) {
@@ -160,7 +160,7 @@ async function main() {
     const lowerRain = rain.filter(o=>o.path[0][2]>m.touchSplit.y);
     assert(lowerRain.length>0);
     const rainStroke=x=>lowerRain.find(o=>Math.abs(o.path[0][1]-(legend.x+legend.width*x/24))<1e-7);
-    const light=rainStroke(3.5), heavy=rainStroke(4.5), probable=rainStroke(5.5);
+    const light=rainStroke(3), heavy=rainStroke(4), probable=rainStroke(5);
     const extent=o=>o.path[1][2]-o.path[0][2];
     assert(light&&heavy&&probable);
     assert.equal(light.state.stroke.hex,heavy.state.stroke.hex,'Same probability keeps the same color');
@@ -169,6 +169,21 @@ async function main() {
     assert(extent(heavy)>extent(light),'More millimeters extend the trace');
     assert(Math.abs(extent(heavy)-extent(probable))<1e-6,'Probability does not change the length');
     assert(rain.every(o=>o.path[0][1]===o.path[1][1]),'Rain always descends perpendicular to the time axis');
+    assert(lowerRain.every(o=>o.path[0][2]===m.thermalLayout.split+1),'Lower rain starts at the divider');
+    const heading=m.thermalLayout.weekdayHeadings[4].rect;
+    const upperX=m.headerWindow.x+m.headerWindow.width*5/24;
+    const upperRain=rain.find(o=>Math.abs(o.path[0][1]-upperX)<1e-7&&o.path[0][2]<m.thermalLayout.split);
+    assert(upperRain&&Math.abs(upperRain.path[0][2]-(heading.y+heading.height+2))<1e-7,
+      'Upper rain starts immediately below the date');
+    assert.equal(upperRain.state.width,probable.state.width);
+    assert.equal(upperRain.state.stroke.hex,probable.state.stroke.hex);
+    assert(Math.abs(extent(upperRain)-extent(probable))<1e-7,'Both panels draw the same rain sample with the same glyph');
+    const thermalStrokes=ops.filter(o=>o.type==='strokePath'&&[2.35,3.5].includes(o.state.width));
+    assert(thermalStrokes.length>0&&thermalStrokes.every(o=>o.state.stroke.alpha===1));
+    const thermalDots=ops.filter(o=>o.type==='fillEllipse'&&o.rect.width===4.2);
+    assert(thermalDots.some(o=>o.state.fill.hex==='A9E4FF'&&o.state.fill.alpha===1));
+    assert(thermalDots.some(o=>o.state.fill.hex.toUpperCase()==='FF543E'&&o.state.fill.alpha===1),
+      'The actual extrema use opaque light blue and red-orange');
 
     assert(lowerRain.every(o=>o.path[0][1]>legend.x+legend.width*2/24 && o.path[0][1]<legend.x+legend.width*8/24));
     assert(!rain.some(o=>o.path[0][2]<m.touchSplit.y && o.path[0][1]<m.headerWindow.x - 2*m.headerWindow.width),'Probability by itself does not draw precipitation');
@@ -193,11 +208,13 @@ async function main() {
     assert.equal(a,255);
     if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),picture.toBuffer('image/png'));
   }
-  const {encodePNG} = await local('rect-raster.js');
   const nativeCanvas = {...host, DrawContext:class extends d.DrawContext {
     makeRaster = crop => {
-      const native = new canvas.Image();
-      native.src = Buffer.from(encodePNG(crop));
+      // Napi Image.src decodes asynchronously. Use the production raster
+      // pixels synchronously so the preview actually paints the solar layer.
+      const native = canvas.createCanvas(crop.width,crop.height);
+      native.getContext('2d').putImageData(new canvas.ImageData(
+        new Uint8ClampedArray(crop.pixels),crop.width,crop.height),0,0);
       return {native,size:{width:crop.width,height:crop.height}};
     };
   }};
@@ -257,7 +274,7 @@ async function main() {
   const rainAtOne=lowerRainOps(one),rainAtTwo=lowerRainOps(two);
   assert(rainAtOne.length>0&&rainAtTwo.length>0);
   close(rainAtOne[0].path[0][1]-rainAtTwo[0].path[0][1],dayW/(24*60),'The same rain sample moves left with the agenda');
-  const firstWeatherPoint=m=>lowerOps(m).find(o=>o.type==='strokePath'&&o.state.width===3.1);
+  const firstWeatherPoint=m=>lowerOps(m).find(o=>o.type==='strokePath'&&o.state.width===3.5);
   close(firstWeatherPoint(one).path[0][1],one.hourLegend.x,'Temperature curve is clipped to now at the left edge');
   close(firstWeatherPoint(two).path[0][1],two.hourLegend.x,'Temperature curve remains clipped as now advances');
 
@@ -295,9 +312,9 @@ async function main() {
   assert(finishedOps.filter(o=>o.ink?.overflowRight).every(o=>
     Array.from(new Intl.Segmenter('pt-BR',{granularity:'grapheme'}).segment(o.text)).length<=30));
   const counted=captures.get(finish).badges;
-  assert.deepEqual(counted.map(o=>o.title),['+3 E.','+1 L.','+1 A.']);
-  assert.equal(new Set(captures.get(finish).charts.map(o=>o.item.identity)).size,4,
-    'One reminder and four distinct events use the five-chart rolling cap');
+  assert.deepEqual(counted.map(o=>o.title),['+2 E.','+1 L.','+1 A.']);
+  assert.equal(new Set(captures.get(finish).charts.map(o=>o.item.identity)).size,5,
+    'The next day uses five timed charts of its own, including the continuation');
   assert(counted.every(o=>o.badgeRect.y>finish.thermalLayout.split));
   assert(!finishedOps.some(o=>o.type==='text'&&o.rect?.y<finish.thermalLayout.split&&o.text.startsWith('+')));
   const allDay=Array.from({length:7},(_,i)=>entry(17,0,23,'Revisão geral '+i,{end:at(18),isAllDay:true}));
@@ -333,10 +350,39 @@ async function main() {
     entry(17,13,14,'Reunião'),
     entry(17,0,23,'Evento integral',{isAllDay:true}),
   ];
+  const todayFive=Array.from({length:5},(_,i)=>entry(17,18,23,'Hoje '+i));
+  const tomorrowSix=Array.from({length:6},(_,i)=>entry(18,7+i,8+i,'Amanhã '+i));
+  const dailyLimits=await rolling(at(17,18,8),[...todayFive,...tomorrowSix]);
+  const selected=captures.get(dailyLimits);
+  assert.equal(selected.charts.filter(c=>c.item.title.startsWith('Hoje')).length,5);
+  assert.equal(selected.charts.filter(c=>c.item.title.startsWith('Amanhã')).length,5);
+  assert.deepEqual(selected.badges.map(b=>b.title),['+1 E.'],'Only the sixth chart of tomorrow overflows');
+  const allDayEvent=entry(17,0,23,'Conferência de dia inteiro',{isAllDay:true,end:at(18)});
+  const birthdayEvent=entry(17,0,23,'Aniversário de teste',{isAllDay:true,isBirthday:true,end:at(18)});
+  const three=[entry(17,8,9,'Um'),entry(17,9,10,'Dois'),entry(17,10,11,'Três')];
+  const viewport={start:+at(17,7),end:+at(18,7)};
+  const dailyPlan=extra=>thermal.planThermalWeek(days,weather,[],[...three,allDayEvent,birthdayEvent,...extra],4,2*hour,viewport);
+  const withRoom=dailyPlan([]);
+  assert.strictEqual(withRoom.week[4],withRoom.visible[0],'Both scales render the same day layout');
+  assert.equal(withRoom.week[4].charts.find(c=>c.isBirthday).slot,4);
+  assert.equal(withRoom.week[4].charts.find(c=>c.title===allDayEvent.title).slot,3);
+  const fullDay=dailyPlan([entry(17,11,12,'Quatro')]);
+  assert.equal(fullDay.week[4].charts.find(c=>c.title===allDayEvent.title).slot,4);
+  assert(fullDay.visible[0].hiddenItems.some(c=>c.isBirthday),'Birthday overflows if the fifth slot is occupied');
+  const shownBoth=await rolling(at(17,7),[...three,allDayEvent,birthdayEvent]);
+  const shownWithOverflow=await rolling(at(17,7),[...three,allDayEvent,birthdayEvent,entry(17,11,12,'Quatro')]);
+  assert(lowerOps(shownBoth).some(o=>o.type==='rainbowFrame'&&o.role==='birthday-chart-opaque'));
+  assert(captures.get(shownWithOverflow).badges.some(o=>o.title==='+1 A.'));
+  const noTemp=thermal.planThermalWeek(days,[],[{timestamp:+at(17,7),amount:2,
+    fraction:.2,color:'#48BFEE'}],[],4,2*hour);
+  assert.equal(noTemp.day.showers.length,1,'A rain sample does not depend on a temperature reading');
   const hierarchy=thermal.planThermalWeek(days,weather,[],orderFixture,4,2*hour).visible[0];
   assert.deepEqual(hierarchy.charts.map(o=>o.title),['Reunião','Lembrete atrasado','Fatura de energia','Lembrete comum','Feriado local']);
   assert.deepEqual(hierarchy.hiddenItems.map(o=>o.title),['Evento integral','Aniversário']);
   if(out){
+    for(const [name,model] of [['cinco-por-dia',dailyLimits],['dia-inteiro-e-aniversario',shownBoth]])
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-'+name+'-364x170.png'),
+        paint(d,model.image,364,170).toBuffer('image/png'));
     for(const [width,height] of sizes){
       const model=await run(nativeCanvas,options(at(16,22,29),[today,neighbor,{...birthday,start:at(17),end:at(18)}],{
         weeklyThermal:thermal,displaySize:{width,height,family:'systemMedium'},

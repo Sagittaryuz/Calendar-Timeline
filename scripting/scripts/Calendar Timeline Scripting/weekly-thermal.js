@@ -2,15 +2,20 @@
 const DAY_LIMIT = 5;
 const TITLE_LIMIT = 30;
 let graphemes;
-const ACCENTS = [['#B5ADF5', '#F1EAF8'], ['#F1EAF8', '#FFAF6C']];
+const THERMAL_PALETTE = [[0, '#A9E4FF'], [.32, '#77C8F7'], [.55, '#FFD280'],
+  [.78, '#FF953B'], [1, '#FF543E']];
+const RAIN_MAX_HEIGHT = 36;
+const RAIN_STROKE_WIDTH = 1.6;
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const channels = hex => hex.slice(1).match(/../g).map(n => parseInt(n, 16));
 const mix = (a, b, t) => '#' + channels(a).map((v, i) =>
   Math.round(v + (channels(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 function temperatureColor(t) {
-  const index = t < .5 ? 0 : 1;
-  return mix(...ACCENTS[index], t * 2 - index);
+  const index = THERMAL_PALETTE.findIndex(([stop]) => t <= stop);
+  if (index <= 0) return index === 0 ? THERMAL_PALETTE[0][1] : THERMAL_PALETTE.at(-1)[1];
+  const [start, cool] = THERMAL_PALETTE[index-1], [end, warm] = THERMAL_PALETTE[index];
+  return mix(cool, warm, (t-start)/(end-start));
 }
 
 function chartPriority(item) {
@@ -20,24 +25,26 @@ function chartPriority(item) {
   return item.isAllDay ? 5 : 0;
 }
 
-function dateCharts(entries, day, viewport, used, hiddenKeys) {
-  const charts = [], hiddenItems = [];
-  for (const item of entries) {
-    const start = Math.max(+item.start, day.start), end = Math.min(+item.end, day.end);
-    if (viewport && (start >= viewport.end || end <= viewport.start)) continue;
-    const identity = String(item.identifier ?? item.title) + ':' + (+item.start);
-    const slot = item.isBirthday ? DAY_LIMIT - 1 : charts.length;
-    if (charts.length >= DAY_LIMIT || charts.some(chart => chart.slot === slot) ||
-        (used && used.size >= DAY_LIMIT && !used.has(identity))) {
-      if (!used?.has(identity) && !hiddenKeys?.has(identity)) {
-        hiddenKeys?.add(identity);
-        hiddenItems.push(item);
-      }
-      continue;
-    }
-    charts.push({...item, identity, start, end, slot});
-    used?.add(identity);
-  }
+function isBottomChart(item) {
+  return item.isBirthday || (item.kind === 'event' && item.isAllDay && !item.isHoliday);
+}
+
+function dateCharts(entries, day, viewport) {
+  const inView = item => +item.start < viewport.end && +item.end > viewport.start;
+  // Fill slots from the part of this day shown below, then use any remaining
+  // slots for its other events in the week. Both panels share the same layout.
+  const prioritized = viewport
+    ? [...entries.filter(inView), ...entries.filter(item => !inView(item))]
+    : entries;
+  const chosen = new Set(prioritized.slice(0, DAY_LIMIT));
+  const visible = entries.filter(item => chosen.has(item));
+  let topSlot = 0, bottomSlot = DAY_LIMIT - visible.filter(isBottomChart).length;
+  const charts = visible.map(item => ({
+    ...item, identity: String(item.identifier ?? item.title) + ':' + (+item.start),
+    start: Math.max(+item.start, day.start), end: Math.min(+item.end, day.end),
+    slot: isBottomChart(item) ? bottomSlot++ : topSlot++,
+  }));
+  const hiddenItems = entries.filter(item => !chosen.has(item));
   return {charts, hiddenItems, hidden:hiddenItems.length};
 }
 
@@ -61,26 +68,33 @@ export function planThermalWeek(days, weather, rain, items, focusIndex, maxGap, 
       .map(([timestamp, temperature]) => ({timestamp, temperature}));
     const minimum = readings.reduce((a, b) => !a || b.temperature < a.temperature ? b : a, null);
     const maximum = readings.reduce((a, b) => !a || b.temperature > a.temperature ? b : a, null);
-    const showers = rain.filter(r => r.timestamp >= day.start && r.timestamp < day.end)
-      .flatMap(r => {
-        const segment = curves.find(s => r.timestamp >= s.start && r.timestamp <= s.end);
-        const reading = segment ? at(segment, r.timestamp) : lookup.get(r.timestamp);
-        return Number.isFinite(reading) ? [{...r, temperature: reading}] : [];
-      });
+    // Rain is projected by its own timestamp even without a temperature sample.
+    // Keep an observed sample per civil hour. Four quarter-hour strokes in
+    // a 4×2 day cell merge into a bar, rather than reading as falling rain.
+    const wetHours = new Map();
+    for (const sample of rain) {
+      if (sample.timestamp < day.start || sample.timestamp >= day.end) continue;
+      const hour = Math.floor((sample.timestamp - day.start) / 3600000);
+      const reference = wetHours.get(hour);
+      if (!reference || sample.amount > reference.amount) wetHours.set(hour, sample);
+    }
+    const showers = [...wetHours.values()];
     const entries = items.filter(i => +i.start < day.end && +i.end > day.start)
       .sort((a,b) => chartPriority(a) - chartPriority(b) ||
         (a.kind === 'event' && b.kind === 'event' ? +a.start - +b.start || +a.end - +b.end : 0));
     return {...day, curves, minimum, maximum, showers, entries};
   });
-  const week = scenes.slice(0, 7).map(day => ({...day,...dateCharts(day.entries,day)}));
+  const intersects = day => day.start < viewport.end && day.end > viewport.start;
+  const scheduled = scenes.map(day => ({
+    ...day,...dateCharts(day.entries,day,intersects(day) ? viewport : null),
+  }));
+  const week = scheduled.slice(0, 7);
   const temperatures = week.flatMap(d => [
     ...d.curves.flatMap(s => [s.low, s.high]), d.minimum?.temperature, d.maximum?.temperature,
   ]).filter(Number.isFinite);
   const minimum = temperatures.length ? Math.min(...temperatures) : null;
   const maximum = temperatures.length ? Math.max(...temperatures) : null;
-  const used = new Set(), hiddenKeys = new Set();
-  const visible = scenes.filter(day => day.start < viewport.end && day.end > viewport.start)
-    .map(day => ({...day,...dateCharts(day.entries,day,viewport,used,hiddenKeys)}));
+  const visible = scheduled.filter(intersects);
   return {week, day: week[focusIndex], viewport, visible, minimum, maximum,
     center: minimum === null ? null : (minimum + maximum) / 2};
 }
@@ -98,8 +112,11 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
   const top = Math.max(20, topMargin), bottom = height - Math.max(12, bottomMargin);
   const split = Math.round(height * .385), left = inset, right = width - left;
   const dayWidth = (right - left) / plan.week.length;
-  const upper = {top: top + 47, bottom: split - 40, rainBottom: split - 7, miniature: true};
-  const lower = {top: split + 27, bottom: bottom - 81, rainBottom: bottom - 33, miniature: false};
+  const headingSize = Math.min(31, dayWidth / 4.3);
+  const upper = {top: top + 47, bottom: split - 40, solarBottom: split - 7,
+    rainTop: top + headingSize * 1.33 + 2, miniature: true};
+  const lower = {top: split + 27, bottom: bottom - 81, solarBottom: bottom - 33,
+    rainTop: split + 1, miniature: false};
   const {start: viewStart, end: viewEnd} = plan.viewport;
   const weekX = timestamp => {
     const index = plan.week.findIndex(day => timestamp >= day.start && timestamp < day.end);
@@ -157,7 +174,7 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
       const firstX = project(start), lastX = project(end);
       // Clip only the upper edge to the curve. Every column fades to the
       // same horizontal baseline, independent of the temperature height.
-      const layers = 14, step = (band.rainBottom - band.top) / layers;
+      const layers = 14, step = (band.solarBottom - band.top) / layers;
       for (let px = firstX; px < lastX; px += 4) {
         const t = range.start + (px - x) / w * duration;
         const solar = Math.sin(Math.PI * clamp((t - day.sunrise) / (day.sunset - day.sunrise), 0, 1));
@@ -166,18 +183,18 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
         for (let layer = 0; layer < layers; layer++) {
           const bandStart = band.top + step * layer, bandEnd = bandStart + step;
           const y = Math.max(curveY, bandStart);
-          const alpha = solar * .29 * (1 - (layer + .5) / layers) ** 1.5;
+          const alpha = solar * .56 * (1 - (layer + .5) / layers) ** 1.5;
           fill(px, y, Math.min(4, lastX - px), bandEnd - y, '#BD813D', alpha);
         }
       }
     }
     for (const r of day.showers) {
       if (r.timestamp < range.start || r.timestamp >= range.end) continue;
-      const px = project(r.timestamp), y = yFor(r.temperature);
-      // Precipitation probability controls hue alone; mm controls length.
-      // No offset on x: every thread leaves the curve vertically.
-      const length = (band.miniature ? 26 : 42) * Math.sqrt(r.fraction);
-      if (length > 0) stroke(px, y + 1, px, y + 1 + length, r.color, band.miniature ? 1.6 : 2.3);
+      const px = project(r.timestamp);
+      // The two views share the same vertical glyph. Only the time axis
+      // changes: probability controls hue and precipitation controls length.
+      const length = RAIN_MAX_HEIGHT * Math.sqrt(r.fraction);
+      if (length > 0) stroke(px, band.rainTop, px, band.rainTop + length, r.color, RAIN_STROKE_WIDTH);
     }
     for (const s of curves) {
       const subdivisions = band.miniature ? 2 : 5;
@@ -186,7 +203,7 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
         const t = s.low + (s.high - s.low) * a, u = s.low + (s.high - s.low) * b;
         stroke(project(s.start + (s.end - s.start) * a), yFor(t),
           project(s.start + (s.end - s.start) * b), yFor(u),
-          temperatureColor(clamp(fraction((t + u) / 2), 0, 1)), band.miniature ? 2 : 3.1);
+          temperatureColor(clamp(fraction((t + u) / 2), 0, 1)), band.miniature ? 2.35 : 3.5);
       }
     }
 
@@ -196,7 +213,7 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
       (!band.miniature && day.start > range.start ? chartGap : 0);
     const bandRight = project(Math.min(day.end, range.end)) -
       (!band.miniature && day.end < range.end ? chartGap : 0);
-    const slots = day.charts.some(item => item.isBirthday) ? DAY_LIMIT : day.charts.length;
+    const slots = day.charts.some(isBottomChart) ? DAY_LIMIT : day.charts.length;
     const charts = day.charts.flatMap(item => {
       const start = Math.max(project(item.start), bandLeft), finish = Math.min(project(item.end), bandRight);
       const y = center + (item.slot - (slots - 1) / 2) * step - h / 2;
@@ -260,7 +277,7 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
   for (const [i, day] of plan.week.entries()) {
     const x = left + dayWidth * i;
     if (i) stroke(x, top + 7, x, split - 8, '#9DB2CF', 1, .35);
-    const size = Math.min(31, dayWidth / 4.3);
+    const size = headingSize;
     const rect = new Rect(x, top, dayWidth, size * 1.33);
     weekdayHeadings.push({text:day.label, rect, size, color:day.ink, today:day.isToday});
     ctx.setFont(Font.mediumSystemFont(size));
