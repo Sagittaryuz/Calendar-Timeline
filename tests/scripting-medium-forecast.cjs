@@ -8,8 +8,8 @@ process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
 const centerX = op => op.rect.x + op.rect.width / 2;
 const isReading = op => op.type === 'forecastTemperature';
-const rainInForecast = op => op.type === 'fillEllipse' &&
-  ['618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
+const rainInForecast = op => op.type === 'fillEllipse' && op.rect.width === 2.9 &&
+  ['484E57','618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
 const lens = model => flatten(model.image).find(op => op.type === 'titleGlass');
 const number = (ops,hour) => ops.find(op=>op.type==='hourRulerNumber'&&op.text===String(hour));
 const readAt = (ops, position, tolerance = 1e-6) =>
@@ -250,6 +250,27 @@ async function main() {
     equal(Math.min(...rainOps.map(centerX))-Math.min(...stormMinute.map(centerX)),step/60,
       'Ten-minute rain strokes move with the hourly ruler');
     equal(radarHourVolume,5,'Repartitioning radar and forecast preserves the hour total');
+
+    const periodStarts = [0,6,12,18];
+    for (const periodChances of [[25,45,65,85],[0,15,null,65]]) {
+      const slots = new Map(periodStarts.map((hour,i)=>[+at(18,hour+1),periodChances[i]]));
+      const periodHours = hours.map(hour=>({...hour,rainMM:slots.has(hour.timestamp)?2:0,
+        headerRainChance:slots.has(hour.timestamp)?slots.get(hour.timestamp):0}));
+      const paletteModel = await run(at(17,22,29),periodHours,[]);
+      const paletteOps = flatten(paletteModel.image);
+      if (out && width===364 && periodChances[0]===25) {
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-paleta-da-chuva-4x2-3x.png'),
+          paint(paletteModel.image).toBuffer('image/png'));
+      }
+      const friday = paletteOps.find(op=>op.type==='text'&&op.text==='SEX 18').rect;
+      const periodColors = paletteOps.filter(op=>op.type==='fillRect'&&op.rect.height===4.3&&
+        op.rect.x>friday.x&&op.rect.x+op.rect.width<friday.x+friday.width)
+        .sort((a,b)=>a.rect.x-b.rect.x).map(op=>op.state.fill.hex);
+      const intervalColors = [...new Set(paletteOps.filter(rainInForecast).map(op=>op.state.fill.hex))];
+      assert.equal(periodColors.length,4,'Four weekly periods');
+      assert.deepEqual(periodColors,intervalColors,'Equal probabilities have the same color above and below');
+      if (periodChances[0]===0) assert.equal(periodColors[0],'484E57','A known zero chance is neutral');
+    }
     const eventBars=ops.filter(op=>op.type==='translucentChart'&&op.rect.y<reminder.rect.y);
     const midnight=number(ops,0);
     assert(eventBars.some(op=>op.rect.x+op.rect.width<readingsX(midnight)) &&

@@ -1,3 +1,7 @@
+## Scripting 0.3.203 — escala de cores de chuva compartilhada
+
+Os quatro períodos dos quadros e os traços de dez minutos da timeline 4×2 usam a mesma paleta, incluindo a cor neutra para probabilidade zero. Cada período semanal usa a maior probabilidade disponível no intervalo de seis horas.
+
 ## Scripting 0.3.202 — traços de chuva a cada dez minutos
 
 A timeline 4×2 desenha um traço no meio de cada intervalo de dez minutos com chuva ao longo da janela móvel. Uma previsão horária sem dados mais finos tem o volume distribuído proporcionalmente. Os trechos com radar substituem a previsão na origem e são repartidos pelo tempo de sobreposição, preservando o volume. A cor segue a probabilidade do horário e a intensidade equivalente de 10 mm/h continua preenchendo a altura até a régua.

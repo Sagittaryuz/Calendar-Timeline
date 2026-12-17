@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.7";
+const WIDGET_BUILD_VERSION = "2026.12.17.8";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -208,6 +208,7 @@ const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
 const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
 const MEDIUM_FORECAST_TEMPERATURE_SIZE = 17;
 const MEDIUM_RAIN_INTERVAL_MS = 10 * 60 * 1000;
+const MEDIUM_RAIN_CHANCE_SHADES = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
 const MEDIUM_HOUR_TICK_HEIGHT = 5;
 const MEDIUM_HOUR_LABEL_SIZE = 17;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
@@ -4789,8 +4790,6 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
   const week = weekHeaderStyle();
   const step = (week.weekFrameRight - week.weekFrameLeft) / count;
   const top = firstCard.y;
-  const dry = new Color("#484E57");
-  const wet = ["#484E57", "#507680", "#569BA9", "#65BBCD", "#70D9E8"].map(ink => new Color(ink));
   const label = (value, font, color, x, y, width) => {
     ctx.setFont(font);
     ctx.setTextColor(color);
@@ -4818,8 +4817,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
     const gap = 5.5, markWidth = step * .145;
     const start = center - (4 * markWidth + 3 * gap) / 2;
     for (const [slot, chance] of peaks.entries()) {
-      const color = missingRain[slot] && (chance === null || chance === 0)
-        ? wet[1] : chance === null ? dry : wet[rainChanceBand(chance)];
+      const observedWithoutChance = missingRain[slot] && (chance === null || chance === 0);
+      const color = mediumRainChanceColor(observedWithoutChance ? null : chance, observedWithoutChance);
       const rect = new Rect(start + slot * (markWidth + gap), top + MEDIUM_WEEK_RAIN_MARK_TOP,
         markWidth, MEDIUM_WEEK_RAIN_MARK_HEIGHT);
       fillRoundedRect(ctx, rect, MEDIUM_WEEK_RAIN_MARK_HEIGHT / 2, color);
@@ -5888,6 +5887,12 @@ function titleRainPeriods(date) {
 
 function rainChanceBand(chance) {
   return Math.min(4, Math.floor(chance / 20));
+}
+
+function mediumRainChanceColor(chance, observedRain = false) {
+  if (chance === 0 || (chance === null && !observedRain)) return new Color("#484E57");
+  const band = chance === null ? 2 : rainChanceBand(chance);
+  return new Color(MEDIUM_RAIN_CHANCE_SHADES[band]);
 }
 
 function drawTitleRain(ctx, date, centerX, cap, step) {
@@ -9038,7 +9043,6 @@ function drawMediumHourlyRain(ctx, weather) {
       rainByInterval.set(slot, (rainByInterval.get(slot) ?? 0) + amount);
     }
   }
-  const colors = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
   for (const [slot, amount] of rainByInterval) {
     const center = slot + step / 2;
     const hourlyRate = amount * (WEATHER_HOUR_MS / step);
@@ -9048,7 +9052,7 @@ function drawMediumHourlyRain(ctx, weather) {
     const chance = timelineRainChanceAt(source, center);
     const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(hourlyRate)));
     fillRoundedRect(ctx, new Rect(x - 1.45, rainY, 2.9, height), 1.45,
-      new Color(colors[rainChanceBand(chance ?? 40)]));
+      mediumRainChanceColor(chance, true));
   }
 }
 
