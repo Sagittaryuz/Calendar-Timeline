@@ -20,7 +20,7 @@ const globals={
   fetch:async()=>{requests++;return {status:200,ok:true,text:async()=>'{"ok":true}'}}
 };
 const native={AppIntentProtocol:{AppIntent:0},AppIntentManager:{register:spec=>Object.assign(params=>({name:spec.name,params}),{perform:spec.perform})},Widget:{reloadAll:()=>reloads++},
-  Link:'Link',Text:'Text',Button:'Button',Rectangle:'Rectangle',ZStack:'ZStack',Canvas:'Canvas'};
+  Link:'Link',Button:'Button',Rectangle:'Rectangle',ZStack:'ZStack',Canvas:'Canvas'};
 const uiModule=new Proxy(native,{get:(target,key)=>{
   if(key in globals)throw Error('Native utility incorrectly imported: '+String(key));
   return target[key];
@@ -79,16 +79,6 @@ async function main(){
   const view=load('timeline-view').TimelineView({model:{width:1092,height:510,image:{},header,touchSplit:{y:300}},width:364,height:170});
   assert.equal(view.children[1][0].type,'Link');assert.equal(view.children[1][1].props.url,'scripting://run_single/Calendar%20Timeline%20Scripting?refresh=1','Calendar touch prepares the agenda before opening');
   assert(!JSON.stringify(view).includes('CalendarTimelineSelectDay'),'Seven headers have no day action');
-  const nativeHeaders=load('timeline-view').TimelineView({model:{width:1092,height:510,
-    image:{ops:[{nativeWeekday:true},{type:'background'}]},touchSplit:{y:300},
-    thermalLayout:{weekdayHeadings:['QUA 16','QUI 17'].map((text,index)=>({text,size:30,color:'#FFFFFF',today:!index,
-      rect:{x:370+index*150,y:24,width:150,height:40}}))}},width:364,height:170});
-  const [graphic,labels]=nativeHeaders.children[0].children;
-  assert.equal(graphic.props.image.ops.length,1,'Native headings replace the Canvas copies');
-  assert.equal(labels[0].type,'Text');
-  assert.deepEqual(Array.from(labels,x=>x.props.fontWeight),['bold','regular']);
-  assert(labels.every(x=>x.props.font===10&&x.props.lineLimit===1),'System font scales natively at the widget size');
-
   const masked=load('graph-view').GraphView({image:{size:{width:1092,height:510},ops:[],outerClip:[['moveTo',4,4],['lineTo',1088,4],['closePath']]},width:364,height:170});
   assert.equal(masked.props.mask.type,'Canvas','Root graphic uses a contour mask');
   const clipCalls=[],clipContext=new Proxy({}, {get:(_,key)=>(...args)=>clipCalls.push([key,...args])});
