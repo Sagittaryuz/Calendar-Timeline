@@ -1,3 +1,7 @@
+## Scripting 0.3.214 — vãos iguais antes das barras de chuva
+
+A timeline 4×2 ganha altura. A distância entre a base do fundo solar semanal e o início das barras da timeline passa a ser igual à distância entre a borda inferior das cápsulas e o início das barras semanais.
+
 ## Scripting 0.3.213 — altura da timeline e fundo dos rótulos
 
 A timeline começa na altura da linha removida do 4×2. Os cards aproveitam o espaço vertical adicional e a régua conserva a margem inferior. As temperaturas têm fundo preto mais compacto e translúcido, com contorno suave.

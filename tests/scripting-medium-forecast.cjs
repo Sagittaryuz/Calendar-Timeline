@@ -165,8 +165,6 @@ async function main() {
     const model=await run(at(17,15,6));
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
     assert(weekly && timeline,'Weather is drawn in both panels');
-    const previousDividerY=weekly.rect.y+weekly.rect.height+weekly.rect.height*(14/101);
-    assert(Math.abs(timeline.rect.y-previousDividerY)<1e-7,'Timeline reaches the removed divider');
     assert.equal(weekly.curve.length,169);
     assert.equal(weekly.curve.filter(point=>point.move).length,1,'A complete week crosses its six boundaries continuously');
     assert.equal(weekly.lineMarks.filter(point=>point.maximum).length,7);
@@ -222,6 +220,11 @@ async function main() {
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C2C8D1');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
+    const capsuleBottom=capsules[0].rect.y+capsules[0].rect.height+capsules[0].strokeWidth/2;
+    const weeklyRainGap=weekly.rect.y-capsuleBottom;
+    assert(weeklyRainGap>0);
+    assert(Math.abs(timeline.rect.y-bottom-weeklyRainGap)<1e-7,
+      'Rain starts the same distance from the capsule and the solar backdrop in their respective panels');
     assert.equal(dividers.length,6);
     assert(dividers.every(({rect})=>rect.y===top&&Math.abs(rect.y+rect.height-bottom)<1e-7));
     assert.equal(lens(model).rect.y,top);

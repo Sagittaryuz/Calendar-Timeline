@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.15";
+const WIDGET_BUILD_VERSION = "2026.12.17.16";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -204,9 +204,9 @@ const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 // (draw.js layout(): y=8, scaleY=(height-16)/146).
 const ASSETS_VERTICAL_INSET_PT = 8;
 const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
+const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 42;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 101;
-const MEDIUM_WEEK_FOOTER_GAP = 14;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 17;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -4743,14 +4743,17 @@ function timelineTopBelowWeek(firstCard) {
 function mediumWeekVerticalBounds(firstCard) {
   const capsuleTop = firstCard.y - 5;
   const graphTop = firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
+  const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
+  const capsuleBottom = capsuleTop + MEDIUM_WEEK_CAPSULE_HEIGHT + MEDIUM_WEEK_CAPSULE_OUTLINE/2;
+  const rainGap = graphTop - capsuleBottom;
   return {capsuleTop,graphTop,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,
-    bottom:graphTop+scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT)};
+    bottom,timelineTop:bottom+rainGap};
 }
 
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
-    ? mediumWeekVerticalBounds(firstCard).bottom + scaleVertical(MEDIUM_WEEK_FOOTER_GAP)
+    ? mediumWeekVerticalBounds(firstCard).timelineTop
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();
@@ -4850,7 +4853,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
     const dayColor = today ? new Color("#11151C") : titleWeekdayColor(date, holidayDates);
     const color = date < todayStart ? new Color(dayColor.hex, .76) : dayColor;
     ctx.op('weekdayCapsule',{
-      rect:new Rect(left+step*.085,capsuleTop,step*.83,34),
+      rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
       title,font,color,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
     });
   }
