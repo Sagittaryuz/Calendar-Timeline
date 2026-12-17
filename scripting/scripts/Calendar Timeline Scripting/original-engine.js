@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.8";
+const WIDGET_BUILD_VERSION = "2026.12.17.9";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -9088,7 +9088,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       timelineItemsStartingTomorrow(items),
       "tomorrow",
       items,
-      blurFuture?baseCtx:futureLabels, null, titleObstacles
+      blurFuture && !mediumForecastLayout ? baseCtx : futureLabels, null, titleObstacles
     );
   }
 
@@ -9101,8 +9101,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   ctx.opaque = false;
   ctx.respectScreenScale = false;
 
-  // Keep the long rain strokes behind the agenda so they never cover its ink.
-  if (mediumForecastLayout) drawMediumHourlyRain(ctx, hourlyWeather);
   ctx.drawImageAtPoint(baseImage, new Point(0, 0));
 
   // Desfoca o contexto visual somente a partir da próxima meia-noite.
@@ -9123,6 +9121,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
 
   if (loadError) {
+    if (mediumForecastLayout) drawMediumHourlyRain(ctx, hourlyWeather);
     drawPermissionState(ctx);
   } else {
     // Somente itens iniciados hoje, inclusive os que continuam depois da
@@ -9159,6 +9158,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       drawBirthdayChart(canvas, item, y, height, phase,titleObstacles);
     };
     for(const item of birthdays) paintBirthday(foreground,item,"frame");
+    // Preserve the probability color over the cards without covering their labels.
+    if (mediumForecastLayout) drawMediumHourlyRain(foreground, hourlyWeather);
     const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
     for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");

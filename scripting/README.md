@@ -1,3 +1,7 @@
+## Scripting 0.3.204 — chuva mais nítida sobre os charts
+
+Os traços de chuva de dez minutos ficam sobre o preenchimento dos charts, com os títulos e os marcadores na frente. A cor continua sendo a mesma dos quadros. A verificação compara o pixel do traço na sobreposição com o valor da paleta.
+
 ## Scripting 0.3.203 — escala de cores de chuva compartilhada
 
 Os quatro períodos dos quadros e os traços de dez minutos da timeline 4×2 usam a mesma paleta, incluindo a cor neutra para probabilidade zero. Cada período semanal usa a maior probabilidade disponível no intervalo de seis horas.

@@ -226,7 +226,19 @@ async function main() {
         timestamp:+at(18,18),coveredMinutes:15,rainMM:2,rainRate:8,hasRain:true,
       }]}:{})}));
     const rainModel = await run(at(17,22,29),stormHours);
-    const rainOps = flatten(rainModel.image).filter(rainInForecast);
+    const stormOps = flatten(rainModel.image);
+    const rainOps = stormOps.filter(rainInForecast);
+    const meetingTitle = stormOps.find(op=>op.text==='Reunião de amanhã'&&op.ink?.overflowRight);
+    const meetingSurface = stormOps.find(op=>op.type==='translucentChart'&&
+      op.rect.x<meetingTitle.rect.x&&op.rect.x+op.rect.width>meetingTitle.rect.x&&
+      op.rect.y<meetingTitle.rect.y&&op.rect.y+op.rect.height>meetingTitle.rect.y);
+    const stroke = rainOps.find(op=>op.state.fill.hex==='76DFE9');
+    const sampleX = Math.floor(rainModel.hourLegend.x + centerX(stroke));
+    const sampleY = Math.floor(badgesLayer.rect.y + meetingSurface.rect.y + meetingSurface.rect.height - 5);
+    const rgb = paint(rainModel.image).getContext('2d').getImageData(sampleX,sampleY,1,1).data;
+    assert.deepEqual(Array.from(rgb.slice(0,3)),[0x76,0xDF,0xE9],'A rain stroke keeps its palette color across a chart');
+    assert(stormOps.indexOf(meetingSurface)<stormOps.indexOf(stroke)&&stormOps.indexOf(stroke)<stormOps.indexOf(meetingTitle),
+      'The chart title is painted over the visible rain stroke');
     const rainPositions = new Set(rainOps.map(op=>centerX(op).toFixed(6)));
     assert.equal(rainPositions.size,24,'Four consecutive wet hours draw 24 ten-minute intervals');
     const step = (readingsX(number(ops,16))-readingsX(hourNow))/2;
