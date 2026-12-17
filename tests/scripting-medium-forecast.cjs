@@ -121,7 +121,12 @@ async function main() {
   const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
   function paintLabels(ops,nativeMetrics=false) {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
-    const texts=[];
+    const texts=[],shadows=[];
+    const strokeText=ctx.strokeText.bind(ctx);
+    ctx.strokeText=(text,x,y)=>{
+      shadows.push({text,x,y});
+      strokeText(text,x,y);
+    };
     const measureText=ctx.measureText.bind(ctx);
     const fillText=ctx.fillText.bind(ctx);
     ctx.fillText=(text,x,y)=>{
@@ -144,8 +149,8 @@ async function main() {
         return typeof o[k]==='function'?o[k].bind(o):o[k];
       },
     });
-    d.replay(bridge,ops,1092,510,1092,510,()=>null);
-    return {texts,ctx};
+    d.replay(bridge,ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
+    return {texts,ctx,shadows};
   }
   function assertThermalLabelSide(marks,texts) {
     const labels=texts.filter(({text})=>text.endsWith('°'));
@@ -179,7 +184,7 @@ async function main() {
     assert.equal(ops.filter(op=>op.type==='mediumTimelineTemperatures').length,1);
     const birthdays=ops.filter(op=>op.role==='birthday-chart');
     assert.equal(birthdays.length,2);
-    const {texts:paintedLabels,ctx:labelCanvas}=paintLabels([labelOp]);
+    const {texts:paintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
     for (const nativeMode of [false,true]) {
       assertThermalLabelSide(weekly.lineMarks,paintLabels([weekly],nativeMode).texts);
@@ -187,9 +192,9 @@ async function main() {
     }
     for(const ink of paintedLabels){
       assert(ink.left>=labelOp.left&&ink.right<=labelOp.right);
-      const emptyInkMargin=labelCanvas.getImageData(Math.floor(ink.left-1),Math.floor((ink.top+ink.bottom)/2),1,1);
-      assert.deepEqual([...emptyInkMargin.data.slice(0,3)],[0,0,0]);
-      assert(emptyInkMargin.data[3]>=165&&emptyInkMargin.data[3]<=180,'The backing is dark and translucent');
+      assert(shadows.some(stroke=>stroke.text===ink.text&&Math.abs(stroke.x-(ink.left+ink.right)/2)<1e-6));
+      const belowDegree=labelCanvas.getImageData(Math.floor(ink.right-2),Math.floor(ink.bottom-1),1,1);
+      assert.equal(belowDegree.data[3],0,'The space below the degree sign stays transparent');
     }
     const tenMinutes=model.hourLegend.width/144;
     const rainCenters=timeline.bars.map(bar=>bar.x+bar.width/2);
@@ -227,14 +232,10 @@ async function main() {
     assert(firstChart<ops.indexOf(rainLayer),'Card surfaces do not tint the rain bars');
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
-    const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C2C8D1');
+    const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C8C8C8');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
-    const capsuleBottom=capsules[0].rect.y+capsules[0].rect.height+capsules[0].strokeWidth/2;
-    const weeklyRainGap=weekly.rect.y-capsuleBottom;
-    assert(weeklyRainGap>0);
-    assert(Math.abs(timeline.rect.y-bottom-weeklyRainGap)<1e-7,
-      'Rain starts the same distance from the capsule and the solar backdrop in their respective panels');
+    assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
     assert.equal(dividers.length,6);
     assert(dividers.every(({rect})=>rect.y===top&&Math.abs(rect.y+rect.height-bottom)<1e-7));
     assert.equal(lens(model).rect.y,top);
@@ -253,6 +254,8 @@ async function main() {
       if(nativeMode){
         for (const {title,rect} of capsules) {
           const fill=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.floor(rect.y+4),1,1).data;
+          const rim=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.round(rect.y),1,1).data;
+          assert.equal(rim[3]>0,title==='QUI 17');
           assert.deepEqual([...fill],title==='QUI 17'?[255,255,255,255]:[0,0,0,0]);
         }
       }
@@ -305,8 +308,18 @@ async function main() {
     assert(model.touchSplit.charts.some(rect=>rainX>=rect.x&&rainX<rect.x+rect.width&&
       rainY>=rect.y&&rainY<rect.y+rect.height),'The color sample crosses a chart');
     const ctx=bitmap.getContext('2d');
+    const frame=lens(model);
+    assert.equal(weekly.weekMask,frame.path);
+    const splitX=Math.round(frame.rect.x),splitY=Math.round(weekly.agenda.eventsY);
+    const crossing={...weekly,curve:[],bars:[],lineMarks:[],rainGuides:[],
+      agenda:{events:[{left:splitX-20,right:splitX+20,y:splitY,color:'#FF3344'}],reminders:[]}};
+    const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
+    const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
+    assert(grayPixel[3]===255&&grayPixel[0]===grayPixel[1]&&grayPixel[1]===grayPixel[2]);
+    assert.deepEqual([...split.getImageData(splitX+8,splitY,1,1).data],[255,51,68,255]);
     const renderedColor=(x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data];
-    const upperColor=renderedColor(weeklyCurrentBar.x+weeklyCurrentBar.width/2,weeklyCurrentBar.y+weeklyCurrentBar.height*.62);
+    const unmasked=paintLabels([weekly]).ctx;
+    const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
     assert.deepEqual(upperColor,[96,156,168,255]);
     assert.deepEqual(renderedColor(rainX,rainY),upperColor,'The same rain color survives chart compositing');
     if(out){

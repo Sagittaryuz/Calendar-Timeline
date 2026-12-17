@@ -1,3 +1,9 @@
+## Scripting 0.3.216 — moldura em cores no 4×2
+
+Nos quadros, o contorno móvel delimita a parte colorida da semana. O restante aparece em tons de cinza e só hoje tem cápsula branca.
+
+A sombra acompanha o contorno dos algarismos e do símbolo de grau. As barras de chuva da timeline começam na base do fundo solar dos quadros.
+
 ## Scripting 0.3.215 — cores da chuva e camadas das temperaturas
 
 Os traços de dez minutos usam a mesma cor da barra horária correspondente nos quadros. Na timeline, a chuva é desenhada sobre o preenchimento dos cards e atrás dos títulos. As mínimas e máximas ficam atrás dos cards, junto aos pontos da curva.

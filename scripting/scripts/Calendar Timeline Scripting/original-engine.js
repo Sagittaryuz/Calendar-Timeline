@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.17";
+const WIDGET_BUILD_VERSION = "2026.12.17.18";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4739,16 +4739,13 @@ function mediumWeekVerticalBounds(firstCard) {
   const capsuleTop = firstCard.y - 5;
   const graphTop = firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
   const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
-  const capsuleBottom = capsuleTop + MEDIUM_WEEK_CAPSULE_HEIGHT + MEDIUM_WEEK_CAPSULE_OUTLINE/2;
-  const rainGap = graphTop - capsuleBottom;
-  return {capsuleTop,graphTop,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,
-    bottom,timelineTop:bottom+rainGap};
+  return {capsuleTop,graphTop,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
 }
 
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
-    ? mediumWeekVerticalBounds(firstCard).timelineTop
+    ? mediumWeekVerticalBounds(firstCard).bottom
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();
@@ -4830,11 +4827,12 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
     return week.weekFrameLeft + step*(day+(time-days[day])/(days[day+1]-days[day]));
   };
   const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, bottom, true);
+  const firstWeeklyOp=ctx.ops.length;
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
   for (const x of dividers) {
-    ctx.setFillColor(new Color("#C2C8D1", .115));
+    ctx.setFillColor(new Color("#C8C8C8", .115));
     ctx.fillRect(new Rect(x, top, 1.4, bottom-top));
   }
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
@@ -4851,6 +4849,12 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
       title,font,color,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
     });
+  }
+  const frame=ctx.ops.slice(firstWeeklyOp).find(op=>op.type==='titleGlass');
+  for(const op of ctx.ops.slice(firstWeeklyOp)){
+    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='weekdayCapsule'){
+      op.weekMask=frame?.path??[];
+    }
   }
 }
 
