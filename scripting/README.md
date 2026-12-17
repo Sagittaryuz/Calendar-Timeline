@@ -1,3 +1,9 @@
+## Scripting 0.3.209 — clima e agenda nos quadros do 4×2
+
+Os dias têm cápsulas de contorno branco e uma faixa climática mais alta. A curva horária é contínua entre dias, com as mínimas acima e as máximas abaixo. As barras opacas de chance de chuva descem a partir da altura da máxima. A agenda semanal tem uma linha de eventos e outra de lembretes, centradas no meio da faixa térmica da semana. Os nomes dos itens ficam na timeline.
+
+O fundo solar usa o nascer e o pôr do sol nos quadros e na timeline, com transição suave nas laterais. A curva e as barras da timeline ficam atrás dos compromissos. A régua numérica permanece no rodapé, de duas em duas horas. O formato extragrande conserva o desenho anterior.
+
 ## Scripting 0.3.208 — acabamento da agenda do 4×2
 
 Os traços de chuva na timeline passam de 2,9 para 2,45 px no canvas, com as mesmas posições, alturas e cores. Os contadores +N ganham a mesma folga entre si e em relação ao cartão de aniversário. Os nomes dos dias anteriores a hoje ficam mais suaves no cabeçalho semanal.

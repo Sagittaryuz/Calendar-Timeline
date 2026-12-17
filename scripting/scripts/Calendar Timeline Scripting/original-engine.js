@@ -196,20 +196,17 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.10";
+const WIDGET_BUILD_VERSION = "2026.12.17.11";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 // Ativos 2x2 reserves eight UIKit points at each vertical edge
 // (draw.js layout(): y=8, scaleY=(height-16)/146).
 const ASSETS_VERTICAL_INSET_PT = 8;
-const MEDIUM_WEEK_RAIN_MARK_TOP = 73;
-const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
 const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
-const MEDIUM_FORECAST_TEMPERATURE_SIZE = 17;
-const MEDIUM_RAIN_INTERVAL_MS = 10 * 60 * 1000;
-const MEDIUM_RAIN_BAR_WIDTH = 2.45;
-const MEDIUM_RAIN_CHANCE_SHADES = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
+const MEDIUM_WEEK_THERMAL_TOP = 42;
+const MEDIUM_WEEK_THERMAL_HEIGHT = 101;
+const MEDIUM_WEEK_FOOTER_GAP = 14;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 17;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
@@ -915,6 +912,7 @@ async function loadLiveWindow() {
       if (
         !Number.isFinite(eventStart.getTime()) ||
         !Number.isFinite(eventEnd.getTime()) ||
+        eventEnd <= eventStart ||
         eventEnd <= titleScheduleStart ||
         eventStart >= titleScheduleEnd
       ) {
@@ -924,6 +922,7 @@ async function loadLiveWindow() {
       countEventMap.set(calendarEventOccurrenceKey(event), {
         start: eventStart,
         end: eventEnd,
+        color: timelineChartSourceColor(safeCalendarColor(event.calendar, SETTINGS.fallbackEventColor)),
       });
     };
 
@@ -959,6 +958,15 @@ async function loadLiveWindow() {
       }
     }
 
+    const weekAgenda = mediumForecastLayout ? [
+      ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color})),
+      ...displayReminders.flatMap(reminder=>{
+        const day=normalizedReminderDayStart(reminder);
+        if (!day || day<titleScheduleStart || day>=titleScheduleEnd) return [];
+        const untimed=!reminder.dueDateIncludesTime;
+        return [{kind:'reminder',start:+(untimed?day:reminder.dueDate),untimed}];
+      }),
+    ] : undefined;
     const reminderItems = displayReminders
       .filter((reminder) => {
         const dayStart = normalizedReminderDayStart(reminder);
@@ -1058,7 +1066,7 @@ async function loadLiveWindow() {
 
     return {
       items: [...eventItems, ...reminderItems, ...overdueReminderItems],
-      scheduleCountsByDay,
+      scheduleCountsByDay, weekAgenda,
       todayEventCount: todayEvents.length,
       todayReminderCount: todayReminders.length,
       todayBusyMinutes: todayScheduleSummary.busyMinutes,
@@ -1115,6 +1123,9 @@ function validScheduleSnapshot(snapshot) {
       (typeof item.end === "string" || item.end instanceof Date) &&
       Number.isFinite(new Date(item.start).getTime()) &&
       Number.isFinite(new Date(item.end).getTime()) && new Date(item.end) > new Date(item.start)) &&
+    (snapshot.weekAgenda === undefined || (Array.isArray(snapshot.weekAgenda) &&
+      snapshot.weekAgenda.every(item=>Number.isFinite(item?.start) &&
+        (item.kind==='reminder' || (item.kind==='event' && item.end>item.start && /^#[0-9a-f]{6}$/i.test(item.color)))))) &&
     snapshot.scheduleCountsByDay && typeof snapshot.scheduleCountsByDay === "object" &&
     Object.values(snapshot.scheduleCountsByDay).every(counts =>
       Number.isFinite(counts?.events) && counts.events >= 0 &&
@@ -1173,6 +1184,7 @@ function recoverLocalSchedule(live, attemptAt) {
     if (complete) {
       const snapshot = {schemaVersion: 1, scope: scheduleSnapshotScope(), fetchedAt: attemptAt,
         items: freshItems, scheduleCountsByDay: live.scheduleCountsByDay,
+        weekAgenda:live.weekAgenda?.filter(item=>item.kind===kind) ?? cached?.weekAgenda,
         todayEventCount: live.todayEventCount, todayReminderCount: live.todayReminderCount,
         todayBusyMinutes: live.todayBusyMinutes, todayFreeMinutes: live.todayFreeMinutes,
         holidayDates: [...live.holidayDates]};
@@ -1182,6 +1194,13 @@ function recoverLocalSchedule(live, attemptAt) {
     }
     freshness[kind] = {source: cached ? "cache" : "missing", fetchedAt: cached?.fetchedAt ?? null};
     if (!cached) continue;
+    if (mediumForecastLayout) {
+      const savedAgenda=cached.weekAgenda??mediumAgendaFromItems(cached.items);
+      live.weekAgenda=[
+        ...(live.weekAgenda??[]).filter(item=>item.kind!==kind),
+        ...savedAgenda.filter(item=>item.kind===kind),
+      ];
+    }
     const key = item => `${item.identifier ?? item.title}::${+item.start}::${+item.end}`;
     const seen = new Set(freshItems.map(key));
     for (const item of cached.items) {
@@ -3938,6 +3957,7 @@ async function renderWidget(items, loadError) {
   }
   drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
+  if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower);
 
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
@@ -4604,14 +4624,17 @@ function drawTitleWindow(ctx, backdrop) {
   const window=titleWindowGeometry();
   if(!window)return;
   const {x,width,clipRight}=window;
-  // Expand only the visible upper lens; retain one point at the top edge.
-  // Keep its original lower edge available for the rain layout below.
+  // Keep a point at the upper edge. The medium lens reaches the enlarged
+  // weekly panel; the other sizes retain their established contour.
   const point = Number.isFinite(displayHeight) && displayHeight > 0
     ? WIDGET_CANVAS_HEIGHT / displayHeight : 0;
   const lowerTop = timelineTopBelowWeek(titleDayCardRect(0));
   const expand = Math.max(0, Math.min(2 * point, window.y - point,
     lowerTop - (window.y + window.height) - point));
-  const y = window.y - expand, height = window.height + 2 * expand;
+  const y = window.y - expand;
+  const height = mediumForecastLayout
+    ? mediumWeekBottom(titleDayCardRect(0)) - scaleVertical(4) - y
+    : window.height + 2 * expand;
   const end=x+width, right=Math.min(end,clipRight);
   if(right-x<.25 || height<=0)return;
   // Match the lower frame's continuous contour. In the shorter weekly
@@ -4713,11 +4736,14 @@ function timelineTopBelowWeek(firstCard) {
   return header.y + header.height + scaleVertical(3);
 }
 
+function mediumWeekBottom(firstCard) {
+  return firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP + MEDIUM_WEEK_THERMAL_HEIGHT + MEDIUM_WEEK_FOOTER_GAP);
+}
+
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
-    ? firstCard.y + MEDIUM_WEEK_RAIN_MARK_TOP + MEDIUM_WEEK_RAIN_MARK_HEIGHT +
-      WIDGET_CONTENT_TOP_MARGIN + MEDIUM_WEEK_DIVIDER_HEIGHT
+    ? mediumWeekBottom(firstCard) + MEDIUM_WEEK_DIVIDER_HEIGHT
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();
@@ -4744,17 +4770,15 @@ function timelineContentClip() {
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
-  // A área do título agora é uma faixa compacta de previsão. O restante
-  // do desenho continua começando no mesmo ponto e não sofre deslocamento.
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
-  // The shared widget backdrop continues behind the weekday cards.
-  drawTitleWindow(ctx, backdrop);
   if (mediumForecastLayout) {
-    drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, holidayDates);
+    drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, holidayDates, backdrop);
     return;
   }
+  // The shared widget backdrop continues behind the weekday cards.
+  drawTitleWindow(ctx, backdrop);
   const headerStart=ctx.ops.length;
 
   const rainCap=timelineRainGlyphCap();
@@ -4788,45 +4812,41 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
 }
 
 
-function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
+function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, backdrop) {
   const week = weekHeaderStyle();
   const step = (week.weekFrameRight - week.weekFrameLeft) / count;
   const top = firstCard.y;
   const todayStart = startOfDay(now);
-  const label = (value, font, color, x, y, width) => {
-    ctx.setFont(font);
-    ctx.setTextColor(color);
-    ctx.setTextAlignedCenter();
-    ctx.drawTextInRect(value, new Rect(x, y, width, font.size * 1.38));
+  const days = Array.from({length:count+1},(_,index)=>+addDays(firstDay,index));
+  const from = days[0], to = days[count];
+  const xAt = time => {
+    const next = days.findIndex(end=>end>time);
+    const day = next===-1 ? count-1 : Math.max(0,next-1);
+    return week.weekFrameLeft + step*(day+(time-days[day])/(days[day+1]-days[day]));
   };
-  for (let index = 0; index < count; index++) {
-    const date = addDays(firstDay, index);
+  const graphTop = top + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
+  const graphBottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
+  const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, graphBottom, true);
+  ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
+  drawTitleWindow(ctx, backdrop);
+  const dividers = days.slice(1,-1).map(xAt);
+  for (const x of dividers) {
+    ctx.setFillColor(new Color("#C2C8D1", .115));
+    ctx.fillRect(new Rect(x, top+2, 1.4, mediumWeekBottom(firstCard)-top-2));
+  }
+  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,graphBottom),weekly:true});
+  for (const time of days.slice(0,-1)) {
+    const date = new Date(time);
     const fields = weekHeaderFields(date);
-    const left = week.weekFrameLeft + index * step;
-    const center = left + step / 2;
+    const left = xAt(time);
     const today = +date === +todayStart;
-    if (index > 0) {
-      ctx.setFillColor(new Color("#C2C8D1", .19));
-      ctx.fillRect(new Rect(left, top, 1.4, Math.min(93, firstCard.height - 5)));
-    }
     const title = fields.headline.replace(/^SAB /u, "SÁB ");
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
     const dayColor = today ? Color.white() : titleWeekdayColor(date, holidayDates);
     const color = date < todayStart ? new Color(dayColor.hex, .76) : dayColor;
-    label(title, font, color, left + 1, top + 1, step - 2);
-    label(fields.minimum, Font.mediumSystemFont(23), new Color("#BECFDF"), center - 49, top + 36, 49);
-    label(fields.maximum, Font.mediumSystemFont(23), new Color("#FFC56D"), center, top + 36, 49);
-
-    const {peaks, missingRain} = titleRainPeriods(date);
-    const gap = 5.5, markWidth = step * .145;
-    const start = center - (4 * markWidth + 3 * gap) / 2;
-    for (const [slot, chance] of peaks.entries()) {
-      const observedWithoutChance = missingRain[slot] && (chance === null || chance === 0);
-      const color = mediumRainChanceColor(observedWithoutChance ? null : chance, observedWithoutChance);
-      const rect = new Rect(start + slot * (markWidth + gap), top + MEDIUM_WEEK_RAIN_MARK_TOP,
-        markWidth, MEDIUM_WEEK_RAIN_MARK_HEIGHT);
-      fillRoundedRect(ctx, rect, MEDIUM_WEEK_RAIN_MARK_HEIGHT / 2, color);
-    }
+    ctx.op('weekdayCapsule',{
+      rect:new Rect(left+step*.085,top-5,step*.83,34),title,font,color,
+    });
   }
   const seam = timelineGlassGeometry();
   if (seam) {
@@ -4834,6 +4854,138 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
     ctx.fillRect(new Rect(seam.left, seam.top - MEDIUM_WEEK_DIVIDER_HEIGHT,
       seam.right - seam.left, MEDIUM_WEEK_DIVIDER_HEIGHT));
   }
+}
+
+function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
+  const samples = orderedWeatherSamples(hourlyWeather?.hours);
+  const inRange = samples.filter(sample=>sample.timestamp>=days[0] && sample.timestamp<=days.at(-1));
+  const values = inRange.map(sample=>sample.temperature);
+  const low = values.length ? Math.min(...values) : 0;
+  const high = values.length ? Math.max(...values) : 0;
+  const yAt = value=>high>low ? top+(high-value)*(bottom-top)/(high-low) : (top+bottom)/2;
+  const extrema = days.slice(0,-1).map((start,index)=>{
+    const points = inRange.filter(point=>point.timestamp>=start && point.timestamp<days[index+1]);
+    if (!points.length) return null;
+    const minimum = points.reduce((a,b)=>a.temperature<=b.temperature?a:b);
+    const maximum = points.reduce((a,b)=>a.temperature>=b.temperature?a:b);
+    return {minimum,maximum};
+  });
+  const display = samples.filter(sample=>sample.timestamp>=from&&sample.timestamp<=to);
+  for (const time of [from,to]) {
+    if (display.some(sample=>sample.timestamp===time)) continue;
+    const right = samples.findIndex(sample=>sample.timestamp>time);
+    if (right<=0 || samples[right].timestamp-samples[right-1].timestamp>2*WEATHER_HOUR_MS) continue;
+    const value = temperatureAtTimestamp(hourlyWeather.hours,time);
+    if (value) display.push(value);
+  }
+  display.sort((a,b)=>a.timestamp-b.timestamp);
+  const curve = display.map((sample,index)=>({
+    x:xAt(sample.timestamp), y:yAt(sample.temperature),
+    move:index===0 || sample.timestamp-display[index-1].timestamp>2*WEATHER_HOUR_MS,
+  }));
+  const base = extrema.map(day=>day?yAt(day.maximum.temperature):top);
+  const bars = [];
+  const daylight = [];
+  const rainGuides = [];
+  const hours = hourlyWeather?.hours ?? [];
+  const lineMarks = weekly ? extrema.flatMap((day,index)=>{
+    if (!day) return [];
+    const points = day.minimum===day.maximum ? [day.maximum] : [day.minimum,day.maximum];
+    return points.map(sample=>({x:xAt(sample.timestamp),y:yAt(sample.temperature),
+      value:Math.round(sample.temperature)+'°',maximum:sample===day.maximum,
+      left:xAt(days[index]),right:xAt(days[index+1])}));
+  }) : [];
+  const rainHeight = (bottom-top) * (weekly ? .31 : .26);
+  for (const [index,start] of days.slice(0,-1).entries()) {
+    const end = days[index+1];
+    const leftEdge=Math.max(from,start),rightEdge=Math.min(to,end);
+    if (leftEdge<rightEdge) rainGuides.push({left:xAt(leftEdge),right:xAt(rightEdge),y:base[index]});
+    const date = new Date(start);
+    const sunrise = solarTimeForDate(date,true), sunset = solarTimeForDate(date,false);
+    if (sunrise && sunset) {
+      const local = moment=>new Date(date.getFullYear(),date.getMonth(),date.getDate(),
+        moment.getHours(),moment.getMinutes(),moment.getSeconds()).getTime();
+      const rise=local(sunrise), set=local(sunset);
+      const left=Math.max(from,start,rise), right=Math.min(to,end,set);
+      if (left<right) daylight.push({left:xAt(left),right:xAt(right),dawn:xAt(rise),dusk:xAt(set),top:base[index],bottom});
+    }
+    const seen = new Set();
+    for (const record of hours) {
+      const finish = finiteWeatherNumber(record?.timestamp);
+      if (finish===null) continue;
+      const chance = finiteWeatherNumber(record.headerRainChance ?? record.rainChance);
+      if (chance===null || chance<=0 || chance>100) continue;
+      const stated = finiteWeatherNumber(record.rainStartTimestamp);
+      const time = stated!==null && stated<finish ? stated : finish-WEATHER_HOUR_MS;
+      if (time<start || time>=end || seen.has(time)) continue;
+      seen.add(time);
+      const left=Math.max(from,time), right=Math.min(to,end,finish,time+WEATHER_HOUR_MS);
+      if (left>=right) continue;
+      const x=xAt(left), slotWidth=xAt(right)-x;
+      const width=weekly ? slotWidth-2*Math.min(1,slotWidth*.24) : Math.min(slotWidth*.64,scaleVertical(11));
+      bars.push({x:x+(slotWidth-width)/2,width,y:base[index],
+        height:Math.min(bottom-base[index],rainHeight*chance/100),past:time<+now});
+    }
+  }
+  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,rainGuides,lineMarks,daylight};
+}
+
+function mediumAgendaFromItems(items) {
+  return items.flatMap(item=>{
+    const start=+new Date(item.start);
+    if (item.kind==='event' && !item.isAllDay && !item.isBirthday) {
+      return [{kind:'event',start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
+    }
+    if (item.kind==='reminder' && !item.isOverdue) {
+      return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay}];
+    }
+    return [];
+  });
+}
+
+function mediumWeekAgenda(days,xAt,top,bottom) {
+  const source=loadResult.weekAgenda ?? mediumAgendaFromItems(loadResult.items??[]);
+  const center=(top+bottom)/2, gap=scaleVertical(5.7);
+  const eventsY=center-gap, remindersY=center+gap, events=[], reminders=[];
+  for (const [index,start] of days.slice(0,-1).entries()) {
+    const end=days[index+1], left=xAt(start), right=xAt(end);
+    const slots=source.filter(item=>item.start<end&&item.end>start&&item.kind==='event');
+    const times=[...new Set(slots.flatMap(item=>[Math.max(start,item.start),Math.min(end,item.end)]))].sort((a,b)=>a-b);
+    for (let i=1;i<times.length;i++) {
+      const active=slots.filter(item=>item.start<times[i]&&item.end>times[i-1]);
+      if (!active.length) continue;
+      const a=Math.max(left+1.5,xAt(times[i-1])), b=Math.min(right-1.5,xAt(times[i]));
+      const color=active.slice(1).reduce((previous,item,index)=>
+        interpolateHexColor(previous,item.color,1/(index+2)),active[0].color);
+      if (b>a) events.push({left:a,right:b,y:eventsY,color,overlap:active.length>1});
+    }
+    const groups=new Map();
+    for (const item of source) {
+      if (item.kind!=='reminder'||item.start<start||item.start>=end) continue;
+      const key=item.untimed?'untimed':item.start;
+      groups.set(key,(groups.get(key)??0)+1);
+    }
+    for (const [key,count] of groups) {
+      const untimed=key==='untimed';
+      const x=untimed?right-7:Math.max(left+5,Math.min(right-(groups.has('untimed')?17:5),xAt(key)));
+      reminders.push({x,y:remindersY,count,untimed,right});
+    }
+  }
+  return {events,reminders,center,eventsY,remindersY};
+}
+
+function drawMediumTimelineWeather(ctx) {
+  const band=timelineDayBoundaryBand();
+  if (band.length<=0) return;
+  const days=[];
+  const from=+windowStart, to=+windowEnd;
+  for (let day=startOfDay(windowStart); +day<to; day=addDays(day,1)) days.push(+day);
+  days.push(+addDays(new Date(days.at(-1)),1));
+  const xAt=time=>CANVAS.plotLeft+timeToX(new Date(time));
+  const graph=mediumWeatherGraph(days,from,to,xAt,
+    CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
+  ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
+  ctx.op('mediumWeather',{...graph,weekly:false});
 }
 
 function currentDayFrameMetrics() {
@@ -5891,12 +6043,6 @@ function titleRainPeriods(date) {
 
 function rainChanceBand(chance) {
   return Math.min(4, Math.floor(chance / 20));
-}
-
-function mediumRainChanceColor(chance, observedRain = false) {
-  if (chance === 0 || (chance === null && !observedRain)) return new Color("#484E57");
-  const band = chance === null ? 2 : rainChanceBand(chance);
-  return new Color(MEDIUM_RAIN_CHANCE_SHADES[band]);
 }
 
 function drawTitleRain(ctx, date, centerX, cap, step) {
@@ -7335,12 +7481,8 @@ function mediumInteriorGap() {
   return WIDGET_CONTENT_TOP_MARGIN / 2;
 }
 
-function mediumForecastTemperatureY(seam) {
-  return seam.top - CANVAS.timelineTop + mediumInteriorGap();
-}
-
 function mediumForecastRainY(seam) {
-  return mediumForecastTemperatureY(seam) + scaleVertical(MEDIUM_FORECAST_TEMPERATURE_SIZE) + mediumInteriorGap();
+  return seam.top - CANVAS.timelineTop + mediumInteriorGap();
 }
 
 function bottomHourLegendTopY() {
@@ -9020,64 +9162,6 @@ function drawTimelineRainOverlay(ctx, weather) {
   }
 }
 
-function drawMediumHourlyForecast(ctx, weather) {
-  const seam = timelineGlassGeometry();
-  if (!seam) return;
-  const source = timelineRainSourceHours(weather);
-  const readings = new Map(orderedWeatherSamples(source).map(sample => [sample.timestamp, sample.temperature]));
-  const rowY = mediumForecastTemperatureY(seam);
-  const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
-  const labelHeight = scaleVertical(MEDIUM_FORECAST_TEMPERATURE_SIZE);
-  for (const tick of hourTicks()) {
-    if (tick < windowStart || tick >= windowEnd || !readings.has(+tick)) continue;
-    // Use the same tick and projection as the hour directly below the reading.
-    const projected = timelineLegendCenterX(tick);
-    const x = tick.getHours() === 0 ? midnightLegendAxis(projected) : projected;
-    const temperature = readings.get(+tick);
-    const label = String(Math.round(temperature)) + "\u00b0";
-    const width = labelHeight * .82 * (label.length - .42);
-    if (x - width / 2 < left || x + width / 2 > right) continue;
-    const shade = temperature >= 27 ? "#F4C58B" : temperature <= 22 ? "#AED8EB" : "#D3DDE7";
-    ctx.drawForecastTemperature(label, new Rect(x - width / 2, rowY, width, labelHeight), new Color(shade));
-  }
-}
-
-function drawMediumHourlyRain(ctx, weather) {
-  const seam = timelineGlassGeometry();
-  if (!seam) return;
-  const rainY = mediumForecastRainY(seam);
-  const available = mediumHourTickTopY() - rainY;
-  if (available <= 0) return;
-  const source = timelineRainSourceHours(weather);
-  const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
-  const rainByInterval = new Map();
-  const radius = MEDIUM_RAIN_BAR_WIDTH / 2;
-  // Keep full bins at the edges and preserve the volume when a radar quarter
-  // spans two ten-minute intervals.
-  const step = MEDIUM_RAIN_INTERVAL_MS;
-  const entries = thermalRainEntries(source, +windowStart - WEATHER_QUARTER_MS - step, +windowEnd + step, true);
-  for (const rain of entries) {
-    const date = new Date(rain.timestamp);
-    const offset = (date.getMinutes() * 60000 + date.getSeconds() * 1000 + date.getMilliseconds()) % step;
-    for (let slot = rain.timestamp - offset; slot < rain.end; slot += step) {
-      const overlap = Math.min(slot + step, rain.end) - Math.max(slot, rain.timestamp);
-      const amount = rain.amount * overlap / (rain.end - rain.timestamp);
-      rainByInterval.set(slot, (rainByInterval.get(slot) ?? 0) + amount);
-    }
-  }
-  for (const [slot, amount] of rainByInterval) {
-    const center = slot + step / 2;
-    const hourlyRate = amount * (WEATHER_HOUR_MS / step);
-    if (hourlyRate + 1e-9 < SETTINGS.rainEvidenceMinMM || center < +windowStart || center >= +windowEnd) continue;
-    const x = timeToX(new Date(center));
-    if (x < left || x >= right) continue;
-    const chance = timelineRainChanceAt(source, center);
-    const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(hourlyRate)));
-    fillRoundedRect(ctx, new Rect(x - radius, rainY, MEDIUM_RAIN_BAR_WIDTH, height), radius,
-      mediumRainChanceColor(chance, true));
-  }
-}
-
 async function renderTimelinePanel(items, loadError, astroTicks) {
   const futureLabels=new DrawContext();
   futureLabels.size=new Size(timelineWidth(),timelineHeight());
@@ -9143,7 +9227,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
 
   if (loadError) {
-    if (mediumForecastLayout) drawMediumHourlyRain(ctx, hourlyWeather);
     drawPermissionState(ctx);
   } else {
     // Somente itens iniciados hoje, inclusive os que continuam depois da
@@ -9162,9 +9245,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   foreground.opaque = false;
   foreground.respectScreenScale = false;
 
-  if (mediumForecastLayout) {
-    drawMediumHourlyForecast(foreground, hourlyWeather);
-  } else {
+  if (!mediumForecastLayout) {
     drawTimelineRainOverlay(foreground, hourlyWeather);
     if (!blurFuture) {
       drawWeatherAlongDivider(foreground, hourlyWeather, astroTicks);
@@ -9180,8 +9261,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       drawBirthdayChart(canvas, item, y, height, phase,titleObstacles);
     };
     for(const item of birthdays) paintBirthday(foreground,item,"frame");
-    // Preserve the probability color over the cards without covering their labels.
-    if (mediumForecastLayout) drawMediumHourlyRain(foreground, hourlyWeather);
     const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
     for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");
