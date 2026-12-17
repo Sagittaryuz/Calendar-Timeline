@@ -1,3 +1,9 @@
+## Scripting 0.3.194 — fundo solar sem fade vertical (4×2)
+
+Cada coluna âmbar tem opacidade uniforme da curva térmica até a base do painel. Nos quadros a base é a divisória; na timeline é a margem inferior do conteúdo. O fade fica nas laterais do período diurno, nos limites de nascer e pôr do sol.
+
+Verificação: previews Canvas de 329×155, 364×170 e 402×186 pt, colunas únicas até as duas bases e transições laterais preservadas.
+
 ## Scripting 0.3.193 — luz solar, origem da chuva e curva térmica (4×2)
 
 O fundo âmbar ganha opacidade nas duas escalas. O recorte entre nascer e pôr do sol e o fade até a base horizontal são mantidos. Os traços de chuva partem de uma linha fixa logo abaixo dos cabeçalhos semanais e da divisória no painel inferior. Os dois usam a mesma espessura, cor por probabilidade e comprimento por volume, inclusive quando não há leitura de temperatura. Para os traços não se fundirem no quadro menor, cada hora usa a amostra de maior volume e a probabilidade dessa mesma amostra. A curva recebe uma paleta sólida do azul-claro ao laranja-avermelhado, compartilhada pelas duas escalas.

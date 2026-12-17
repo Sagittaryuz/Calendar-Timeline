@@ -189,10 +189,16 @@ async function main() {
     assert(!rain.some(o=>o.path[0][2]<m.touchSplit.y && o.path[0][1]<m.headerWindow.x - 2*m.headerWindow.width),'Probability by itself does not draw precipitation');
     const solar = ops.filter(o=>o.type==='fillRect'&&o.state.fill.hex==='BD813D'&&o.rect.y>m.touchSplit.y);
     assert(solar.length>0);
-    const bases=new Map();
-    for(const {rect} of solar) bases.set(rect.x,Math.max(bases.get(rect.x)??0,rect.y+rect.height));
-    assert(bases.size>20&&new Set([...bases.values()].map(y=>y.toFixed(5))).size===1,
-      'Solar columns fade to one straight horizontal base regardless of the curve height');
+    const upperSolar=ops.filter(o=>o.type==='fillRect'&&o.state.fill.hex==='BD813D'&&o.rect.y<m.touchSplit.y);
+    assert(upperSolar.length>0);
+    for(const [columns,base] of [[upperSolar,m.touchSplit.y],[solar,legend.y+legend.height]]){
+      assert.equal(new Set(columns.map(o=>o.rect.x)).size,columns.length,'One solid rectangle per solar column');
+      assert(columns.every(o=>Math.abs(o.rect.y+o.rect.height-base)<1e-7),
+        'Each solar column reaches the same panel base');
+    }
+    const peak=Math.max(...solar.map(o=>o.state.fill.alpha));
+    assert(peak>0.55&&solar[0].state.fill.alpha<peak/10&&solar.at(-1).state.fill.alpha<peak/10,
+      'The lateral transitions remain at sunrise and sunset');
 
     const firstSolar = (Math.min(...solar.map(o=>o.rect.x))-legend.x)/legend.width*24;
     const finalSolar = (Math.max(...solar.map(o=>o.rect.x+o.rect.width))-legend.x)/legend.width*24;
@@ -435,6 +441,6 @@ async function main() {
   assert.equal(acrossDST.thermalLayout.dayBoundaries.length,2,'A 24-hour window may cross two midnights near a 23-hour civil day');
   assert(acrossDST.thermalLayout.dayBoundaries[1]>acrossDST.thermalLayout.dayBoundaries[0]);
 
-  console.log('PASS: Ativos PNG, opaque chart pixels, matching hour and duration, shared weekly scale, localized rain and daylight, 5 charts, local schedule, motion, midnight gap, native bold weekday headings, hourly ticks, 30-character titles, historical hierarchy and +N categories, distinct mm/chance, flat solar fade, week end and DST; 329×155, 364×170 and 402×186 pt.');
+  console.log('PASS: Ativos PNG, opaque chart pixels, matching hour and duration, shared weekly scale, localized rain and daylight, 5 charts, local schedule, motion, midnight gap, native bold weekday headings, hourly ticks, 30-character titles, historical hierarchy and +N categories, distinct mm/chance, solid solar columns and lateral fade, week end and DST; 329×155, 364×170 and 402×186 pt.');
 }
 main().catch(error => {console.error(error);process.exitCode=1;});

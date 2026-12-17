@@ -113,9 +113,9 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
   const split = Math.round(height * .385), left = inset, right = width - left;
   const dayWidth = (right - left) / plan.week.length;
   const headingSize = Math.min(31, dayWidth / 4.3);
-  const upper = {top: top + 47, bottom: split - 40, solarBottom: split - 7,
+  const upper = {top: top + 47, bottom: split - 40, solarBottom: split,
     rainTop: top + headingSize * 1.33 + 2, miniature: true};
-  const lower = {top: split + 27, bottom: bottom - 81, solarBottom: bottom - 33,
+  const lower = {top: split + 27, bottom: bottom - 81, solarBottom: bottom,
     rainTop: split + 1, miniature: false};
   const {start: viewStart, end: viewEnd} = plan.viewport;
   const weekX = timestamp => {
@@ -172,20 +172,16 @@ export function renderThermalWeek(ctx, host, plan, layout, styles) {
       const end = Math.min(segment.end, day.sunset ?? -Infinity);
       if (!(end > start)) continue;
       const firstX = project(start), lastX = project(end);
-      // Clip only the upper edge to the curve. Every column fades to the
-      // same horizontal baseline, independent of the temperature height.
-      const layers = 14, step = (band.solarBottom - band.top) / layers;
-      for (let px = firstX; px < lastX; px += 4) {
-        const t = range.start + (px - x) / w * duration;
+      // Each column is solid from the curve to the panel's base. Only
+      // the horizontal sunrise-to-sunset envelope varies the opacity.
+      // Sample each pixel column once to avoid seams between adjacent
+      // translucent strips in the raster renderer.
+      for (let px = Math.ceil(firstX - .5); px + .5 < lastX; px++) {
+        const t = range.start + (px + .5 - x) / w * duration;
         const solar = Math.sin(Math.PI * clamp((t - day.sunrise) / (day.sunset - day.sunrise), 0, 1));
         const temp = segment.low + (segment.high - segment.low) * (t - segment.start) / (segment.end - segment.start);
-        const curveY = yFor(temp);
-        for (let layer = 0; layer < layers; layer++) {
-          const bandStart = band.top + step * layer, bandEnd = bandStart + step;
-          const y = Math.max(curveY, bandStart);
-          const alpha = solar * .56 * (1 - (layer + .5) / layers) ** 1.5;
-          fill(px, y, Math.min(4, lastX - px), bandEnd - y, '#BD813D', alpha);
-        }
+        const y = yFor(temp);
+        fill(px, y, 1, band.solarBottom - y, '#BD813D', solar * .56);
       }
     }
     for (const r of day.showers) {
