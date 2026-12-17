@@ -194,6 +194,11 @@ async function main() {
     const tenMinutes=model.hourLegend.width/144;
     const rainCenters=timeline.bars.map(bar=>bar.x+bar.width/2);
     assert(rainCenters.length>50);
+    const weeklyCurrentX=weekly.rect.x+weekly.rect.width*(4+15.5/24)/7;
+    const weeklyCurrentBar=weekly.bars.find(({x,width})=>x<=weeklyCurrentX&&x+width>=weeklyCurrentX);
+    assert(weeklyCurrentBar.past,'The weekly forecast interval starts before 15:06');
+    assert(timeline.bars.slice(0,5).every(bar=>bar.past===weeklyCurrentBar.past),
+      'The five visible ten-minute bars of the partial hour inherit the weekly color');
     assert(timeline.bars.every(bar=>bar.width<tenMinutes/2));
     const rainSteps=rainCenters.slice(1).map((x,i)=>(x-rainCenters[i])/tenMinutes);
     assert(rainSteps.every(step=>Math.abs(step-Math.round(step))<1e-7),'Bars land on the ten-minute grid');
@@ -214,7 +219,12 @@ async function main() {
     assert(!allSun[1].bands.some(band=>band.left<midnight&&band.right>midnight));
     assert(ops.indexOf(allSun[1])<ops.indexOf(timeline));
     assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'),'Weather is behind the event cards');
-    assert(ops.indexOf(labelOp)>ops.findIndex(op=>op.type==='translucentChart'),'The new labels are above the agenda');
+    const firstChart=ops.findIndex(op=>op.type==='translucentChart');
+    const rainLayer=ops.find(op=>op.type==='mediumTimelineRain');
+    assert.equal(rainLayer.bars,timeline.bars);
+    assert(ops.indexOf(timeline)<ops.indexOf(labelOp)&&ops.indexOf(labelOp)<firstChart,
+      'Temperature labels sit above their curve and behind the agenda');
+    assert(firstChart<ops.indexOf(rainLayer),'Card surfaces do not tint the rain bars');
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C2C8D1');
@@ -289,6 +299,16 @@ async function main() {
     assert.equal(flatten(noWeather.image).filter(op=>op.type==='weekdayCapsule').length,7);
     assert(!timelineLabels(flatten(noWeather.image)));
     const bitmap=paint(model.image);
+    const lowerBar=timeline.bars[0];
+    const rainX=Math.floor(lowerBar.x+lowerBar.width/2);
+    const rainY=Math.floor(lowerBar.y+lowerBar.height*.62);
+    assert(model.touchSplit.charts.some(rect=>rainX>=rect.x&&rainX<rect.x+rect.width&&
+      rainY>=rect.y&&rainY<rect.y+rect.height),'The color sample crosses a chart');
+    const ctx=bitmap.getContext('2d');
+    const renderedColor=(x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data];
+    const upperColor=renderedColor(weeklyCurrentBar.x+weeklyCurrentBar.width/2,weeklyCurrentBar.y+weeklyCurrentBar.height*.62);
+    assert.deepEqual(upperColor,[96,156,168,255]);
+    assert.deepEqual(renderedColor(rainX,rainY),upperColor,'The same rain color survives chart compositing');
     if(out){
       const native=canvas.createCanvas(width,height);
       native.getContext('2d').drawImage(bitmap,0,0,width,height);

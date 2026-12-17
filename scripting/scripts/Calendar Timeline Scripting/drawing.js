@@ -127,6 +127,12 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
+    else if(op.type==='mediumTimelineRain'){
+      ctx.save();
+      ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
+      replayMediumRainBars(ctx,op.bars);
+      ctx.restore();
+    }
     else if(op.type==='mediumTimelineTemperatures'){
       ctx.save();
       replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22);
@@ -351,13 +357,7 @@ function replayMediumWeather(ctx,op){
   for(const guide of rainGuides){
     ctx.beginPath();ctx.moveTo(guide.left,guide.y);ctx.lineTo(guide.right,guide.y);ctx.stroke();
   }
-  for(const {x,y,width,height,past} of bars){
-    if(width<=0||height<=0)continue;
-    ctx.fillStyle=past?'#609CA8':'#76DFE9';
-    ctx.beginPath();
-    rainbowRoundedPath(ctx,x,y,width,height,Math.min(1,width/2,height/2));
-    ctx.fill();
-  }
+  if(weekly)replayMediumRainBars(ctx,bars);
   if(curve.length>1){
     const gradient=ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);
     if(gradient?.addColorStop){
@@ -375,6 +375,16 @@ function replayMediumWeather(ctx,op){
   if(agenda)replayMediumAgenda(ctx,agenda);
   if(weekly)replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19);
   ctx.restore();
+}
+
+function replayMediumRainBars(ctx,bars){
+  for(const {x,y,width,height,past} of bars){
+    if(width<=0||height<=0)continue;
+    ctx.fillStyle=past?'#609CA8':'#76DFE9';
+    ctx.beginPath();
+    rainbowRoundedPath(ctx,x,y,width,height,Math.min(1,width/2,height/2));
+    ctx.fill();
+  }
 }
 
 function drawMediumTemperaturePoint(ctx,x,y,color){

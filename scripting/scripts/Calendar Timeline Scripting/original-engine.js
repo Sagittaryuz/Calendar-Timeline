@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.16";
+const WIDGET_BUILD_VERSION = "2026.12.17.17";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3964,6 +3964,9 @@ async function renderWidget(items, loadError) {
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
   lower.drawImageInRect(timeline.base, timelineRect);
+  if (timelineWeather?.bars.length) {
+    lower.op('mediumTimelineRain',{rect:timelineWeather.rect,bars:timelineWeather.bars});
+  }
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
   const timelineSize = new Size(timelineRect.width, timelineRect.height);
@@ -4007,14 +4010,6 @@ async function renderWidget(items, loadError) {
       rules.drawImageInRect(marks,timelineRect);
       contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
     }
-  }
-  if (timelineWeather?.lineMarks.length) {
-    const seam = timelineGlassGeometry();
-    const left = Math.max(seam.left,timelineWeather.rect.x);
-    const right = Math.min(seam.right,timelineWeather.rect.x+timelineWeather.rect.width);
-    contentCtx.op('mediumTimelineTemperatures',{
-      left,right,lineMarks:timelineWeather.lineMarks,
-    });
   }
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -4927,12 +4922,13 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
       const left=Math.max(from,time), right=Math.min(to,end,finish,time+WEATHER_HOUR_MS);
       if (left>=right) continue;
       const height=rainHeight*chance/100;
+      const past=time<+now;
       if (weekly) {
         if (seen.has(time)) continue;
         seen.add(time);
         const x=xAt(left), slotWidth=xAt(right)-x;
         const inset=Math.min(1,slotWidth*.24);
-        bars.push({x:x+inset,width:slotWidth-2*inset,y:top,height,past:time<+now});
+        bars.push({x:x+inset,width:slotWidth-2*inset,y:top,height,past});
         continue;
       }
       // Use the hourly probability for each visible ten-minute position.
@@ -4941,7 +4937,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
       for (let tick=start+Math.ceil((left-start)/step)*step; tick<right; tick+=step) {
         if (seen.has(tick)) continue;
         seen.add(tick);
-        bars.push({x:xAt(tick)-width/2,width,y:top,height,past:tick<+now});
+        bars.push({x:xAt(tick)-width/2,width,y:top,height,past});
       }
     }
   }
@@ -5004,6 +5000,12 @@ function drawMediumTimelineWeather(ctx) {
     CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   ctx.op('mediumWeather',{...graph,weekly:false});
+  if (graph.lineMarks.length) {
+    const seam = timelineGlassGeometry();
+    const left = Math.max(seam.left,graph.rect.x);
+    const right = Math.min(seam.right,graph.rect.x+graph.rect.width);
+    ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks});
+  }
   return graph;
 }
 
