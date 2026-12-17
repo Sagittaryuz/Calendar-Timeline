@@ -97,7 +97,7 @@ export class DrawContext {
       ink:{color:'#334155',overflowRight:true,surfaceRightX,collisionLimitX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
   drawTranslucentChart(rect,radius,bands){this.op('translucentChart',{rect,radius,bands});}
-  drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
+  drawRainbowFrame(rect,radius,border,role,fillOpacity){this.op('rainbowFrame',{rect,radius,border,role,fillOpacity});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
@@ -703,7 +703,8 @@ function replayRainbowFrame(ctx,op){
   const {x,y,width:w,height:h}=op.rect,r=op.radius,b=Math.min(op.border,w/3,h/3);
   const inner=[x+b,y+b,w-2*b,h-2*b,r-b];
   ctx.save();ctx.beginPath();rainbowRoundedPath(ctx,...inner);
-  ctx.fillStyle=op.role==='birthday-chart'?'rgba(255,255,255,0.80)':'#FFFFFF';ctx.fill();
+  const opacity = op.fillOpacity ?? (op.role === 'birthday-chart' ? .8 : 1);
+  ctx.fillStyle=`rgba(255,255,255,${opacity})`;ctx.fill();
   // Opposite winding keeps the rainbow only on the frame, not under the translucent center.
   ctx.beginPath();rainbowRoundedPath(ctx,x,y,w,h,r);rainbowRoundedPath(ctx,...inner,true);ctx.clip();
   const n=48;

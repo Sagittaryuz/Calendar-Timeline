@@ -1,3 +1,11 @@
+## Scripting 0.3.195 — cinco faixas em toda a altura da timeline (4×2)
+
+A timeline divide a altura disponível acima da régua de horas em cinco faixas iguais. A folga acima da primeira e abaixo da quinta corresponde à distância livre ao lado da linha de 0h. O intervalo entre as faixas é metade dessa folga. Hoje e amanhã usam as mesmas posições e mantêm o limite de cinco charts por dia.
+
+Os quadros da semana espelham as cinco faixas e suas folgas em escala reduzida, com as datas preservadas. O +N de cada dia fica na timeline, sobre a quinta faixa, alinhado ao fim visível do dia com a mesma folga. Se o trecho for estreito demais para o contador, ele aparece na ponta direita da quinta faixa.
+
+Os preenchimentos dos eventos usam 88% de opacidade. Os traços de chuva são mais claros e mais grossos e aparecem sobre os preenchimentos nas duas escalas. A cor continua indicando a probabilidade e o comprimento indica o volume.
+
 ## Scripting 0.3.194 — fundo solar sem fade vertical (4×2)
 
 Cada coluna âmbar tem opacidade uniforme da curva térmica até a base do painel. Nos quadros a base é a divisória; na timeline é a margem inferior do conteúdo. O fade fica nas laterais do período diurno, nos limites de nascer e pôr do sol.
