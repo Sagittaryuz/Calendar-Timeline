@@ -1,3 +1,11 @@
+## Scripting 0.3.191 — acabamento da agenda, luz e chuva (4×2)
+
+A timeline móvel recupera cartões de evento arredondados e opacos, filete da cor do calendário, lembretes com círculo vazio e aniversários brancos com aro colorido. Há até cinco faixas por dia. Os títulos obedecem a 29 caracteres visíveis, incluindo as reticências, sem comprimir a fonte. Os contadores +E., +L. e +A. ficam só no painel inferior; um +N compacto conserva a contagem quando o trecho de um dia é muito estreito. A meia-noite mantém uma folga de 5 unidades lógicas a partir de cada borda da divisória.
+
+A moldura móvel usa o PNG existente dos Ativos, com margens físicas de aproximadamente 9 pt nas laterais e 8 pt na vertical. Dia e data ficam juntos e centralizados nos sete quadros, em fonte nativa do sistema. A luz, restrita ao nascer e ao pôr do sol, sai da curva e some numa base horizontal comum. Os traços de chuva são verticais, com cor por probabilidade horária e comprimento por volume em milímetros, tanto nos quadros quanto na timeline. São desenhados apenas onde existe evidência de precipitação. As referências de composição são o [guia de charts da Apple](https://developer.apple.com/design/human-interface-guidelines/charts) e [apple-design do Fotomark](https://github.com/emilkowalski/skills/tree/8660acef2380863cd8a6f40febd208e4f396d0d2/skills/apple-design).
+
+Validação: testes do layout semanal e prévias Canvas em 329×155, 364×170 e 402×186 pt. Conferidos rolagem pelo horário, folga da meia-noite, opacidade, truncamento Unicode, categorias e fallback do +N, fontes do sistema, margens, altura e cor da chuva independentes e base solar comum. A execução física e a aparência da fonte nativa no iPhone permanecem pendentes.
+
 ## Scripting 0.3.190 — janela móvel e divisão de dia
 
 O widget 4×2 volta a mostrar 24 horas contadas a partir do horário de cada atualização. A régua, a curva, a chuva, os compromissos e a linha da meia-noite avançam para a esquerda. A moldura semanal projeta o mesmo intervalo nos quadros e avança para a direita, com recorte quando a janela passa do último quadro. A agenda inferior continua consultando e mostrando o domingo seguinte nesse caso. O fundo original dos Ativos e os charts opacos da 0.3.189 continuam em uso.

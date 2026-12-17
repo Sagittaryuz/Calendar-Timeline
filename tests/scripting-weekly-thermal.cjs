@@ -11,6 +11,8 @@ const local = file => import(pathToFileURL(path.join(root, file)).href);
 const hour = 3600000;
 const at = (day, h = 0, m = 0) => new Date(2026, 11, day, h, m);
 process.env.TZ = 'America/Sao_Paulo';
+const rainColors = ['596575','2B698B','248FBD','48BFEE','8DDFFF','57C9F5'];
+const isRain = o=>o.type==='strokePath'&&rainColors.includes(o.state.stroke.hex)&&[1.6,2.3].includes(o.state.width);
 const colors = ['DC525C', '4AC4B0', '4FAE70', 'C29443', '788BDF'];
 
 function paint(drawing, image, width, height) {
@@ -41,7 +43,23 @@ async function main() {
   const {sharedBackground} = await local('shared-background.js');
   const png = await canvas.loadImage(Buffer.from(sharedBackground, 'base64'));
   const {d, host, options} = await fixture();
-  const run = compile(raw);
+  const render = compile(raw), captures = new WeakMap();
+  const run = async (h,o) => {
+    const charts=[], badges=[];
+    const m = await render(h,{...o,weeklyThermal:{...thermal,
+      renderThermalWeek(ctx,host,plan,layout,styles){
+        return thermal.renderThermalWeek(ctx,host,plan,layout,{...styles,
+          event(rect,item){charts.push({rect,item});styles.event(rect,item);},
+          badge(item){badges.push(item);styles.badge(item);},
+        });
+      },
+    }});
+    captures.set(m,{charts,badges});
+    return m;
+  };
+  const paintedSurface = (ops,bar) => ops.find(o=>o.type==='fillRect'&&
+    o.rect.height===bar.rect.height&&o.rect.y===bar.rect.y&&
+    o.rect.x>bar.rect.x&&o.rect.x<bar.rect.x+7);
   host.loadWidgetBackdrop = () => ({native:png,size:{width:png.width,height:png.height}});
   const days = Array.from({length:7}, (_,i) => ({start:+at(13+i),end:+at(14+i),sunrise:+at(13+i,6,8),sunset:+at(13+i,18,51)}));
   const lows = [20,22,20,21,20,20,21], highs = [31,31,30,28,28,29,29];
@@ -55,6 +73,10 @@ async function main() {
     return {timestamp:+at(13)+i*hour,temperature,rainMM:wet?1.2:0,rainChance:wet?90:100,
       isDay:h>=6&&h<=18,symbol:wet?'d22':'d0'};
   });
+  for (const [h, mm, chance] of [[4,.48,25],[5,3,25],[6,3,85]]) {
+    Object.assign(weather.find(p=>p.timestamp===+at(17,h)),
+      {rainMM:mm,rainChance:chance,headerRainChance:chance});
+  }
   const entry = (i,start,end,title,extra={}) => ({kind:'event',title,identifier:title,
     start:at(i,start),end:at(i,end),color:'#'+colors[(start+i)%5],isAllDay:false,...extra});
   const items = [entry(14,9,12,'Reunião de projeto'),entry(15,14,19,'Conferência da obra'),
@@ -102,24 +124,48 @@ async function main() {
     assert(!texts.some(o=>/%|\d\d:\d\d/.test(o.text)));
     assert(!ops.some(o=>o.type==='astroTemperature'||o.type==='symbol'));
     const fills = ops.filter(o=>o.type==='fillRect'&&colors.includes(o.state.fill.hex));
-    assert(fills.length>=items.length+3);
-    assert(fills.every(o=>o.state.fill.alpha===1),'Every chart uses opaque surfaces');
-    const legend = m.thermalLayout.legend, bar = fills.find(o=>o.rect.height===29&&o.rect.x===legend.x+legend.width*7/24);
-    assert(bar,'Lower chart begins at the exact hour');
-    const micro = fills.find(o=>o.rect.height===2.6&&o.state.fill.hex===bar.state.fill.hex&&
+    assert(fills.length>=items.length);
+    assert(fills.every(o=>o.state.fill.alpha===1),'Weekly charts use opaque color');
+    assert(m.header.every(d=>d.edgeAlignment==='center'),'Every date, including the weekend, is centered');
+    const headers=texts.filter(o=>/^(DOM|SEG|TER|QUA|QUI|SEX|S[BÁA]{1,2}B?)\s\d{2}/.test(o.text));
+    assert.equal(headers.length,7);
+    assert(headers.every(o=>typeof d.canvasFont(o.state.font)==='number'),'Apple system font on iOS');
+    const legend=m.thermalLayout.legend, dailyBars=captures.get(m).charts;
+    const bar=dailyBars.find(o=>o.rect.x===legend.x+legend.width*7/24);
+    const surface=paintedSurface(ops,bar);
+    assert(bar&&surface,'Lower chart begins at the exact hour and uses a rounded surface');
+    assert.equal(surface.state.fill.alpha,1);
+    assert.notEqual(surface.state.fill.hex,bar.item.color.slice(1),'The original muted event fill differs from its accent');
+    const micro = fills.find(o=>o.rect.height===2.6&&o.state.fill.hex===bar.item.color.slice(1)&&
       Math.abs(o.rect.x - (m.headerWindow.x+m.headerWindow.width*7/24))<.01);
-    assert(micro,'Upper chart uses the same start and color');
+    assert(micro,'Upper chart uses the same start and calendar color');
     assert(Math.abs(micro.rect.width/m.headerWindow.width - bar.rect.width/legend.width)<1e-6);
-    const dailyBars = fills.filter(o=>o.rect.height===29);
     assert.equal(dailyBars.length,3);
-    assert.equal((dailyBars[0].rect.y+dailyBars.at(-1).rect.y+29)/2,m.thermalLayout.dayCenterY);
-    const rain = ops.filter(o=>o.type==='strokePath'&&o.state.stroke.hex==='57C9F5');
+    assert.equal((dailyBars[0].rect.y+dailyBars.at(-1).rect.y+30)/2,m.thermalLayout.dayCenterY);
+    assert(Math.abs(legend.x*width/m.width-9)<1e-6,'Original 9-pt margins of Ativos');
+    const rain = ops.filter(isRain);
     const lowerRain = rain.filter(o=>o.path[0][2]>m.touchSplit.y);
     assert(lowerRain.length>0);
+    const rainStroke=x=>lowerRain.find(o=>Math.abs(o.path[0][1]-(legend.x+legend.width*x/24))<1e-7);
+    const light=rainStroke(3.5), heavy=rainStroke(4.5), probable=rainStroke(5.5);
+    const extent=o=>o.path[1][2]-o.path[0][2];
+    assert(light&&heavy&&probable);
+    assert.equal(light.state.stroke.hex,heavy.state.stroke.hex,'Same probability keeps the same color');
+    assert.equal(heavy.state.stroke.hex,'2B698B');
+    assert.equal(probable.state.stroke.hex,'8DDFFF');
+    assert(extent(heavy)>extent(light),'More millimeters extend the trace');
+    assert(Math.abs(extent(heavy)-extent(probable))<1e-6,'Probability does not change the length');
+    assert(rain.every(o=>o.path[0][1]===o.path[1][1]),'Rain always descends perpendicular to the time axis');
+
     assert(lowerRain.every(o=>o.path[0][1]>legend.x+legend.width*2/24 && o.path[0][1]<legend.x+legend.width*8/24));
     assert(!rain.some(o=>o.path[0][2]<m.touchSplit.y && o.path[0][1]<m.headerWindow.x - 2*m.headerWindow.width),'Probability by itself does not draw precipitation');
     const solar = ops.filter(o=>o.type==='fillRect'&&o.state.fill.hex==='BD813D'&&o.rect.y>m.touchSplit.y);
     assert(solar.length>0);
+    const bases=new Map();
+    for(const {rect} of solar) bases.set(rect.x,Math.max(bases.get(rect.x)??0,rect.y+rect.height));
+    assert(bases.size>20&&new Set([...bases.values()].map(y=>y.toFixed(5))).size===1,
+      'Solar columns fade to one straight horizontal base regardless of the curve height');
+
     const firstSolar = (Math.min(...solar.map(o=>o.rect.x))-legend.x)/legend.width*24;
     const finalSolar = (Math.max(...solar.map(o=>o.rect.x+o.rect.width))-legend.x)/legend.width*24;
     assert(firstSolar>5&&firstSolar<5.9&&finalSolar>18.5&&finalSolar<19.5,
@@ -130,7 +176,7 @@ async function main() {
     const sampleX=Math.floor((bar.rect.x+bar.rect.width*.8)*width/m.width);
     const sampleY=Math.floor((bar.rect.y+bar.rect.height/2)*height/m.height);
     const [r,g,b,a]=picture.getContext('2d').getImageData(sampleX,sampleY,1,1).data;
-    assert.equal([r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase(),bar.state.fill.hex);
+    assert.equal([r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase(),surface.state.fill.hex.toUpperCase());
     assert.equal(a,255);
     if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),picture.toBuffer('image/png'));
   }
@@ -151,9 +197,14 @@ async function main() {
   const rect = sized.hourLegend;
   const signal = rasterImage.getContext('2d').getImageData(
     Math.floor((rect.x+rect.width*16.5/24)*364/sized.width),
-    Math.floor((sized.thermalLayout.dayCenterY-32)*170/sized.height),1,1).data;
+    Math.floor((sized.thermalLayout.dayCenterY-34)*170/sized.height),1,1).data;
   assert.equal(signal[3],255);
-  assert.deepEqual([...signal.slice(0,3)], [0x78,0x8B,0xDF],
+  const sizedBeforeRaster=await run(host,options(at(17,18),items,{
+    weeklyThermal:thermal,rolling:false,hourlyWeather:{hours:weather,daily:{}},
+    displaySize:{width:364,height:170,family:'systemMedium'},
+  }));
+  const expected=paintedSurface(flatten(sizedBeforeRaster.image),captures.get(sizedBeforeRaster).charts[0]).state.fill.hex;
+  assert.deepEqual([...signal.slice(0,3)], expected.match(/../g).map(v=>parseInt(v,16)),
     'Production raster path must leave the fully opaque stylized event color untouched');
 
   const close = (a,b,message) => assert(Math.abs(a-b)<1e-6, message + ': ' + a + ' vs ' + b);
@@ -183,14 +234,13 @@ async function main() {
   const divider=lowerOps(one).find(o=>o.type==='strokePath'&&o.state.stroke.hex==='C8D7ED');
   assert(divider,'A visible divider marks the day transition');
   close(divider.path[0][1],expectedBoundary,'Drawn divider uses the time coordinate');
-  const findChart=m=>lowerOps(m).find(o=>o.type==='fillRect'&&o.rect.height===29&&
-    o.state.fill.hex===colors[(13+18)%5]&&o.rect.x>m.thermalLayout.dayBoundaries[0]);
+  const findChart=m=>captures.get(m).charts.find(o=>o.item.title==='Conferir medição'&&
+    o.rect.x>m.thermalLayout.dayBoundaries[0]);
   const firstChart=findChart(one), secondChart=findChart(two);
   assert(firstChart&&secondChart,'Tomorrow afternoon event is present in the rolling range');
   close(firstChart.rect.x,one.hourLegend.x+(+at(18,13)-one.windowStart)/(24*hour)*dayW,'Lower event starts at its actual time');
   close(firstChart.rect.x-secondChart.rect.x,dayW/(24*60),'Identical event moves left');
-  assert.equal(firstChart.state.fill.alpha,1);
-  const lowerRainOps=m=>lowerOps(m).filter(o=>o.type==='strokePath'&&o.state.stroke.hex==='57C9F5');
+  const lowerRainOps=m=>lowerOps(m).filter(isRain);
   const rainAtOne=lowerRainOps(one),rainAtTwo=lowerRainOps(two);
   assert(rainAtOne.length>0&&rainAtTwo.length>0);
   close(rainAtOne[0].path[0][1]-rainAtTwo[0].path[0][1],dayW/(24*60),'The same rain sample moves left with the agenda');
@@ -203,11 +253,41 @@ async function main() {
   assert(!labels.some(o=>o.text==='18:08'||o.text.includes('%')));
   const lateSaturday=await rolling(at(19,20),[entry(20,8,11,'Evento de domingo')]);
   close(lateSaturday.headerWindow.x+lateSaturday.headerWindow.width,lateSaturday.headerWindow.clipRight,'Lens clips at the end of the displayed week');
-  assert(lowerOps(lateSaturday).some(o=>o.type==='text'&&o.text.startsWith('Evento de')),
+  assert(lowerOps(lateSaturday).some(o=>o.type==='text'&&o.text.startsWith('EVENTO DE')),
     'Sunday event still renders below when the next Sunday is beyond the header range');
+  const long='SERVIÇO NOTURNO — VERIFICAR O QUADRO ELÉTRICO 👩🏽‍🔧 E O ALMOXARIFADO';
+  const crossing={...entry(17,21,23,long),end:at(18,3)};
+  const reminder=entry(17,20,23,'Conferir caixa de ferramentas',{kind:'reminder'});
+  const birthday=entry(18,0,23,'Alice (30)',{isAllDay:true,isBirthday:true});
+  const extras=Array.from({length:4},(_,i)=>entry(18,10+i,11+i,'Evento extra '+i));
+  const styled=[...items,crossing,reminder,birthday,...extras,entry(18,16,17,'Lembrete extra',{kind:'reminder'})];
+  const finish=await rolling(at(17,18,8),styled);
+  const finishedOps=flatten(finish.image);
+  const mid=finish.thermalLayout.dayBoundaries[0];
+  const across=captures.get(finish).charts.filter(o=>o.item.title===long);
+  const middle=finishedOps.find(o=>o.type==='strokePath'&&o.state.stroke.hex==='C8D7ED');
+  assert.equal(across.length,2);
+  assert(across[0].rect.x+across[0].rect.width <= mid-middle.state.width/2-4.99);
+  assert(across[1].rect.x >= mid+middle.state.width/2+4.99);
+  assert(finishedOps.some(o=>o.ink?.markerColor&&o.text.startsWith('CONFERIR CAIXA')));
+  assert(finishedOps.some(o=>o.type==='rainbowFrame'&&o.role==='birthday-chart-opaque'));
+  assert(finishedOps.some(o=>o.type==='birthdayIcon'));
+  assert(finishedOps.some(o=>o.text?.startsWith('SERVIÇO NOTURNO')&&o.text.endsWith('…')));
+  assert(finishedOps.filter(o=>o.ink?.overflowRight).every(o=>
+    Array.from(new Intl.Segmenter('pt-BR',{granularity:'grapheme'}).segment(o.text)).length<=29));
+  const counted=captures.get(finish).badges.filter(o=>o.category==='E'||o.category==='L');
+  assert.deepEqual(counted.map(o=>o.title),['+3 E.','+1 L.']);
+  assert(counted.every(o=>o.badgeRect.y>finish.thermalLayout.split));
+  assert(!finishedOps.some(o=>o.type==='text'&&o.rect?.y<finish.thermalLayout.split&&o.text.startsWith('+')));
+  const allDay=Array.from({length:7},(_,i)=>entry(17,0,23,'Revisão geral '+i,{end:at(18),isAllDay:true}));
+  const atEdge=await rolling(at(17,23,50),allDay);
+  const fallback=captures.get(atEdge).badges.find(b=>b.category==='T');
+  assert(fallback?.title==='+2'&&fallback.badgeRect.y>atEdge.thermalLayout.split,
+    'Even a very narrow day fragment keeps its hidden count in the detailed timeline');
+
   if(out){
     for(const [width,height] of sizes){
-      const model=await run(nativeCanvas,options(at(17,18,8),items,{
+      const model=await run(nativeCanvas,options(at(17,18,8),styled,{
         weeklyThermal:thermal,displaySize:{width,height,family:'systemMedium'},
         hourlyWeather:{hours:weather,daily:{}},astronomy:{latitude:-17.88,longitude:-51.72},
       }));
@@ -230,7 +310,7 @@ async function main() {
   assert.equal(thu.windowEnd,fri.windowStart);
   assert(fri.headerWindow.x>thu.headerWindow.x);
   assert(flatten(thu.image).some(o=>o.type==='fillRect'&&o.rect.height===2.6&&o.state.fill.hex==='4AC4B0'));
-  assert(flatten(fri.image).some(o=>o.type==='text'&&o.text.startsWith('Compro')));
+  assert(flatten(fri.image).some(o=>o.type==='text'&&o.text.startsWith('COMPRO')));
   let queriedThrough;
   const weekendHost={...nativeHost,CalendarEvent:{...nativeHost.CalendarEvent,
     between:(_start,end)=>{
@@ -242,7 +322,7 @@ async function main() {
   const saturday=await run(weekendHost,{...options(at(19,20),[],{weeklyThermal:thermal,
     hourlyWeather:{hours:weather,daily:{}}}),loadResult:undefined});
   assert.equal(+queriedThrough,+at(21));
-  assert(lowerOps(saturday).some(o=>o.type==='text'&&o.text.startsWith('Evento de')));
+  assert(lowerOps(saturday).some(o=>o.type==='text'&&o.text.startsWith('EVENTO DE')));
   const sunday=await rolling(at(20,0));
   assert(sunday.headerWindow.x<lateSaturday.headerWindow.x,'Reset lens at the first day of the new civil week');
 
@@ -258,6 +338,6 @@ async function main() {
   assert.equal(acrossDST.thermalLayout.dayBoundaries.length,2,'A 24-hour window may cross two midnights near a 23-hour civil day');
   assert(acrossDST.thermalLayout.dayBoundaries[1]>acrossDST.thermalLayout.dayBoundaries[0]);
 
-  console.log('PASS: Ativos PNG, opaque chart pixels, matching hour and duration, shared weekly scale, localized rain and daylight, 5 charts, local schedule, minute and hour motion, midnight divider, week end and DST; 329×155, 364×170 and 402×186 pt.');
+  console.log('PASS: Ativos PNG, opaque chart pixels, matching hour and duration, shared weekly scale, localized rain and daylight, 5 charts, local schedule, motion, midnight gap, native font request, 29-character titles, +N categories, distinct mm/chance, flat solar fade, week end and DST; 329×155, 364×170 and 402×186 pt.');
 }
 main().catch(error => {console.error(error);process.exitCode=1;});

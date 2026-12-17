@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.16.2";
+const WIDGET_BUILD_VERSION = "2026.12.16.3";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -597,7 +597,7 @@ for (let index = 0; index < titleHeaderCardCount(); index++) {
   const rect = titleDayCardRect(index);
   header.push({date: dateKey(date), label: shortWeekday(date),
     x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-    edgeAlignment: titleHeaderEdgeAlignment(index),
+    edgeAlignment: weeklyThermal ? "center" : titleHeaderEdgeAlignment(index),
     selected: dateKey(date) === dateKey(focusDay)});
 }
 const legendHeight=legendTextHeight()+scaleVertical(8);
@@ -3933,14 +3933,42 @@ async function renderWidget(items, loadError) {
     const temperatures = orderedWeatherSamples(hourlyWeather?.hours);
     const rainHours = (hourlyWeather?.hours ?? []).filter(h => finiteWeatherNumber(h?.timestamp) !== null);
     const rain = thermalRainEntries(rainHours, +agendaStart, +agendaEnd - 1)
-      .filter(r => r.amount >= SETTINGS.rainEvidenceMinMM);
+      .filter(r => r.amount >= SETTINGS.rainEvidenceMinMM)
+      .map(r => {
+        const chance = timelineRainChanceAt(rainHours, r.timestamp);
+        return {...r, fraction:thermalRainBarFraction(r.amount), color:chance === null
+          ? "#57C9F5" : RAIN_CHANCE_SHADES[Math.min(4, Math.floor(chance / 20))]};
+      });
+    // Keep the original visual priorities and use the real event interval in
+    // both scales. The rolling view itself clips only the visible geometry.
+    const agenda = groupBirthdayItems(loadResult.items, false).map(item => ({
+      ...item, isBirthday:isBirthdayItem(item), financial:isFinancialReminder(item),
+      titlePrefix:reminderPriorityPrefix(item),
+      running:item.kind === "event" && !item.isAllDay && +item.start <= +now && +item.end > +now,
+      soon:item.kind === "event" && !item.isAllDay && +item.start > +now && +item.start - +now < EVENT_STARTING_SOON_WINDOW_MS,
+    }));
     const plan = weeklyThermal.planThermalWeek(days,temperatures,rain,
-      groupBirthdayItems(loadResult.items, false),titleTodayCardIndex(),WEATHER_MAX_INTERPOLATION_GAP_MS,
-      {start:+windowStart,end:+windowEnd});
+      agenda,titleTodayCardIndex(),WEATHER_MAX_INTERPOLATION_GAP_MS,{start:+windowStart,end:+windowEnd});
+    const dividerWidth = weekdayDividerWidth();
     thermalLayout = weeklyThermal.renderThermalWeek(contentCtx,host,plan,{
-      width:CANVAS.width,height:CANVAS.height,inset:CANVAS.marginX,
+      width:CANVAS.width,height:CANVAS.height,inset:timelineGlassSideInset(),
       topMargin:WIDGET_CONTENT_TOP_MARGIN,bottomMargin:WIDGET_CONTENT_BOTTOM_MARGIN,dateError:loadError,
-    }, geometry => drawTitleWindow(contentCtx,backdrop,geometry));
+      dividerWidth, chartGap:timelineDayBoundaryGap() - 4 + dividerWidth / 2,
+    },{
+      lens:geometry => drawTitleWindow(contentCtx,backdrop,geometry),
+      event:(rect,item) => paintTimelineEventSurface(contentCtx, rect, new Color(item.color),
+        {isCurrentEvent:item.running,isStartingSoon:item.soon}),
+      soon:rect => drawRoundedRectOutline(contentCtx,
+        new Rect(rect.x + 1.3, rect.y + 1.3, rect.width - 2.6, rect.height - 2.6),
+        5, new Color(SETTINGS.pendingDayCarryoverBorderColor), 2.6),
+      birthday:rect => contentCtx.drawRainbowFrame(rect, Math.min(7, rect.height/2, rect.width/2),
+        Math.min(3, rect.width/4), "birthday-chart-opaque"),
+      badgeCategories:timelineOverflowCategories,
+      badge:item => {
+        drawTimelineOverflowBadgeSurface(contentCtx,item);
+        drawTimelineOverflowBadgeText(contentCtx,item);
+      },
+    });
     thermalLayout.minimum = plan.minimum;
     thermalLayout.maximum = plan.maximum;
     thermalLayout.center = plan.center;
@@ -12018,7 +12046,7 @@ function drawTimelineOverflowBadgeSurface(ctx, item) {
     ctx.fillRect(rect);
     ctx.drawRainbowFrame(rect, 0, Math.min(scaleVertical(3), rect.width / 4, rect.height / 10), "birthday-overflow");
   } else {
-    ctx.setFillColor(new Color(item.category === "L" ? "#20B7A5" : "#FF8989"));
+    ctx.setFillColor(new Color(item.category === "L" ? "#20B7A5" : item.category === "T" ? "#AABAD1" : "#FF8989"));
     ctx.fillRect(rect);
   }
 }
@@ -12264,6 +12292,10 @@ function recordTimelineChartRect(rect) {
 
 function drawTimelineBar(ctx, rect, color, item) {
   if (!item.isOverflow) recordTimelineChartRect(rect);
+  paintTimelineEventSurface(ctx, rect, color, item);
+}
+
+function paintTimelineEventSurface(ctx, rect, color, item) {
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;

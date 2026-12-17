@@ -1,5 +1,7 @@
 // The week and rolling viewport project the same weather and agenda timestamps.
 const DAY_LIMIT = 5;
+const TITLE_LIMIT = 29;
+let graphemes;
 const ACCENTS = [['#B5ADF5', '#F1EAF8'], ['#F1EAF8', '#FFAF6C']];
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -39,11 +41,14 @@ export function planThermalWeek(days, weather, rain, items, focusIndex, maxGap, 
       });
     const entries = items.filter(i => +i.start < day.end && +i.end > day.start)
       .sort((a, b) => Number(!!b.isOverdue) - Number(!!a.isOverdue) ||
-        Number(b.kind === 'event') - Number(a.kind === 'event') || +a.start - +b.start);
+        Number(b.kind === 'event') - Number(a.kind === 'event') ||
+        Number(!!b.financial) - Number(!!a.financial) || +a.start - +b.start);
     const charts = entries.slice(0, DAY_LIMIT).map(i => ({
-      title: i.title, color: i.color, start: Math.max(+i.start, day.start), end: Math.min(+i.end, day.end),
+      ...i, identity: String(i.identifier ?? i.title) + ':' + (+i.start),
+      start: Math.max(+i.start, day.start), end: Math.min(+i.end, day.end),
     }));
-    return {...day, curves, minimum, maximum, showers, charts, hidden: entries.length - charts.length};
+    const hiddenItems = entries.slice(DAY_LIMIT);
+    return {...day, curves, minimum, maximum, showers, charts, hiddenItems, hidden: hiddenItems.length};
   });
   const week = scenes.slice(0, 7);
   const temperatures = week.flatMap(d => [
@@ -56,11 +61,18 @@ export function planThermalWeek(days, weather, rain, items, focusIndex, maxGap, 
     center: minimum === null ? null : (minimum + maximum) / 2};
 }
 
-export function renderThermalWeek(ctx, host, plan, layout, drawLens) {
+function limitTitle(title) {
+  const text = title.normalize('NFC').toLocaleUpperCase('pt-BR');
+  graphemes ??= typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('pt-BR', {granularity:'grapheme'}) : false;
+  const parts = graphemes ? Array.from(graphemes.segment(text), p => p.segment) : Array.from(text);
+  return parts.length > TITLE_LIMIT ? parts.slice(0, TITLE_LIMIT-1).join('').trimEnd() + '…' : text;
+}
+
+export function renderThermalWeek(ctx, host, plan, layout, styles) {
   const {Rect, Point, Color, Font, Path} = host;
-  const {width, height, inset, topMargin, bottomMargin, dateError} = layout;
+  const {width, height, inset, topMargin, bottomMargin, dateError, dividerWidth, chartGap} = layout;
   const top = Math.max(20, topMargin), bottom = height - Math.max(12, bottomMargin);
-  const split = Math.round(height * .385), left = Math.max(24, inset), right = width - left;
+  const split = Math.round(height * .385), left = inset, right = width - left;
   const dayWidth = (right - left) / plan.week.length;
   const upper = {top: top + 47, bottom: split - 40, rainBottom: split - 7, miniature: true};
   const lower = {top: split + 27, bottom: bottom - 81, rainBottom: bottom - 33, miniature: false};
@@ -74,10 +86,12 @@ export function renderThermalWeek(ctx, host, plan, layout, drawLens) {
   const lensLeft = weekX(viewStart), lensRight = weekX(viewEnd);
   const headerWindow = {x: lensLeft, y: top - 5, width: lensRight - lensLeft,
     height: split - top - 2, clipRight: right};
-  drawLens(headerWindow);
+  styles.lens(headerWindow);
   const projectView = t => left + (t - viewStart) / (viewEnd - viewStart) * (right - left);
   const dayBoundaries = plan.visible.filter(day => day.start > viewStart && day.start < viewEnd)
     .map(day => projectView(day.start));
+  const paintedTitles = new Set();
+  let unplacedOverflow = 0;
   const text = (value, x, y, w, size, ink, font = Font.mediumSystemFont(size)) => {
     ctx.setFont(font);
     ctx.setTextColor(new Color(ink));
@@ -117,21 +131,29 @@ export function renderThermalWeek(ctx, host, plan, layout, drawLens) {
       const end = Math.min(segment.end, day.sunset ?? -Infinity);
       if (!(end > start)) continue;
       const firstX = project(start), lastX = project(end);
-      for (let px = firstX; px < lastX; px += 3) {
+      // Clip only the upper edge to the curve. Every column fades to the
+      // same horizontal baseline, independent of the temperature height.
+      const layers = 14, step = (band.rainBottom - band.top) / layers;
+      for (let px = firstX; px < lastX; px += 4) {
         const t = range.start + (px - x) / w * duration;
         const solar = Math.sin(Math.PI * clamp((t - day.sunrise) / (day.sunset - day.sunrise), 0, 1));
         const temp = segment.low + (segment.high - segment.low) * (t - segment.start) / (segment.end - segment.start);
-        const y = yFor(temp), h = Math.min(band.rainBottom - y, (band.bottom - band.top) * .9);
-        for (let layer = 0; layer < 4; layer++)
-          fill(px, y + h * layer / 4, Math.min(3, lastX - px), h / 4, '#BD813D', solar * (.20 - layer * .045));
+        const curveY = yFor(temp);
+        for (let layer = 0; layer < layers; layer++) {
+          const bandStart = band.top + step * layer, bandEnd = bandStart + step;
+          const y = Math.max(curveY, bandStart);
+          const alpha = solar * .29 * (1 - (layer + .5) / layers) ** 1.5;
+          fill(px, y, Math.min(4, lastX - px), bandEnd - y, '#BD813D', alpha);
+        }
       }
     }
     for (const r of day.showers) {
       if (r.timestamp < range.start || r.timestamp >= range.end) continue;
       const px = project(r.timestamp), y = yFor(r.temperature);
-      const strength = clamp(Math.log1p(r.amount) / 1.3, .26, 1);
-      const length = Math.min(band.rainBottom - y, (band.miniature ? 17 : 36) * strength);
-      if (length > 0) stroke(px, y + 1, px, y + length, '#57C9F5', band.miniature ? .95 : 1.4, .27 + strength * .32);
+      // Precipitation probability controls hue alone; mm controls length.
+      // No offset on x: every thread leaves the curve vertically.
+      const length = (band.miniature ? 26 : 42) * Math.sqrt(r.fraction);
+      if (length > 0) stroke(px, y + 1, px, y + 1 + length, r.color, band.miniature ? 1.6 : 2.3);
     }
     for (const s of curves) {
       const subdivisions = band.miniature ? 2 : 5;
@@ -144,29 +166,69 @@ export function renderThermalWeek(ctx, host, plan, layout, drawLens) {
       }
     }
 
-    // Same center for every day, independent of how its curve or its events vary.
-    const step = band.miniature ? 5 : 32, h = band.miniature ? 2.6 : 29;
-    day.charts.forEach((item, i) => {
-      const start = project(Math.max(item.start, range.start)), finish = project(Math.min(item.end, range.end));
+    // Five fixed lanes at most. The charts retain the weekly thermal center.
+    const step = band.miniature ? 5 : 34, h = band.miniature ? 2.6 : 30;
+    const bandLeft = project(Math.max(day.start, range.start)) +
+      (!band.miniature && day.start > range.start ? chartGap : 0);
+    const bandRight = project(Math.min(day.end, range.end)) -
+      (!band.miniature && day.end < range.end ? chartGap : 0);
+    const charts = day.charts.flatMap((item, i) => {
+      const start = Math.max(project(item.start), bandLeft), finish = Math.min(project(item.end), bandRight);
       const y = center + (i - (day.charts.length - 1) / 2) * step - h / 2;
-      const barWidth = finish - start;
-      if (!(barWidth > 0)) return;
-      const color = /^#[\da-f]{6}$/i.test(item.color) ? item.color : '#A8B4C5';
-      // Put the opaque foreground above the curve so it never crosses a title.
-      fill(start, y, barWidth, h, color);
-      if (!band.miniature && barWidth > 26 && item.title) {
-        const [r, g, b] = channels(color).map(c => {
-          const v = c / 255;
-          return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
-        });
-        const ink = r * .2126 + g * .7152 + b * .0722 > .179 ? '#000000' : '#FFFFFF';
-        const size = 20;
-        const maxChars = Math.max(1, Math.floor((barWidth - 10) / (size * .54)));
-        const title = Array.from(item.title);
-        const value = title.length > maxChars ? title.slice(0, Math.max(0, maxChars - 1)).join('') + '…' : item.title;
-        text(value, start + 4, y + 2, barWidth - 8, size, ink);
-      }
+      return finish > start ? [{item, x:start, y, width:finish-start}] : [];
     });
+    const overflow = band.miniature ? [] : styles.badgeCategories(day.hiddenItems.filter(item =>
+      +item.end > range.start && +item.start < range.end));
+    const badges = [];
+    if (overflow.length && bandRight - bandLeft < 31) {
+      unplacedOverflow += overflow.reduce((n,b) => n+b.count,0);
+    } else if (overflow.length) {
+      let categories = overflow;
+      const gap = 3, y = charts.at(-1)?.y ?? center - h/2;
+      const badgeWidth = badge => Math.max(37, badge.title.length * 9.5 + 7);
+      const total = rows => rows.reduce((w,b) => w + badgeWidth(b), 0) + (rows.length - 1) * gap;
+      if (total(categories) > bandRight - bandLeft) {
+        const count = overflow.reduce((n,b) => n+b.count,0);
+        categories = [{title:'+' + count,count,category:'T'}];
+      }
+      let x = Math.max(bandLeft,bandRight-total(categories));
+      for (const badge of categories) {
+        const width = Math.min(badgeWidth(badge),bandRight-x);
+        badges.push({...badge, fontSize:Math.min(17,(width-5)/(badge.title.length*.58)),
+          badgeRect:new Rect(x,y,width,h)});
+        x += width+gap;
+      }
+    }
+    for (const {item,x:start,y,width:barWidth} of charts) {
+      const color = /^#[\da-f]{6}$/i.test(item.color) ? item.color : '#A8B4C5';
+      if (band.miniature) {
+        fill(start, y, barWidth, h, color);
+        continue;
+      }
+      const rect = new Rect(start,y,barWidth,h);
+      if (item.isBirthday) styles.birthday(rect);
+      else if (item.kind === 'event') {
+        styles.event(rect,{...item,color});
+        if (item.soon && barWidth > 12) styles.soon(rect);
+      }
+      const firstBadge = badges[0]?.badgeRect;
+      const labelRight = firstBadge?.y === y ? firstBadge.x - 5 : bandRight;
+      const birthdayHasIcon = item.isBirthday && barWidth >= 46;
+      const pad = birthdayHasIcon ? 25 : item.kind === 'reminder' ? 3 : 9;
+      const labelStart = start + pad;
+      if (labelRight - labelStart <= 8 || !item.title || paintedTitles.has(item.identity)) continue;
+      const font = Font.mediumSystemFont(23);
+      const title = limitTitle((item.titlePrefix ?? '') + item.title);
+      const textRect = new Rect(labelStart,y + 2,Math.max(1,Math.min(start+barWidth-3,labelRight)-labelStart),h-4);
+      if (birthdayHasIcon) ctx.drawBirthdayIcon(new Point(start+13,y+h/2),16);
+      if (item.isBirthday) ctx.drawBirthdayTitle(title,textRect,font,start+barWidth-2,labelRight);
+      else ctx.drawChartText(title,textRect,font,{color:item.soon ? '#FFD5DA' : '#F1F4F8',
+        markerColor:item.kind === 'reminder' ? color : undefined,markerGap:5,overflowRight:true,
+        overflowLimitX:right+1,collisionLimitX:labelRight,overflowOutline:'#11151C',
+        priorityPrefix:item.titlePrefix});
+      paintedTitles.add(item.identity);
+    }
+    for (const badge of badges) styles.badge(badge);
 
     const extrema = [day.minimum, day.maximum].filter((p, i, all) =>
       p && (i === 0 || p.temperature !== all[0]?.temperature));
@@ -184,7 +246,7 @@ export function renderThermalWeek(ctx, host, plan, layout, drawLens) {
   for (const [i, day] of plan.week.entries()) {
     const x = left + dayWidth * i;
     if (i) stroke(x, top + 7, x, split - 8, '#9DB2CF', 1, .35);
-    text(day.label, x, top, dayWidth, Math.min(29, dayWidth / 4.3), day.ink, new Font('AvenirNext-DemiBold', Math.min(29, dayWidth / 4.3)));
+    text(day.label, x, top, dayWidth, Math.min(31, dayWidth / 4.3), day.ink);
     renderDay(day, x, dayWidth, upper);
   }
   stroke(left, split, right, split, '#9DB2CF', 1.1, .48);
@@ -201,12 +263,15 @@ export function renderThermalWeek(ctx, host, plan, layout, drawLens) {
   for (const [at, tick] of ticks) {
     const x = projectView(at);
     if (!tick.boundary) stroke(x, split + 10, x, bottom - 27, '#B0C1D9', .8, .18);
-    text(tick.label, x - 19, bottom - 23, 38, 20, tick.boundary ? '#FFFFFF' : '#ECF3FB');
+    text(tick.label, clamp(x - 19,left,right - 38), bottom - 23, 38, 20, tick.boundary ? '#FFFFFF' : '#ECF3FB');
   }
   for (const day of plan.visible) renderDay(day, left, right - left, lower);
-  for (const x of dayBoundaries) stroke(x, split + 3, x, bottom - 27, '#C8D7ED', 2.4, .76);
-  const hidden = plan.visible.reduce((total, day) => total + day.hidden, 0);
-  if (hidden) text('+' + hidden, right - 48, split + 6, 48, 18, '#E4EAF5');
+  // A sliver next to midnight may not fit even the compact count.
+  if (unplacedOverflow) {
+    const title = '+' + unplacedOverflow, w = Math.max(34, title.length * 9 + 6);
+    styles.badge({category:'T',title,fontSize:16,badgeRect:new Rect(right-w,split+4,w,22)});
+  }
+  for (const x of dayBoundaries) stroke(x, split + 3, x, bottom - 27, '#C8D7ED', dividerWidth, .76);
   if (dateError && plan.visible.every(day => !day.charts.length))
     text('Agenda indisponível', left, split + 13, right - left, 17, '#E4EAF5');
   return {headerWindow, split, dayBoundaries, weekCenterY: (upper.top + upper.bottom) / 2,
