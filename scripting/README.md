@@ -1,3 +1,9 @@
+## Scripting 0.3.190 — janela móvel e divisão de dia
+
+O widget 4×2 volta a mostrar 24 horas contadas a partir do horário de cada atualização. A régua, a curva, a chuva, os compromissos e a linha da meia-noite avançam para a esquerda. A moldura semanal projeta o mesmo intervalo nos quadros e avança para a direita, com recorte quando a janela passa do último quadro. A agenda inferior continua consultando e mostrando o domingo seguinte nesse caso. O fundo original dos Ativos e os charts opacos da 0.3.189 continuam em uso.
+
+Aceite: `npm run test:scripting:weekly` e `npm run check:scripting`. Validação do deslocamento a cada minuto e a cada hora, da posição exata da linha de dia, da chuva e dos compromissos, da virada semanal e de um dia civil com mudança de fuso. Prévia Canvas em 329×155, 364×170 e 402×186 pt. O Scripting solicita nova atualização no próximo minuto; a frequência efetiva depende do WidgetKit.
+
 ## Scripting 0.3.189 — curva semanal e agenda do dia (widget médio)
 
 No 4×2, o cabeçalho usa uma curva horária contínua e a moldura destaca hoje. O painel inferior amplia o mesmo dia civil de 0h a 0h. Máxima e mínima das leituras da semana definem a escala dos dois gráficos; até cinco compromissos por dia compartilham a faixa central dessa escala. Cor, início e duração são os mesmos nos dois painéis. As barras têm preenchimento totalmente opaco; a previsão de chuva só aparece onde há evidência de precipitação, sem percentuais. O brilho sob a curva segue o nascer e o pôr do sol calculados para cada dia e a localização do widget.

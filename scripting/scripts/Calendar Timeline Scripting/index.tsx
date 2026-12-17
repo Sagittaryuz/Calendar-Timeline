@@ -52,7 +52,7 @@ function Screen(){
       <Text>Motor original: {model?.version??'—'}. Dia: {model?.focusDate??'—'}.</Text>
       <Text>Avisos de desenho: {JSON.stringify(Storage.get('raster-warnings'))}. Se houver avisos, partes do efeito visual foram omitidas; a reprodução visual precisa de conferência.</Text>
       <Text>Calendário: {!model?'aguardando consulta':model.sourceStatus.schedule?.event===false?'acesso não confirmado':'consultado'}. Lembretes: {!model?'aguardando consulta':model.sourceStatus.schedule?.reminder===false?'acesso não confirmado':'consultado'}.</Text>
-      <Text>No widget médio, a moldura indica o dia de hoje. A timeline amplia esse dia de meia-noite a meia-noite. Os quadros não selecionam outro dia.</Text>
+      <Text>No widget médio, a moldura e a timeline mostram as próximas 24 horas. A linha clara marca a virada do dia. Os quadros não selecionam outro dia.</Text>
       <Text>Eventos e lembretes são consultados novamente a cada execução. A atualização automática é solicitada após 1 minuto, sujeita ao iOS.</Text>
       <Text>O toque na previsão abre o Weathergraph quando instalado. O toque na agenda atualiza os dados locais e abre o Calendário de hoje quando o iOS aceita a navegação por data.</Text>
       <Text>Esta versão ainda exige conferência visual e teste dos toques na Tela de Início.</Text>

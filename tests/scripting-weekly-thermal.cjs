@@ -87,7 +87,7 @@ async function main() {
   for (const [width,height] of sizes) {
     const displaySize = {width,height,family:'systemMedium'};
     const now = at(17,18,8);
-    const fixtureOptions = options(now,items,{weeklyThermal:thermal,displaySize,astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:weather,daily:{}}});
+    const fixtureOptions = options(now,items,{weeklyThermal:thermal,rolling:false,displaySize,astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:weather,daily:{}}});
     const m = await run(host,fixtureOptions);
     const ops = flatten(m.image);
     assert.equal(m.windowStart,+at(17));
@@ -143,7 +143,7 @@ async function main() {
     };
   }};
   const sized = await run(nativeCanvas,options(at(17,18),items,{
-    weeklyThermal:thermal,hourlyWeather:{hours:weather,daily:{}},
+    weeklyThermal:thermal,rolling:false,hourlyWeather:{hours:weather,daily:{}},
     displaySize:{width:364,height:170,family:'systemMedium'},
   }));
   assert(sized.image.ops.some(o=>o.type==='image'&&o.image.native!==png),'Native solar strips must rasterize');
@@ -156,6 +156,68 @@ async function main() {
   assert.deepEqual([...signal.slice(0,3)], [0x78,0x8B,0xDF],
     'Production raster path must leave the fully opaque stylized event color untouched');
 
+  const close = (a,b,message) => assert(Math.abs(a-b)<1e-6, message + ': ' + a + ' vs ' + b);
+  const displaySize={width:364,height:170,family:'systemMedium'};
+  const rolling = (date,events=items) => run(nativeCanvas,options(date,events,{
+    weeklyThermal:thermal,displaySize,hourlyWeather:{hours:weather,daily:{}},
+    astronomy:{latitude:-17.88,longitude:-51.72},
+  }));
+  const one = await rolling(at(17,18,8)), two = await rolling(at(17,18,9));
+  const third = await rolling(at(17,19,8)), midnight = await rolling(at(18));
+  const dayW=one.thermalLayout.legend.width, cardW=one.headerWindow.width;
+  assert(one.temporal.rolling,'The normal medium render must be rolling');
+  assert.equal(one.windowStart,+at(17,18,8));
+  assert.equal(one.windowEnd-one.windowStart,24*hour);
+  assert.equal(one.thermalLayout.dayBoundaries.length,1);
+  const expectedBoundary = one.hourLegend.x+(+at(18)-one.windowStart)/(24*hour)*dayW;
+  close(one.thermalLayout.dayBoundaries[0],expectedBoundary,'True midnight position');
+  close(two.headerWindow.x-one.headerWindow.x,cardW/(24*60),'One minute shifts the lens right');
+  close(third.headerWindow.x-one.headerWindow.x,cardW/24,'An hour shifts the lens right');
+  close(one.thermalLayout.dayBoundaries[0]-two.thermalLayout.dayBoundaries[0],dayW/(24*60),'Midnight shifts left each minute');
+  close(one.thermalLayout.dayBoundaries[0]-third.thermalLayout.dayBoundaries[0],dayW/24,'An hour shifts the same midnight left');
+  assert.equal(midnight.windowStart,+at(18));
+  assert.equal(midnight.thermalLayout.dayBoundaries.length,0,'Midnight at the viewport edge is not a second internal divider');
+  close(midnight.headerWindow.x,one.headerWindow.x+(+at(18)-one.windowStart)/(24*hour)*cardW,'Lens enters next tile without jumping at midnight');
+
+  const lowerOps=m=>flatten(m.image).filter(o=>(o.rect?.y??o.path?.[0]?.[2]??0)>m.thermalLayout.split);
+  const divider=lowerOps(one).find(o=>o.type==='strokePath'&&o.state.stroke.hex==='C8D7ED');
+  assert(divider,'A visible divider marks the day transition');
+  close(divider.path[0][1],expectedBoundary,'Drawn divider uses the time coordinate');
+  const findChart=m=>lowerOps(m).find(o=>o.type==='fillRect'&&o.rect.height===29&&
+    o.state.fill.hex===colors[(13+18)%5]&&o.rect.x>m.thermalLayout.dayBoundaries[0]);
+  const firstChart=findChart(one), secondChart=findChart(two);
+  assert(firstChart&&secondChart,'Tomorrow afternoon event is present in the rolling range');
+  close(firstChart.rect.x,one.hourLegend.x+(+at(18,13)-one.windowStart)/(24*hour)*dayW,'Lower event starts at its actual time');
+  close(firstChart.rect.x-secondChart.rect.x,dayW/(24*60),'Identical event moves left');
+  assert.equal(firstChart.state.fill.alpha,1);
+  const lowerRainOps=m=>lowerOps(m).filter(o=>o.type==='strokePath'&&o.state.stroke.hex==='57C9F5');
+  const rainAtOne=lowerRainOps(one),rainAtTwo=lowerRainOps(two);
+  assert(rainAtOne.length>0&&rainAtTwo.length>0);
+  close(rainAtOne[0].path[0][1]-rainAtTwo[0].path[0][1],dayW/(24*60),'The same rain sample moves left with the agenda');
+  const firstWeatherPoint=m=>lowerOps(m).find(o=>o.type==='strokePath'&&o.state.width===3.1);
+  close(firstWeatherPoint(one).path[0][1],one.hourLegend.x,'Temperature curve is clipped to now at the left edge');
+  close(firstWeatherPoint(two).path[0][1],two.hourLegend.x,'Temperature curve remains clipped as now advances');
+
+  const labels=lowerOps(one).filter(o=>o.type==='text');
+  assert(labels.some(o=>o.text==='0h'));
+  assert(!labels.some(o=>o.text==='18:08'||o.text.includes('%')));
+  const lateSaturday=await rolling(at(19,20),[entry(20,8,11,'Evento de domingo')]);
+  close(lateSaturday.headerWindow.x+lateSaturday.headerWindow.width,lateSaturday.headerWindow.clipRight,'Lens clips at the end of the displayed week');
+  assert(lowerOps(lateSaturday).some(o=>o.type==='text'&&o.text.startsWith('Evento de')),
+    'Sunday event still renders below when the next Sunday is beyond the header range');
+  if(out){
+    for(const [width,height] of sizes){
+      const model=await run(nativeCanvas,options(at(17,18,8),items,{
+        weeklyThermal:thermal,displaySize:{width,height,family:'systemMedium'},
+        hourlyWeather:{hours:weather,daily:{}},astronomy:{latitude:-17.88,longitude:-51.72},
+      }));
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-movel-'+width+'x'+height+'.png'),
+        paint(d,model.image,width,height).toBuffer('image/png'));
+    }
+    fs.writeFileSync(path.join(out,'Calendar-Timeline-uma-hora-depois-364x170.png'),
+      paint(d,third.image,364,170).toBuffer('image/png'));
+  }
+
   // Native adapters return all requested weekly occurrences but only the active day
   // enters the detailed calendar. Test midnight refresh via production entry point.
   const nativeHost = {...host, CalendarEvent:{between:()=>Promise.resolve([{
@@ -163,18 +225,39 @@ async function main() {
     calendar:{title:'Obra',color:{hex:'#4AC4B0'}},
   }]),today:()=>Promise.resolve([])},Reminder:{incompleteDueBetween:()=>Promise.resolve([]),
     incompleteDueToday:()=>Promise.resolve([]),scheduled:()=>Promise.resolve([])}};
-  const live = now => run(nativeHost,{...options(now,[],{weeklyThermal:thermal,hourlyWeather:{hours:weather,daily:{}}}),loadResult:undefined});
+  const live = now => run(nativeHost,{...options(now,[],{weeklyThermal:thermal,rolling:false,hourlyWeather:{hours:weather,daily:{}}}),loadResult:undefined});
   const thu = await live(at(17,23,59)), fri = await live(at(18,0));
   assert.equal(thu.windowEnd,fri.windowStart);
   assert(fri.headerWindow.x>thu.headerWindow.x);
   assert(flatten(thu.image).some(o=>o.type==='fillRect'&&o.rect.height===2.6&&o.state.fill.hex==='4AC4B0'));
   assert(flatten(fri.image).some(o=>o.type==='text'&&o.text.startsWith('Compro')));
+  let queriedThrough;
+  const weekendHost={...nativeHost,CalendarEvent:{...nativeHost.CalendarEvent,
+    between:(_start,end)=>{
+      queriedThrough=end;
+      return Promise.resolve([{startDate:at(20,8),endDate:at(20,11),title:'Evento de domingo',
+        identifier:'native-sunday',calendar:{title:'Obra',color:{hex:'#4AC4B0'}}}]);
+    },
+  }};
+  const saturday=await run(weekendHost,{...options(at(19,20),[],{weeklyThermal:thermal,
+    hourlyWeather:{hours:weather,daily:{}}}),loadResult:undefined});
+  assert.equal(+queriedThrough,+at(21));
+  assert(lowerOps(saturday).some(o=>o.type==='text'&&o.text.startsWith('Evento de')));
+  const sunday=await rolling(at(20,0));
+  assert(sunday.headerWindow.x<lateSaturday.headerWindow.x,'Reset lens at the first day of the new civil week');
+
   // Midnight to midnight is a civil day, including the short Sunday of a DST shift.
   process.env.TZ='America/New_York';
   const dst=new Date(2026,2,8,12);
-  const spring=await run(host,options(dst,[],{weeklyThermal:thermal}));
+  const spring=await run(host,options(dst,[],{weeklyThermal:thermal,rolling:false}));
   assert.equal(spring.windowEnd-spring.windowStart,23*hour);
   assert.equal(flatten(spring.image).filter(o=>o.type==='text'&&o.text==='0h').length,2);
-  console.log('PASS: Ativos PNG, opaque chart pixels, matching hour and duration, shared weekly scale, localized rain and daylight, 5 charts, local schedule, midnight/DST; 329×155, 364×170 and 402×186 pt.');
+  const beforeDST = new Date(2026,2,7,23,45);
+  const acrossDST = await run(host,options(beforeDST,[],{weeklyThermal:thermal}));
+  assert.equal(acrossDST.windowEnd-acrossDST.windowStart,24*hour);
+  assert.equal(acrossDST.thermalLayout.dayBoundaries.length,2,'A 24-hour window may cross two midnights near a 23-hour civil day');
+  assert(acrossDST.thermalLayout.dayBoundaries[1]>acrossDST.thermalLayout.dayBoundaries[0]);
+
+  console.log('PASS: Ativos PNG, opaque chart pixels, matching hour and duration, shared weekly scale, localized rain and daylight, 5 charts, local schedule, minute and hour motion, midnight divider, week end and DST; 329×155, 364×170 and 402×186 pt.');
 }
 main().catch(error => {console.error(error);process.exitCode=1;});

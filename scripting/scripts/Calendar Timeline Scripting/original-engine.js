@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.16.1";
+const WIDGET_BUILD_VERSION = "2026.12.16.2";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -546,11 +546,13 @@ const windowHours = parseWindowHours(requestedHours);
 const focusDay = startOfDay(new Date(options.focusDate ?? now));
 // Header dates stay fixed for the local week. The highlight follows the timeline viewport.
 const weeklyThermal = options.weeklyThermal;
-const rollingToday = !weeklyThermal && options.rolling !== false && dateKey(focusDay) === dateKey(now);
+const rollingToday = options.rolling !== false && dateKey(focusDay) === dateKey(now);
 const windowStart = rollingToday ? new Date(now) : new Date(focusDay);
-const windowEnd = rollingToday ? new Date(+windowStart + windowHours*3600000) : addDays(focusDay,1);
+const windowEnd = rollingToday ? new Date(+windowStart + (weeklyThermal ? 24 : windowHours)*3600000) : addDays(focusDay,1);
 const agendaStart = weeklyThermal ? titleScheduleRangeStart() : windowStart;
-const agendaEnd = weeklyThermal ? addDays(agendaStart, TITLE_CARD_COUNT) : windowEnd;
+const agendaEnd = weeklyThermal ? new Date(Math.max(
+  +addDays(agendaStart, TITLE_CARD_COUNT), +addDays(startOfDay(new Date(+windowEnd - 1)), 1)
+)) : windowEnd;
 // Agenda is independent of location. Weather and holidays share only location.
 options.onPhase?.("agenda, localização, clima e feriados");
 const widgetFamily = config.runsInWidget ? config.widgetFamily : null;
@@ -638,7 +640,7 @@ async function loadLiveWindow() {
     );
     const scheduleQueryEnd = new Date(
       Math.max(
-        windowEnd.getTime(),
+        agendaEnd.getTime(),
         titleScheduleEnd.getTime()
       )
     );
@@ -3184,7 +3186,7 @@ function isHolidayItem(item) {
     !isBirthdayGroup(item);
 }
 
-function groupBirthdayItems(items) {
+function groupBirthdayItems(items, carryover = rollingToday) {
   const grouped = new Map();
   const output = [];
 
@@ -3221,7 +3223,7 @@ function groupBirthdayItems(items) {
   }
 
   for (const group of grouped.values()) {
-    if (rollingToday) applyAllDayEventCarryover(group, now);
+    if (carryover) applyAllDayEventCarryover(group, now);
     group.color = "#FFFFFF";
     group.birthdayItems.sort((first, second) =>
       String(first.title ?? "").localeCompare(
@@ -3910,8 +3912,9 @@ async function renderWidget(items, loadError) {
   contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
   if (weeklyThermal) {
-    const days = Array.from({length: TITLE_CARD_COUNT}, (_, i) => {
-      const date = addDays(agendaStart, i), next = addDays(date, 1);
+    const days = [];
+    for (let date = agendaStart; date < agendaEnd; date = addDays(date, 1)) {
+      const next = addDays(date, 1);
       // The NOAA calculation returns a UTC instant; align its UTC day wrap
       // to the local civil date before projecting it into either plot.
       const solar = rising => {
@@ -3923,16 +3926,17 @@ async function renderWidget(items, loadError) {
         }
         return null;
       };
-      return {start:+date,end:+next,sunrise:solar(true),sunset:solar(false),
+      days.push({start:+date,end:+next,sunrise:solar(true),sunset:solar(false),
         label:shortWeekday(date).replace(/^SAB$/, "SÁB") + " " + String(date.getDate()).padStart(2, "0"),
-        ink:titleWeekdayColor(date,loadResult.holidayDates).css()};
-    });
+        ink:titleWeekdayColor(date,loadResult.holidayDates).css()});
+    }
     const temperatures = orderedWeatherSamples(hourlyWeather?.hours);
     const rainHours = (hourlyWeather?.hours ?? []).filter(h => finiteWeatherNumber(h?.timestamp) !== null);
     const rain = thermalRainEntries(rainHours, +agendaStart, +agendaEnd - 1)
       .filter(r => r.amount >= SETTINGS.rainEvidenceMinMM);
     const plan = weeklyThermal.planThermalWeek(days,temperatures,rain,
-      groupBirthdayItems(loadResult.items),titleTodayCardIndex(),WEATHER_MAX_INTERPOLATION_GAP_MS);
+      groupBirthdayItems(loadResult.items, false),titleTodayCardIndex(),WEATHER_MAX_INTERPOLATION_GAP_MS,
+      {start:+windowStart,end:+windowEnd});
     thermalLayout = weeklyThermal.renderThermalWeek(contentCtx,host,plan,{
       width:CANVAS.width,height:CANVAS.height,inset:CANVAS.marginX,
       topMargin:WIDGET_CONTENT_TOP_MARGIN,bottomMargin:WIDGET_CONTENT_BOTTOM_MARGIN,dateError:loadError,
