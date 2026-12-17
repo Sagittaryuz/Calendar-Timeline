@@ -135,9 +135,10 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       replayMediumRainBars(ctx,op.bars);
       ctx.restore();
     }
+    else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
     else if(op.type==='mediumTimelineTemperatures'){
       ctx.save();
-      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22);
+      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles);
       ctx.restore();
     }
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
@@ -422,10 +423,9 @@ function replayMediumWeather(ctx,op,tint=originalColor){
 }
 
 function replayMediumRainBars(ctx,bars,tint=originalColor){
-  const pastColor=tint('#609CA8'),futureColor=tint('#76DFE9');
-  for(const {x,y,width,height,past} of bars){
+  for(const {x,y,width,height,color} of bars){
     if(width<=0||height<=0)continue;
-    ctx.fillStyle=past?pastColor:futureColor;
+    ctx.fillStyle=tint(color);
     ctx.beginPath();
     rainbowRoundedPath(ctx,x,y,width,height,Math.min(1,width/2,height/2));
     ctx.fill();
@@ -437,16 +437,61 @@ function drawMediumTemperaturePoint(ctx,x,y,color){
   ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
 }
 
-function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor){
+function coveredArea(x,y,width,height,obstacles){
+  let area=0;
+  for(const rect of obstacles){
+    const horizontal=Math.min(x+width,rect.x+rect.width)-Math.max(x,rect.x);
+    const vertical=Math.min(y+height,rect.y+rect.height)-Math.max(y,rect.y);
+    if(horizontal>0&&vertical>0)area+=horizontal*vertical;
+  }
+  return area;
+}
+
+function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValue}){
+  ctx.save();
+  ctx.font=canvasFont(new Font('AvenirNext-DemiBold',22));
+  const width=ctx.measureText(value).width+4;
+  const left=x+8;
+  const limit=bounds.y+bounds.height-12;
+  const candidates=[y,y-18,y+18];
+  for(const rect of obstacles){
+    if(rect.x>=left+width||rect.x+rect.width<=left)continue;
+    for(const edge of [rect.y-9,rect.y+rect.height+9]){
+      if(Math.abs(edge-y)<=rect.height+12)candidates.push(edge);
+    }
+  }
+  const positions=candidates.map(cy=>Math.min(limit,Math.max(bounds.y+12,cy)));
+  const score=cy=>coveredArea(left,cy-8,width,16,obstacles)+Math.abs(cy-y);
+  const cy=positions.reduce((a,b)=>score(a)<=score(b)?a:b);
+  ctx.save();
+  ctx.shadowColor=color;ctx.shadowBlur=5;
+  ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);
+  ctx.fillStyle=color;ctx.fill();ctx.restore();
+  if(Math.abs(cy-y)>20)ctx.font=canvasFont(new Font('AvenirNext-DemiBold',18));
+  if(showValue)centerCanvasInk(ctx,value,left+width/2,cy,color,true);
+  ctx.restore();
+}
+
+function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[]){
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
   for(const {x,y,value,maximum,left,right} of lineMarks){
     const color=tint(maximum?'#FFD094':'#9FDFFF');
     const width=ctx.measureText(value).width+6;
-    const cx=Math.max(Math.max(panelLeft,left)+width/2+1,
-      Math.min(Math.min(panelRight,right)-width/2-1,x));
-    const top=maximum?y+gap:y-gap-height;
+    const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
+      Math.min(Math.min(panelRight,right)-width/2-1,px));
+    let cx=clampX(x);
+    let top=maximum?y+gap:y-gap-height;
+    if(obstacles.length){
+      const score=px=>coveredArea(px-width/2,top,width,height,obstacles)+Math.abs(px-x);
+      for(const shift of [-8,8,-16,16,-24,24]){
+        const px=clampX(x+shift);
+        if(score(px)<score(cx))cx=px;
+      }
+      const extra=maximum?4:-4;
+      if(coveredArea(cx-width/2,top+extra,width,height,obstacles)<coveredArea(cx-width/2,top,width,height,obstacles))top+=extra;
+    }
     drawMediumTemperaturePoint(ctx,x,y,color);
     centerCanvasInk(ctx,value,cx,top+height/2,color,true);
   }
@@ -484,18 +529,24 @@ function replayMediumAgenda(ctx,{events,reminders},tint){
 function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim}){
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
+  if(lightRim){
+    ctx.save();trace();
+    ctx.shadowColor='rgba(0,0,0,0.52)';ctx.shadowBlur=4;ctx.shadowOffsetY=1;
+    ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.lineWidth=2;ctx.stroke();
+    ctx.restore();
+  }
   trace();ctx.clip();
 
   if(lightRim){
     const glow=ctx.createLinearGradient?.(0,y,0,y+height);
     const rim=ctx.createLinearGradient?.(0,y,0,y+height);
     if(glow?.addColorStop&&rim?.addColorStop){
-      glow.addColorStop(0,'rgba(242,248,255,0.11)');
+      glow.addColorStop(0,'rgba(250,252,255,0.16)');
       glow.addColorStop(.26,'rgba(220,230,244,0.042)');
       glow.addColorStop(1,'rgba(220,230,244,0.028)');
-      rim.addColorStop(0,'rgba(255,255,255,0.73)');
+      rim.addColorStop(0,'rgba(255,255,255,0.89)');
       rim.addColorStop(.27,'rgba(255,255,255,0.44)');
-      rim.addColorStop(1,'rgba(255,255,255,0.43)');
+      rim.addColorStop(1,'rgba(255,255,255,0.34)');
       ctx.fillStyle=glow;
       ctx.strokeStyle=rim;
     }else{
@@ -713,6 +764,9 @@ function replayTimelineNumber(ctx, op) {
   const scale = (rect.height - strokeWidth) / 9;
   const top = rect.y + strokeWidth / 2;
   ctx.save();
+  if(op.type==='hourRulerNumber'){
+    ctx.shadowColor='rgba(0,0,0,0.55)';ctx.shadowBlur=1.5;ctx.shadowOffsetY=1;
+  }
   ctx.strokeStyle = color.css();
   ctx.lineWidth = strokeWidth;
   ctx.lineCap = 'round';
@@ -796,6 +850,9 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const pad=Math.min(1.5,rect.width/8),size=ink.markerColor?nominal.size:Math.min(nominal.size,rect.height-2);
   if(!(size>0)||!op.text)return;
   ctx.save();ctx.font=canvasFont({...nominal,size});ctx.textAlign="left";ctx.textBaseline="middle";
+  if(ink.titleShadow){
+    ctx.shadowColor='rgba(0,0,0,0.55)';ctx.shadowBlur=3;ctx.shadowOffsetY=1.5;
+  }
   let text = String(op.text);
   if (ink.characterLimit) {
     const parts = timelineTitleParts(text);

@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.19";
+const WIDGET_BUILD_VERSION = "2026.12.17.20";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -208,7 +208,7 @@ const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 42;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 101;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
-const MEDIUM_HOUR_LABEL_SIZE = 17;
+const MEDIUM_HOUR_LABEL_SIZE = 19;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
 const mediumForecastLayout = options.displaySize?.family === 'systemMedium';
@@ -411,7 +411,8 @@ const WEATHER_HISTORY_DAYS = 8;
 const TODAY_CARD_SOFT_CORNER_RADIUS = scaleVertical(6);
 
 function titleTodayCardIndex() {
-  return focusDay.getDay();
+  // Leave a complete Sunday slot for the rolling window on Saturday.
+  return mediumForecastLayout ? Math.min(focusDay.getDay(),5) : focusDay.getDay();
 }
 
 function titleHeaderCardCount() {
@@ -423,7 +424,7 @@ function titleScheduleRangeStart() {
 }
 
 function titleRangeStart() {
-  return addDays(focusDay, -focusDay.getDay());
+  return addDays(focusDay, -titleTodayCardIndex());
 }
 
 function localCalendarDayOffset(date, referenceDate) {
@@ -3956,10 +3957,9 @@ async function renderWidget(items, loadError) {
   }
   drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
-  if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower);
-
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
+  if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower,timeline.foreground,items);
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
@@ -4861,7 +4861,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const values = inRange.map(sample=>sample.temperature);
   const low = values.length ? Math.min(...values) : 0;
   const high = values.length ? Math.max(...values) : 0;
-  const yAt = value=>high>low ? top+(high-value)*(bottom-top)/(high-low) : (top+bottom)/2;
+  const curveBottom=weekly?bottom:bottom-5;
+  const yAt = value=>high>low ? top+(high-value)*(curveBottom-top)/(high-low) : (top+curveBottom)/2;
   const extrema = days.slice(0,-1).map((start,index)=>{
     const points = inRange.filter(point=>point.timestamp>=start && point.timestamp<days[index+1]);
     if (!points.length) return null;
@@ -4915,30 +4916,33 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
     for (const record of hours) {
       const finish = finiteWeatherNumber(record?.timestamp);
       if (finish===null) continue;
-      const chance = finiteWeatherNumber(record.headerRainChance ?? record.rainChance);
-      if (chance===null || chance<=0 || chance>100) continue;
+      const amount=finiteWeatherNumber(record.rainMM);
+      if (amount===null || amount<SETTINGS.rainEvidenceMinMM) continue;
+      const chance=finiteWeatherNumber(record.headerRainChance ?? record.rainChance);
+      const color=chance!==null && chance>=0 && chance<=100
+        ? RAIN_CHANCE_SHADES[rainChanceBand(chance)] : '#76DFE9';
       const stated = finiteWeatherNumber(record.rainStartTimestamp);
       const time = stated!==null && stated<finish ? stated : finish-WEATHER_HOUR_MS;
       if (time<start || time>=end) continue;
       const left=Math.max(from,time), right=Math.min(to,end,finish,time+WEATHER_HOUR_MS);
       if (left>=right) continue;
-      const height=rainHeight*chance/100;
-      const past=time<+now;
+      // A square-root scale keeps light showers visible on the compact graph.
+      const height=Math.max(2,rainHeight*Math.sqrt(thermalRainBarFraction(amount)));
       if (weekly) {
         if (seen.has(time)) continue;
         seen.add(time);
         const x=xAt(left), slotWidth=xAt(right)-x;
         const inset=Math.min(1,slotWidth*.24);
-        bars.push({x:x+inset,width:slotWidth-2*inset,y:top,height,past});
+        bars.push({x:x+inset,width:slotWidth-2*inset,y:top,height,color});
         continue;
       }
-      // Use the hourly probability for each visible ten-minute position.
+      // All six marks describe the same hourly forecast.
       const step=WEATHER_HOUR_MS/6;
       const width=scaleVertical(2.2);
       for (let tick=start+Math.ceil((left-start)/step)*step; tick<right; tick+=step) {
         if (seen.has(tick)) continue;
         seen.add(tick);
-        bars.push({x:xAt(tick)-width/2,width,y:top,height,past});
+        bars.push({x:xAt(tick)-width/2,width,y:top,height,color});
       }
     }
   }
@@ -4989,7 +4993,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
   return {events,reminders,center,eventsY,remindersY};
 }
 
-function drawMediumTimelineWeather(ctx) {
+function drawMediumTimelineWeather(ctx,foreground,items) {
   const band=timelineDayBoundaryBand();
   if (band.length<=0) return;
   const days=[];
@@ -5006,7 +5010,23 @@ function drawMediumTimelineWeather(ctx) {
     const seam = timelineGlassGeometry();
     const left = Math.max(seam.left,graph.rect.x);
     const right = Math.min(seam.right,graph.rect.x+graph.rect.width);
-    ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks});
+    const obstacles=renderedChartRects.map(rect=>rect.textInset
+      ? new Rect(rect.x,rect.y+rect.textInset,rect.width,rect.height-2*rect.textInset) : rect);
+    const overlays=foreground.ops.filter(op=>op.role==='birthday-chart').map(op=>op.rect);
+    for(const item of items)if(item.isOverflow&&item.badgeRect)overlays.push(item.badgeRect);
+    for(const rect of overlays){
+      obstacles.push(new Rect(rect.x+CANVAS.plotLeft,rect.y+CANVAS.timelineTop,rect.width,rect.height));
+    }
+    const first=graph.curve[0];
+    if(rollingToday && Math.abs(first.x-xAt(from))<.01){
+      const temperature=temperatureAtTimestamp(hourlyWeather.hours,from)?.temperature;
+      if(Number.isFinite(temperature)){
+        ctx.op('mediumCurrentTemperature',{x:left+5,y:first.y,value:Math.round(temperature)+'°',
+          showValue:!graph.lineMarks.some(mark=>Math.abs(mark.x-first.x)<40 && mark.value===Math.round(temperature)+'°'),
+          color:readingColor(temperature),bounds:graph.rect,obstacles});
+      }
+    }
+    ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles});
   }
 }
 
@@ -7626,9 +7646,9 @@ function drawMediumHourRuler(ctx) {
   const safeLeft = Math.max(left, CANVAS.plotLeft + edge.left);
   const safeRight = Math.min(right, CANVAS.plotLeft + edge.right);
   const color = {
-    main: new Color("#D9E1EA"),
-    quiet: new Color("#ABB6C4"),
-    midnight: new Color("#F7F9FD"),
+    main: new Color("#E5EBF3"),
+    quiet: new Color("#C8D2E0"),
+    midnight: Color.white(),
   };
   const hoursPerLabel = weatherDisplayIntervalHours();
   const labels = [];
@@ -12343,6 +12363,16 @@ function timelineOverflowOverlay(marker, charts) {
 function drawTimelineOverflowBadgeSurface(ctx, item) {
   const rect = item.badgeRect;
   const birthday = item.category === "A";
+  if (mediumForecastLayout) {
+    const radius=Math.min(scaleVertical(6),rect.height/3,rect.width/3);
+    if (birthday) {
+      ctx.drawRainbowFrame(rect,radius,Math.min(scaleVertical(3),radius/2),"birthday-overflow");
+    } else {
+      const fill=new Color(item.category==="L"?"#44C1AE":"#FF9692");
+      ctx.drawTranslucentChart(rect,radius,[{fill,count:1}],true);
+    }
+    return;
+  }
   if (birthday) {
     ctx.setFillColor(new Color("#FFFFFF"));
     ctx.fillRect(rect);
@@ -12436,11 +12466,12 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
     const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,
       overflowRight:true,overflowLimitX:limit,
-      ...(mediumForecastLayout ? {characterLimit:30} : {}),
+      ...(mediumForecastLayout ? {characterLimit:30,titleShadow:true} : {}),
       collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
     labelCtx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
     const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
-    if(hitRight>left)recordTimelineChartRect(new Rect(left,barY,hitRight-left,barHeight));
+    if(hitRight>left)recordTimelineChartRect(new Rect(left,barY,hitRight-left,barHeight),
+      mediumForecastLayout?Math.max(0,(barHeight-fontSize)/2):0);
     return;
   }
 
@@ -12541,7 +12572,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.mediumSystemFont(titleFontSize),
       {...inkStyle,overflowRight:true,
-        ...(mediumForecastLayout ? {characterLimit:30,overflowLimitX:textBounds.right} : {}),
+        ...(mediumForecastLayout ? {characterLimit:30,overflowLimitX:textBounds.right,titleShadow:true} : {}),
         collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,titleSpace.y,titleSpace.height)});
   }
 }
@@ -12589,13 +12620,14 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
   }
 }
 
-function recordTimelineChartRect(rect) {
+function recordTimelineChartRect(rect,textInset=0) {
   // Record the final painted bars, including overflow and cross-day segments.
   // Timelines use local panel coordinates; touch targets use root coordinates.
   const visible=timelineVisibleContentBounds(rect.y,rect.height,0);
   const x0=Math.max(0,visible.left,rect.x),x1=Math.min(timelineWidth(),visible.right,rect.x+rect.width);
   const y0=Math.max(0,rect.y),y1=Math.min(timelineHeight(),rect.y+rect.height);
-  if(x1>x0&&y1>y0)renderedChartRects.push({x:CANVAS.plotLeft+x0,y:CANVAS.timelineTop+y0,width:x1-x0,height:y1-y0});
+  if(x1>x0&&y1>y0)renderedChartRects.push({x:CANVAS.plotLeft+x0,y:CANVAS.timelineTop+y0,width:x1-x0,height:y1-y0,
+    ...(textInset?{textInset}:{})});
 }
 
 function drawTimelineBar(ctx, rect, color, item) {

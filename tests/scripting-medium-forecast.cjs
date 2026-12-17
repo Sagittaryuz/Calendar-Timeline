@@ -168,7 +168,38 @@ async function main() {
       displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},
     }));
     const model=await run(at(17,15,6));
+    const extended=forecast.concat(forecast.slice(-24).map(h=>({...h,
+      timestamp:h.timestamp+24*hourMs,rainStartTimestamp:h.rainStartTimestamp+24*hourMs})));
+    for(const [day,hour,minute] of [[19,0,0],[19,12,0],[19,19,49],[19,23,50],[20,0,0]]){
+      const weekend=await run(at(day,hour,minute),extended,[...crowdedItems,
+        event('sun','Visita de domingo',at(20,8),at(20,12),'#72A6E3')]);
+      const panel=weather(flatten(weekend.image),true);
+      if(day===19){
+        assert.equal(panel.curve.length,169);
+        if(out&&width===364&&hour===19)fs.writeFileSync(path.join(out,'Calendar-Timeline-sabado-3x.png'),paint(weekend.image).toBuffer('image/png'));
+      }
+      assert(Math.abs(lens(weekend).rect.width*7-panel.rect.width)<1e-6,'Full 24-hour lens through Saturday');
+      assert.equal(weekend.header.find(card=>card.selected).date,'2026-12-'+day);
+      assert(weekend.header.some(card=>card.date==='2026-12-20'));
+    }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
+    const current=ops.find(op=>op.type==='mediumCurrentTemperature');
+    assert.equal(current.value,'29°');
+    assert.equal(current.y,timeline.curve[0].y);
+    assert(current.showValue);
+    const varied=forecast.map(h=>{
+      const i=(h.rainStartTimestamp-at(17,16))/hourMs;
+      const chance=i===0?45:90;
+      return {...h,rainMM:[.5,.5,5][i]??0,headerRainChance:chance,rainChance:chance};
+    });
+    const sample=flatten((await run(at(17,15),varied,[])).image);
+    for(const [isWeek,n] of [[true,1],[false,6]]){
+      const bars=weather(sample,isWeek).bars;
+      assert.equal(bars.length,3*n);
+      assert.equal(bars[0].height,bars[n].height);
+      assert(bars[2*n].height>bars[n].height);
+      assert(bars.every((bar,i)=>bar.color===(i<n?'#248FBD':'#8DDFFF')));
+    }
     assert(weekly && timeline,'Weather is drawn in both panels');
     assert.equal(weekly.curve.length,169);
     assert.equal(weekly.curve.filter(point=>point.move).length,1,'A complete week crosses its six boundaries continuously');
@@ -201,8 +232,8 @@ async function main() {
     assert(rainCenters.length>50);
     const weeklyCurrentX=weekly.rect.x+weekly.rect.width*(4+15.5/24)/7;
     const weeklyCurrentBar=weekly.bars.find(({x,width})=>x<=weeklyCurrentX&&x+width>=weeklyCurrentX);
-    assert(weeklyCurrentBar.past,'The weekly forecast interval starts before 15:06');
-    assert(timeline.bars.slice(0,5).every(bar=>bar.past===weeklyCurrentBar.past),
+    assert.equal(weeklyCurrentBar.color,'#8DDFFF');
+    assert(timeline.bars.slice(0,5).every(bar=>bar.color===weeklyCurrentBar.color),
       'The five visible ten-minute bars of the partial hour inherit the weekly color');
     assert(timeline.bars.every(bar=>bar.width<tenMinutes/2));
     const rainSteps=rainCenters.slice(1).map((x,i)=>(x-rainCenters[i])/tenMinutes);
@@ -302,6 +333,7 @@ async function main() {
     assert.equal(weather(flatten(noWeather.image),true).bars.length,0);
     assert.equal(flatten(noWeather.image).filter(op=>op.type==='weekdayCapsule').length,7);
     assert(!timelineLabels(flatten(noWeather.image)));
+    assert(!flatten(noWeather.image).some(op=>op.type==='mediumCurrentTemperature'));
     const bitmap=paint(model.image);
     const lowerBar=timeline.bars[0];
     const rainX=Math.floor(lowerBar.x+lowerBar.width/2);
@@ -321,7 +353,7 @@ async function main() {
     const renderedColor=(x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data];
     const unmasked=paintLabels([weekly]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
-    assert.deepEqual(upperColor,[96,156,168,255]);
+    assert.deepEqual(upperColor,[141,223,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
     assert.deepEqual([...rainPixels],upperColor,'Both panels use the same hourly rain color');
     assert.notDeepEqual(renderedColor(rainX,rainY),upperColor,'The card covers the rain at the intersection');

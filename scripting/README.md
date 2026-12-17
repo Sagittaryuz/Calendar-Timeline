@@ -1,3 +1,9 @@
+## Scripting 0.3.218 — janela de 24 horas e leitura do 4×2
+
+No sábado, a semana começa na segunda para incluir o domingo seguinte. A moldura mantém as 24 horas. A cor da chuva indica a probabilidade e a altura representa o volume horário. Cada grupo de seis traços de dez minutos usa a mesma previsão horária.
+
+O início da curva indica a temperatura estimada para agora. Os extremos procuram espaço perto dos pontos, atrás da agenda. A régua tem algarismos maiores, os títulos ganharam sombra e os contadores e a moldura têm acabamento mais suave.
+
 ## Scripting 0.3.217 — chuva atrás dos cards
 
 Na timeline do 4×2, a chuva fica atrás dos cards junto com a curva e as temperaturas. Cada traço de dez minutos usa a cor da barra horária correspondente nos quadros.
