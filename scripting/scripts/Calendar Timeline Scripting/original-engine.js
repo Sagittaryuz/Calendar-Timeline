@@ -196,13 +196,16 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.2";
+const WIDGET_BUILD_VERSION = "2026.12.17.3";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 // Ativos 2x2 reserves eight UIKit points at each vertical edge
 // (draw.js layout(): y=8, scaleY=(height-16)/146).
 const ASSETS_VERTICAL_INSET_PT = 8;
+const MEDIUM_WEEK_RAIN_MARK_TOP = 73;
+const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
+const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
@@ -4584,7 +4587,7 @@ function drawTitleWindow(ctx, backdrop) {
   // Keep its original lower edge available for the rain layout below.
   const point = Number.isFinite(displayHeight) && displayHeight > 0
     ? WIDGET_CANVAS_HEIGHT / displayHeight : 0;
-  const lowerTop = timelineGlassGeometry()?.top ?? WIDGET_CANVAS_HEIGHT;
+  const lowerTop = timelineTopBelowWeek(titleDayCardRect(0));
   const expand = Math.max(0, Math.min(2 * point, window.y - point,
     lowerTop - (window.y + window.height) - point));
   const y = window.y - expand, height = window.height + 2 * expand;
@@ -4682,11 +4685,18 @@ function glassFramePath(left, top, right, bottom, {rx, ry}) {
   return path;
 }
 
-function timelineGlassGeometry() {
-  const firstCard=titleDayCardRect(0);
-  const header=WIDGET_CONTENT_TOP_MARGIN
+function timelineTopBelowWeek(firstCard) {
+  const header = WIDGET_CONTENT_TOP_MARGIN
     ? weekdayHeaderBand(firstCard) : titleWindowGeometry() ?? firstCard;
-  const top = header.y + header.height + scaleVertical(3);
+  return header.y + header.height + scaleVertical(3);
+}
+
+function timelineGlassGeometry() {
+  const firstCard = titleDayCardRect(0);
+  const top = mediumForecastLayout
+    ? firstCard.y + MEDIUM_WEEK_RAIN_MARK_TOP + MEDIUM_WEEK_RAIN_MARK_HEIGHT +
+      WIDGET_CONTENT_TOP_MARGIN + MEDIUM_WEEK_DIVIDER_HEIGHT
+    : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2;
   const bottom = legendTop - TIMELINE_OUTER_BORDER_WIDTH/2;
@@ -4791,14 +4801,16 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
     for (const [slot, chance] of peaks.entries()) {
       const color = missingRain[slot] && (chance === null || chance === 0)
         ? wet[1] : chance === null ? dry : wet[rainChanceBand(chance)];
-      const rect = new Rect(start + slot * (markWidth + gap), top + 73, markWidth, 4.3);
-      fillRoundedRect(ctx, rect, 2.15, color);
+      const rect = new Rect(start + slot * (markWidth + gap), top + MEDIUM_WEEK_RAIN_MARK_TOP,
+        markWidth, MEDIUM_WEEK_RAIN_MARK_HEIGHT);
+      fillRoundedRect(ctx, rect, MEDIUM_WEEK_RAIN_MARK_HEIGHT / 2, color);
     }
   }
   const seam = timelineGlassGeometry();
   if (seam) {
     ctx.setFillColor(new Color("#A7B5C3", .21));
-    ctx.fillRect(new Rect(seam.left, seam.top - 1, seam.right - seam.left, 1));
+    ctx.fillRect(new Rect(seam.left, seam.top - MEDIUM_WEEK_DIVIDER_HEIGHT,
+      seam.right - seam.left, MEDIUM_WEEK_DIVIDER_HEIGHT));
   }
 }
 
@@ -8918,7 +8930,7 @@ function drawMediumHourlyForecast(ctx, weather) {
   if (!seam) return;
   const source = timelineRainSourceHours(weather);
   const readings = new Map(orderedWeatherSamples(source).map(sample => [sample.timestamp, sample.temperature]));
-  const rowY = seam.top - CANVAS.timelineTop + 7;
+  const rowY = seam.top - CANVAS.timelineTop + 3;
   const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
   const labelHalfWidth = 23;
   ctx.setFont(Font.mediumSystemFont(21));
@@ -8937,7 +8949,7 @@ function drawMediumHourlyForecast(ctx, weather) {
     ctx.drawTextInRect(label, new Rect(x - halfWidth, rowY, 2 * halfWidth, 26));
   }
 
-  const rainY = rowY + 30;
+  const rainY = rowY + 21;
   const availableHeight = timelineChartTop() - rainY - 2;
   if (availableHeight <= 0) return;
   const rainByHour = new Map();

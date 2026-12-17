@@ -1,3 +1,7 @@
+## Scripting 0.3.198 — folga abaixo dos marcadores de chuva
+
+A linha entre a semana e a timeline agora fica a 8 pt da borda inferior dos marcadores de chuva, seguindo a margem dos Ativos. A faixa de temperatura e os traços de chuva ficam abaixo dessa linha e continuam alinhados com a régua de horas. A geometria da agenda continua a mesma.
+
 ## Scripting 0.3.197 — margens superior e inferior alinhadas ao Ativos
 
 As seis divisórias dos quadros do widget 4×2 começam na margem superior de 8 pt do Ativos. Na prévia de 364×170 pt em escala 3×, a linha começa no pixel 24 do canvas. O fim da linha permanece na mesma altura. A borda inferior dos números da régua também respeita os 8 pt, medidos da base do canvas. Na mesma prévia, são 24 px em cada extremidade.

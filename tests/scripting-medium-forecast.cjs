@@ -99,6 +99,12 @@ async function main() {
     assert.equal(weekdayDividers.length,6);
     assert(weekdayDividers.every(({rect})=>Math.abs(rect.y*height/model.image.size.height-8)<1e-9),
       'Weekday dividers begin at the 8 pt Ativos margin');
+    const rainMarks = ops.filter(op=>op.type==='fillEllipse'&&op.rect.height===4.3);
+    const separator = ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3');
+    assert(rainMarks.length>0 && separator);
+    const rainMarksBottom = Math.max(...rainMarks.map(({rect})=>rect.y+rect.height));
+    const separatorGap = (separator.rect.y-rainMarksBottom)*height/model.image.size.height;
+    assert(Math.abs(separatorGap-8)<1e-9,'The divider has the same 8 pt clearance as the outer margins');
     assert.equal(model.windowStart,+at(17,22,29));
     assert.equal(model.windowEnd-model.windowStart,24*3600000);
     assert.equal(nextDate.windowStart,+at(18));
