@@ -1,3 +1,7 @@
+## Scripting 0.3.205 — respiro nos títulos sobre a chuva
+
+Os traços de chuva do 4×2 deixam uma folga junto ao texto visível de eventos, lembretes e aniversários. O recorte segue a largura do título desenhado, inclusive quando há reticências. A cor da probabilidade, a altura por volume e a cadência de dez minutos continuam nas partes visíveis do traço.
+
 ## Scripting 0.3.204 — chuva mais nítida sobre os charts
 
 Os traços de chuva de dez minutos ficam sobre o preenchimento dos charts, com os títulos e os marcadores na frente. A cor continua sendo a mesma dos quadros. A verificação compara o pixel do traço na sobreposição com o valor da paleta.
