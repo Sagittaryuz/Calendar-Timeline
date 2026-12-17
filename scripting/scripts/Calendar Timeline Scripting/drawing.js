@@ -127,7 +127,11 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
-    else if(op.type==='mediumTimelineTemperatures')replayMediumTimelineTemperatures(ctx,op);
+    else if(op.type==='mediumTimelineTemperatures'){
+      ctx.save();
+      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22);
+      ctx.restore();
+    }
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
@@ -289,20 +293,20 @@ function replayWeekdayDividers(ctx,op){
   ctx.restore();
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,filled}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,filled,strokeWidth}){
   ctx.save();
   ctx.beginPath();
   rainbowRoundedPath(ctx,x,y,width,height,height/2);
   if(filled){ctx.fillStyle='#FFFFFF';ctx.fill();}
   ctx.strokeStyle='#FFFFFF';
-  ctx.lineWidth=1.65;
+  ctx.lineWidth=strokeWidth;
   ctx.stroke();
   ctx.font=canvasFont(font);
   centerCanvasInk(ctx,title,x+width/2,y+height/2,color.css());
   ctx.restore();
 }
 
-function centerCanvasInk(ctx,text,x,y,color,halo=false){
+function centerCanvasInk(ctx,text,x,y,color){
   ctx.textAlign='center';
   ctx.textBaseline='middle';
   const {actualBoundingBoxAscent:asc,actualBoundingBoxDescent:desc}=ctx.measureText(text);
@@ -313,11 +317,6 @@ function centerCanvasInk(ctx,text,x,y,color,halo=false){
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
     (asc!==baseline.actualBoundingBoxAscent||desc!==baseline.actualBoundingBoxDescent);
   const offset=relative?(asc-desc)/2:0;
-  if(halo){
-    ctx.strokeStyle='rgba(22,24,27,0.9)';
-    ctx.lineWidth=1.8;
-    ctx.strokeText?.(text,x,y+offset);
-  }
   ctx.fillStyle=color;
   ctx.fillText(text,x,y+offset);
 }
@@ -373,34 +372,8 @@ function replayMediumWeather(ctx,op){
     ctx.lineWidth=4.1;ctx.strokeStyle='rgba(23,27,33,0.88)';ctx.stroke();
     ctx.lineWidth=2.5;ctx.strokeStyle=gradient?.addColorStop?gradient:'#D2E4F8';ctx.stroke();
   }
-  const obstacles=agenda?replayMediumAgenda(ctx,agenda):[];
-  for(const {x,y,value,maximum,left,right} of lineMarks){
-    const color=maximum?'#FFD094':'#9FDFFF';
-    drawMediumTemperaturePoint(ctx,x,y,color);
-    if(!weekly)continue;
-    let best={px:x,py:y+(maximum?1:-1)*11,size:19,score:Infinity};
-    ctx.textBaseline='alphabetic';
-    for(const size of [19,18]){
-      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
-      const ink=ctx.measureText(value);
-      const half=ink.width/2;
-      const halfHeight=Math.max(5,((ink.actualBoundingBoxAscent??8)+(ink.actualBoundingBoxDescent??2))/2);
-      const startX=Math.max(left+half+3,Math.min(right-half-3,x));
-      for(const offset of [0,-3,3,-6,6,-10,10,-14,14,-20,20]){
-        const px=startX+offset;
-        if(px-half<left||px+half>right)continue;
-        let py=y+(maximum?1:-1)*(halfHeight+3);
-        for(const block of obstacles){
-          if(block.right<px-half||block.left>px+half||block.bottom<py-halfHeight||block.top>py+halfHeight)continue;
-          py=maximum?block.bottom+halfHeight+.65:block.top-halfHeight-.65;
-        }
-        const score=Math.abs(py-y)+Math.abs(px-x)*.48+(19-size)*2;
-        if(score<best.score)best={px,py,size,score};
-      }
-    }
-    ctx.font=canvasFont(new Font('AvenirNext-DemiBold',best.size));
-    centerCanvasInk(ctx,value,best.px,best.py,color,true);
-  }
+  if(agenda)replayMediumAgenda(ctx,agenda);
+  if(weekly)replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19);
   ctx.restore();
 }
 
@@ -409,51 +382,33 @@ function drawMediumTemperaturePoint(ctx,x,y,color){
   ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
 }
 
-function replayMediumTimelineTemperatures(ctx,{rect,lineMarks,obstacles}){
-  ctx.save();
-  const blocks=[...obstacles];
-  for(const {x,y,value,maximum} of lineMarks){
-    let best;
-    for(const size of [22,19,17]){
-      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
-      const ink=ctx.measureText(value);
-      const halfWidth=ink.width/2+2;
-      const halfHeight=((ink.actualBoundingBoxAscent??size*.72)+(ink.actualBoundingBoxDescent??size*.08))/2+1.5;
-      const left=rect.x+halfWidth, right=rect.x+rect.width-halfWidth;
-      const top=Math.max(rect.y+halfHeight,maximum?y+halfHeight+2:rect.y);
-      const bottom=Math.min(rect.y+rect.height-halfHeight,maximum?rect.y+rect.height:y-halfHeight-2);
-      if(bottom<top||right<left)continue;
-      const preferredY=y+(maximum?1:-1)*(halfHeight+3);
-      for(const offset of [0,-10,10,-22,22]){
-        const px=Math.max(left,Math.min(right,x+offset));
-        const occupied=blocks.filter(block=>block.left<px+halfWidth&&block.right>px-halfWidth);
-        const positions=[preferredY,...occupied.flatMap(block=>[block.top-halfHeight,block.bottom+halfHeight])];
-        for(const position of positions){
-          const py=Math.max(top,Math.min(bottom,position));
-          if(occupied.some(block=>block.top<py+halfHeight&&block.bottom>py-halfHeight))continue;
-          const score=Math.abs(py-preferredY)+Math.abs(px-x)*.75+(22-size)*2;
-          if(!best||score<best.score)best={px,py,size,halfWidth,halfHeight,score};
-        }
-      }
-    }
-    if(!best)continue;
-    const {px,py,size,halfWidth,halfHeight}=best;
-    blocks.push({left:px-halfWidth,right:px+halfWidth,top:py-halfHeight,bottom:py+halfHeight});
-    ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
-    centerCanvasInk(ctx,value,px,py,maximum?'#FFD094':'#9FDFFF',true);
+function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size){
+  ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
+  const height=size+3;
+  const gap=7;
+  for(const {x,y,value,maximum,left,right} of lineMarks){
+    const color=maximum?'#FFD094':'#9FDFFF';
+    const width=ctx.measureText(value).width+9;
+    const cx=Math.max(Math.max(panelLeft,left)+width/2+1,
+      Math.min(Math.min(panelRight,right)-width/2-1,x));
+    const top=maximum?y+gap:y-gap-height;
+    drawMediumTemperaturePoint(ctx,x,y,color);
+    ctx.beginPath();
+    rainbowRoundedPath(ctx,cx-width/2,top,width,height,5);
+    ctx.fillStyle='#000000';ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=1;
+    ctx.stroke();
+    centerCanvasInk(ctx,value,cx,top+height/2,color);
   }
-  ctx.restore();
 }
 
 function replayMediumAgenda(ctx,{events,reminders}){
-  const obstacles=[];
   for(const {left,right,y,color,overlap} of events){
     const top=y-2.65,height=5.3;
     ctx.beginPath();rainbowRoundedPath(ctx,left,top,right-left,height,Math.min(2.65,(right-left)/2));
     ctx.strokeStyle='rgba(23,27,33,0.88)';ctx.lineWidth=1.45;ctx.stroke();
     ctx.fillStyle=color;ctx.fill();
     if(overlap){ctx.fillStyle='rgba(255,255,255,0.23)';ctx.fill();}
-    obstacles.push({left,right,top,bottom:top+height});
   }
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',12));
   ctx.textAlign='left';ctx.textBaseline='alphabetic';
@@ -464,7 +419,6 @@ function replayMediumAgenda(ctx,{events,reminders}){
     ctx.strokeStyle='rgba(23,27,33,0.93)';ctx.lineWidth=3.7;ctx.stroke();
     ctx.strokeStyle=color;ctx.lineWidth=1.65;ctx.stroke();
     ctx.setLineDash?.([]);
-    obstacles.push({left:x-4.1,right:x+4.1,top:y-4.1,bottom:y+4.1});
     if(count<=1)continue;
     const text=String(count),ink=ctx.measureText(text),goal=8.05;
     const rise=ink.actualBoundingBoxAscent??7,drop=ink.actualBoundingBoxDescent??1;
@@ -474,9 +428,7 @@ function replayMediumAgenda(ctx,{events,reminders}){
     const next=x+6.15,left=next+width<=right?next:x-6.15-width;
     ctx.save();ctx.translate(left+inset*scale,y);ctx.scale(scale,scale);
     ctx.fillStyle=color;ctx.fillText(text,0,(rise-drop)/2);ctx.restore();
-    obstacles.push({left,right:left+width,top:y-4.1,bottom:y+4.1});
   }
-  return obstacles.sort((a,b)=>a.top-b.top);
 }
 
 function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim}){
@@ -491,14 +443,14 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
       glow.addColorStop(0,'rgba(242,248,255,0.11)');
       glow.addColorStop(.26,'rgba(220,230,244,0.042)');
       glow.addColorStop(1,'rgba(220,230,244,0.028)');
-      rim.addColorStop(0,'rgba(237,245,255,0.51)');
-      rim.addColorStop(.27,'rgba(218,231,252,0.24)');
-      rim.addColorStop(1,'rgba(218,231,252,0.25)');
+      rim.addColorStop(0,'rgba(255,255,255,0.73)');
+      rim.addColorStop(.27,'rgba(255,255,255,0.44)');
+      rim.addColorStop(1,'rgba(255,255,255,0.43)');
       ctx.fillStyle=glow;
       ctx.strokeStyle=rim;
     }else{
       ctx.fillStyle='rgba(220,230,244,0.042)';
-      ctx.strokeStyle='rgba(218,231,252,0.25)';
+      ctx.strokeStyle='rgba(255,255,255,0.43)';
     }
     ctx.fillRect(x,y,width,height);
     ctx.lineWidth=2.8;

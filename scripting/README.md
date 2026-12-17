@@ -1,3 +1,7 @@
+## Scripting 0.3.212 — rótulos da curva, moldura e chuva no 4×2
+
+Mínimas e máximas ficam junto aos seus pontos, acima e abaixo da curva, respectivamente. Os rótulos têm fundo preto, borda fina e uma folga até o ponto. A moldura móvel e as divisórias semanais começam no topo das cápsulas e terminam na base da faixa solar. A linha isolada abaixo dessa faixa saiu. A timeline desenha traços mais finos a cada dez minutos com a probabilidade do intervalo horário.
+
 ## Scripting 0.3.211 — cápsulas e alinhamento do clima no 4×2
 
 Dia e data são centralizados também com as métricas do Canvas nativo. A cápsula de hoje tem preenchimento branco e texto escuro. As máximas ficam abaixo da curva e as mínimas acima. Em cada painel, as barras de chuva partem de uma altura comum.
