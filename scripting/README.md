@@ -1,3 +1,7 @@
+## Scripting 0.3.207 — números a cada duas horas
+
+Na janela de 24 horas do 4×2, a legenda inferior mostra os números das horas pares, de 0 a 22. A régua continua com marcas a cada hora e com a meia-noite em destaque.
+
 ## Scripting 0.3.206 — régua horária e acabamento do 4×2
 
 A régua mostra todas as horas da janela de 24 horas, com marcas mais altas a cada três horas. O zero fica branco e acompanha a divisória da meia-noite, com 4 pt de folga entre a divisória e os charts de cada lado. Os cards de evento conservam a cor do calendário, com um leve acetinado no topo. A moldura móvel da semana ganha um contorno mais leve sobre o mesmo fundo dos Ativos.

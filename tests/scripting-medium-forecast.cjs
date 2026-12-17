@@ -127,14 +127,15 @@ async function main() {
     assert.equal(birthdays.length,2,'Each date keeps its own birthday chart, including the date with overflow');
     const crowdedHours = crowded.image.ops.filter(op=>op.type==='hourRulerNumber');
     assert.deepEqual(crowdedHours.map(op=>Number(op.text)),
-      Array.from({length:24},(_,i)=>(i+9)%24),'All 24 hour labels fit even with a full agenda');
+      [10,12,14,16,18,20,22,0,2,4,6,8],'The full agenda shows only the even hour labels');
     assert(crowdedHours.every(({rect},i)=>i===0||rect.x>=crowdedHours[i-1].rect.x+crowdedHours[i-1].rect.width),
       'Adjacent hours never overlap');
     for(const [h,m] of [[0,1],[8,59],[12,0],[23,0]]){
       const scene = await run(at(17,h,m),hours,crowdedItems);
       const labels = scene.image.ops.filter(op=>op.type==='hourRulerNumber');
       assert.deepEqual(labels.map(op=>Number(op.text)),
-        Array.from({length:24},(_,i)=>(h+(m>0?1:0)+i)%24),'Hours at the rounded ends stay visible while rolling');
+        Array.from({length:24},(_,i)=>(h+(m>0?1:0)+i)%24).filter(hour=>hour%2===0),
+        'Even hours at the rounded ends stay visible while rolling');
       assert(labels.every(({rect},i)=>i===0||rect.x>=labels[i-1].rect.x+labels[i-1].rect.width-1e-7),
         'Tight labels at the rolling edges keep their order and do not overlap');
     }
@@ -144,7 +145,10 @@ async function main() {
     const midnightTick = hourTicks.find(op=>op.state.fill.hex==='F7F9FD');
     assert.equal(centerX(midnightTick),centerX(number(crowdedHours,0)));
     const tickAt = hour => hourTicks.find(op=>Math.abs(centerX(op)-centerX(number(crowdedHours,hour)))<1e-7);
-    assert(midnightTick.rect.height>tickAt(12).rect.height && tickAt(12).rect.height>tickAt(13).rect.height,
+    const oddHourX=(centerX(tickAt(12))+centerX(tickAt(14)))/2;
+    const oddHourTick=hourTicks.find(op=>Math.abs(centerX(op)-oddHourX)<1e-7);
+    assert(oddHourTick,'Odd hours keep their ruler marks');
+    assert(midnightTick.rect.height>tickAt(12).rect.height && tickAt(12).rect.height>oddHourTick.rect.height,
       'Midnight and three-hour marks are taller than regular marks');
     const badgesLayer = crowded.image.ops.find(op=>op.image?.ops?.some(o=>o.text==='+5 L.'));
     const badgeSurfaces = badgesLayer.image.ops.filter(op=>op.type==='fillRect'&&['FF8989','20B7A5'].includes(op.state.fill.hex));
@@ -376,10 +380,8 @@ async function main() {
     }))},
   }));
   const springOps = flatten(acrossClockJump.image);
-  assert(number(springOps,3),'The ruler includes the first hour after the clock jump');
+  assert(!number(springOps,3),'The clock jump does not shift the labels to odd hours');
   assert(!number(springOps,2),'The ruler skips the nonexistent local hour');
-  assert.equal(readAt(springOps,centerX(number(springOps,3))-acrossClockJump.hourLegend.x),undefined,
-    'Hourly ruler labels preserve the two-hour forecast cadence');
   assert.equal(readAt(springOps,centerX(number(springOps,4))-acrossClockJump.hourLegend.x)?.text,'20°');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

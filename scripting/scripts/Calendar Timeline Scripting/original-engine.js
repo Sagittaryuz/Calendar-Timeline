@@ -7467,7 +7467,7 @@ function drawMediumHourRuler(ctx) {
     quiet: new Color("#ABB6C4"),
     midnight: new Color("#F7F9FD"),
   };
-  const hoursPerLabel = windowHours <= 24 ? 1 : weatherDisplayIntervalHours();
+  const hoursPerLabel = weatherDisplayIntervalHours();
   const labels = [];
   for (const tick of hourTicks(1)) {
     if (tick < windowStart || tick >= windowEnd) continue;
