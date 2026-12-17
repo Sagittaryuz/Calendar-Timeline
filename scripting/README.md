@@ -1,3 +1,11 @@
+## Scripting 0.3.201 — espaçamento interno, chuva e aniversários no 4×2
+
+A faixa de temperatura tem 4 pt de folga da divisória horizontal e mais 4 pt até o início da chuva e da linha vertical da meia-noite. A linha vertical termina a 4 pt da régua, cujas marcas têm 4 pt de folga dos números. As margens externas continuam em 8 pt. Temperaturas e horas usam algarismos desenhados no canvas.
+
+Um traço de chuva por hora usa o total do intervalo. Quando há dados de radar, eles substituem os trechos correspondentes da previsão. A cor segue a probabilidade, e 10 mm/h atingem toda a altura até a régua, por trás da agenda.
+
+O aniversário tem a quinta faixa reservada no seu dia, inclusive com +N. Os contadores dividem a faixa com o cartão de aniversário. A seleção conserva o limite diário e protege a quinta faixa das continuações de outros dias.
+
 ## Scripting 0.3.200 — régua horária inteira dentro das margens
 
 No widget 4×2, as marcas e os números das horas são desenhados no canvas do widget. Os números têm altura conhecida e terminam na margem inferior de 8 pt, respeitando os cantos. A primeira marca da régua define o fim da área da agenda, incluindo aniversários e +N. A verificação cobre os três tamanhos 4×2 com uma agenda cheia e simula uma diferença na medição de texto.

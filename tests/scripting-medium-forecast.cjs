@@ -7,7 +7,7 @@ const {fixture,compile,raw,flatten} = require('./scripting-rolling.cjs');
 process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
 const centerX = op => op.rect.x + op.rect.width / 2;
-const isReading = op => op.type === 'text' && op.rect && op.state.font.size === 21 && /^-?\d+°$/.test(op.text);
+const isReading = op => op.type === 'forecastTemperature';
 const rainInForecast = op => op.type === 'fillEllipse' &&
   ['618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
 const lens = model => flatten(model.image).find(op => op.type === 'titleGlass');
@@ -116,22 +116,37 @@ async function main() {
       ...Array.from({length:9},(_,i)=>event('dense-reminder-'+i,'Lembrete de hoje '+(i+1),at(17,7),at(18),
         '#89C971',{kind:'reminder'})),
       event('dense-earlier','Evento de dia inteiro',at(17),at(18),'#FB7777',{isAllDay:true}),
-      event('hidden-birthday','Aniversário de hoje',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
+      event('birthday-today','Bruno (31)',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
       event('dense-next-a','Jornada de amanhã',at(18),at(18,12),'#D46C64'),
       event('dense-next-b','Vistoria de amanhã',at(18),at(18,10),'#D46C64'),
       event('shown-birthday','Alice (30)',at(18),at(19),'#CF9BE2',{isBirthday:true,isAllDay:true}),
     ];
     const crowded = await run(at(17,8,16),hours,crowdedItems);
     const crowdedOps = flatten(crowded.image);
+    const birthdays = crowdedOps.filter(op=>op.role==='birthday-chart').sort((a,b)=>a.rect.x-b.rect.x);
+    assert.equal(birthdays.length,2,'Each date keeps its own birthday chart, including the date with overflow');
     assert(number(crowdedOps,8),'The final hour fits inside the rounded edge and stays visible');
     const hourTicks = crowded.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='AFBBCD'&&op.rect.width===1.4);
-    const badgesLayer = crowded.image.ops.find(op=>op.image?.ops?.some(o=>o.role==='birthday-overflow'));
+    const badgesLayer = crowded.image.ops.find(op=>op.image?.ops?.some(o=>o.text==='+5 L.'));
+    const badgeSurfaces = badgesLayer.image.ops.filter(op=>op.type==='fillRect'&&['FF8989','20B7A5'].includes(op.state.fill.hex));
+    assert.equal(badgeSurfaces.length,2);
+    assert(!crowdedOps.some(op=>op.role==='birthday-overflow'),'The birthday has its own card instead of a +N label');
     const chartSurfaces = crowdedOps.filter(op=>op.type==='translucentChart'||op.role==='birthday-chart'||
       op.role==='birthday-overflow'||(op.type==='fillRect'&&['FF8989','20B7A5'].includes(op.state.fill.hex)));
-    assert(hourTicks.length>0 && chartSurfaces.some(op=>op.role==='birthday-chart') &&
-      chartSurfaces.some(op=>op.role==='birthday-overflow') &&
-      crowdedOps.filter(op=>op.ink?.markerColor).length===5,
-      'The dense fixture matches five reminders, a birthday and overflow');
+    const reminders = crowdedOps.filter(op=>op.ink?.markerColor).sort((a,b)=>a.rect.y-b.rect.y);
+    assert.equal(reminders.length,4,'The birthday reserves one of the five chart slots');
+    const fifthRowCenter = reminders[0].point.y + 4 * (reminders[1].point.y - reminders[0].point.y);
+    assert(birthdays.every(({rect})=>Math.abs(rect.y + rect.height/2 - fifthRowCenter)<1e-7));
+    assert(badgeSurfaces.every(({rect})=>rect.x>birthdays[0].rect.x+birthdays[0].rect.width),
+      'The birthday surface and its +N badges stay side by side');
+    assert(hourTicks.length>0);
+    const overnightEvents = Array.from({length:5},(_,i)=>event('overnight-'+i,'Noturno '+i,at(17,22),at(18,6),'#D46C64'));
+    const overnight = await run(at(17,22,29),hours,[...overnightEvents,crowdedItems.at(-1)]);
+    const overnightOps = flatten(overnight.image);
+    const nextBirthday = overnightOps.find(op=>op.role==='birthday-chart');
+    assert(nextBirthday && Math.abs(nextBirthday.rect.y-birthdays[1].rect.y)<1e-7);
+    assert(overnightOps.filter(op=>op.type==='translucentChart').every(op=>op.rect.y+op.rect.height<=nextBirthday.rect.y),
+      'A real overnight chart cannot occupy the following birthday slot');
     const ticksTop = Math.min(...hourTicks.map(op=>op.rect.y));
     const chartsBottom = badgesLayer.rect.y + Math.max(...chartSurfaces.map(op=>op.rect.y+op.rect.height));
     assert(chartsBottom+3<=ticksTop,`Charts and overflow end before the hour ruler (${chartsBottom} vs ${ticksTop})`);
@@ -187,7 +202,39 @@ async function main() {
     const reminder=ops.find(op=>op.text==='Conferir a cobertura'&&op.ink?.markerColor);
     assert(sessionTitle && reminder,'Both kinds of chart keep readable, sentence-case titles');
     const reading=readAt(ops,readingsX(hourNow));
-    assert(ops.some(op=>rainInForecast(op)&&op.rect.y>reading.rect.y));
+    const tempGlyph = rulerGlyphRows(d,reading,false);
+    assert(tempGlyph.length>=12);
+    assert.deepEqual(rulerGlyphRows(d,reading,true),tempGlyph);
+    const rainTop = Math.min(...ops.filter(rainInForecast).map(op=>op.rect.y));
+    const tempTop = reading.rect.y + badgesLayer.rect.y;
+    const halfMargin = 4 * model.height / height;
+    const equal = (actual, expected, description) => assert(Math.abs(actual-expected)<1e-7,description);
+    equal(tempTop-separator.rect.y-separator.rect.height,halfMargin,'4 pt between the horizontal divider and temperature');
+    equal(rainTop-reading.rect.y-reading.rect.height,halfMargin,'4 pt between temperature and the start of rain');
+    equal(ruler[0].rect.y-(ticksTop+hourTicks[0].rect.height),halfMargin,'4 pt between the tick marks and hour numbers');
+    const midnightLayer = model.image.ops.find(op=>op.image?.dayBoundaryOverlay);
+    const midnightMark = flatten(midnightLayer.image).find(op=>op.type==='fillRect');
+    equal(midnightMark.rect.y,rainTop,'The midnight line starts below the same 4 pt gap');
+    equal(ticksTop-(badgesLayer.rect.y+midnightMark.rect.y+midnightMark.rect.height),halfMargin,
+      'The midnight line stops 4 pt before the ruler');
+
+    const rainVolumes = new Map([[+at(18,16),.7],[+at(18,17),4],[+at(18,18),10],[+at(18,19),4]]);
+    const stormHours = hours.map(hour=>({...hour,rainMM:rainVolumes.get(hour.timestamp)??0,
+      rainChance:rainVolumes.has(hour.timestamp)?90:0,headerRainChance:rainVolumes.has(hour.timestamp)?90:0,
+      ...(hour.timestamp===+at(18,19)?{rainIntervals:[{
+        timestamp:+at(18,18),coveredMinutes:15,rainMM:2,rainRate:8,hasRain:true,
+      }]}:{})}));
+    const rainModel = await run(at(17,22,29),stormHours);
+    const rainOps = flatten(rainModel.image).filter(rainInForecast);
+    const step = (readingsX(number(ops,16))-readingsX(hourNow))/2;
+    const availableRain = ticksTop-badgesLayer.rect.y-rainTop;
+    for (const [i,amount] of [.7,4,10,5].entries()) {
+      const pointX = readingsX(hourNow)+(1.5+i)*step;
+      const drops = rainOps.filter(op=>Math.abs(centerX(op)-pointX)<1e-7);
+      assert(drops.length>0,'The hourly rain is centered between the corresponding ticks');
+      const height = Math.max(...drops.map(op=>op.rect.y+op.rect.height))-rainTop;
+      equal(height,availableRain*amount/10,'Hourly volume maps to the available rain height');
+    }
     const eventBars=ops.filter(op=>op.type==='translucentChart'&&op.rect.y<reminder.rect.y);
     const midnight=number(ops,0);
     assert(eventBars.some(op=>op.rect.x+op.rect.width<readingsX(midnight)) &&
@@ -225,6 +272,7 @@ async function main() {
       if (width===364) {
         fs.writeFileSync(path.join(out,'Calendar-Timeline-4x2-3x.png'),bitmap.toBuffer('image/png'));
         fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),paint(crowded.image).toBuffer('image/png'));
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-chuva-intensa-4x2-3x.png'),paint(rainModel.image).toBuffer('image/png'));
         fs.writeFileSync(path.join(out,'Calendar-Timeline-hora-seguinte-4x2-3x.png'),paint(advanced.image).toBuffer('image/png'));
       }
     }

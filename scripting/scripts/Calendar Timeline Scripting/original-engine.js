@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.5";
+const WIDGET_BUILD_VERSION = "2026.12.17.6";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -206,10 +206,9 @@ const ASSETS_VERTICAL_INSET_PT = 8;
 const MEDIUM_WEEK_RAIN_MARK_TOP = 73;
 const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
 const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
-const MEDIUM_FORECAST_TEMPERATURE_INSET = 3;
-const MEDIUM_FORECAST_RAIN_OFFSET = 21;
-const MEDIUM_FORECAST_RAIN_MAX_HEIGHT = 25;
-const MEDIUM_HOUR_TICK_OFFSET = 9;
+const MEDIUM_FORECAST_TEMPERATURE_SIZE = 17;
+const MEDIUM_HOUR_TICK_HEIGHT = 5;
+const MEDIUM_HOUR_LABEL_SIZE = 17;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
@@ -3223,7 +3222,7 @@ function groupBirthdayItems(items) {
   }
 
   for (const group of grouped.values()) {
-    if (rollingToday) applyAllDayEventCarryover(group, now);
+    if (rollingToday && !mediumForecastLayout) applyAllDayEventCarryover(group, now);
     group.color = "#FFFFFF";
     group.birthdayItems.sort((first, second) =>
       String(first.title ?? "").localeCompare(
@@ -3292,6 +3291,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       item.start < windowEnd
   );
   const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
+  const reservedBirthdays = mediumForecastLayout ? groupedRelevant.filter(isBirthdayGroup) : [];
   const byTime = (a, b) =>
     a.start.getTime() - b.start.getTime() ||
     a.end.getTime() - b.end.getTime();
@@ -3385,6 +3385,9 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
 
     const rowCanAccept = (item, row) => {
       if (row < 0 || row >= dayLimit) return false;
+      // An overnight chart also respects a birthday already reserved for tomorrow.
+      if (row === dayLimit - 1 && !isBirthdayGroup(item) && reservedBirthdays.some(birthday =>
+        itemsOverlap(item, birthday) && !syntheticContinuation(item, birthday.start))) return false;
 
       const relevantExisting = rows[row].filter((existing) =>
         !syntheticContinuation(existing.continuationSource, dayStart) &&
@@ -3495,7 +3498,9 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       return availableRow;
     };
 
-    const timedRowLimit = dayLimit;
+    const birthdays = dayItems.filter(isBirthdayGroup);
+    if (mediumForecastLayout) birthdays.forEach(item => placeItem(item, [dayLimit - 1]));
+    const timedRowLimit = dayLimit - (mediumForecastLayout && birthdays.length ? 1 : 0);
 
     // Eventos com horário sempre ocupam as linhas superiores, antes de
     // qualquer lembrete do mesmo dia.
@@ -3564,13 +3569,11 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     // entre os demais tipos), depois eventos de dia inteiro.
     // Não use uma lacuna acima de um compromisso com horário, inclusive
     // quando a continuação da véspera ocupa uma linha intermediária.
-    const lowerRows = Array.from({ length: dayLimit }, (_, row) => row)
+    const lowerRows = Array.from({ length: timedRowLimit }, (_, row) => row)
       .filter(row => row > highestEventRow);
     holidayItems.forEach((item) => placeItem(item, lowerRows));
     bottomItems.forEach((item) => placeItem(item, lowerRows));
-    // A birthday group is considered after every other chart, and it only
-    // fits in the bottom lane. Never steal an earlier lane or evict a chart.
-    dayItems.filter(isBirthdayGroup).forEach(item => placeItem(item, [dayLimit - 1]));
+    if (!mediumForecastLayout) birthdays.forEach(item => placeItem(item, [dayLimit - 1]));
     const dayHiddenItems = hidden.filter(item => displayDayKey(item) === dayKey);
     if (!dayHiddenItems.length) continue;
     const categories = timelineOverflowCategories(dayHiddenItems);
@@ -3590,9 +3593,13 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
   }
 
   const badges = overflowMarkers.flatMap(({marker, dayKey}) => {
-    const overlay = timelineOverflowOverlay(
-      marker, placed.filter(item => displayDayKey(item) === dayKey)
-    );
+    const dayCharts = placed.filter(item => displayDayKey(item) === dayKey);
+    const overlay = timelineOverflowOverlay(marker, dayCharts);
+    const birthday = mediumForecastLayout && dayCharts.find(isBirthdayGroup);
+    if (birthday) {
+      const sameRow = overlay.filter(badge => badge.gridRow === birthday.gridRow);
+      if (sameRow.length) birthday.overflowBadgeLeft = Math.min(...sameRow.map(badge => badge.badgeRect.x));
+    }
     return overlay.map(badge => ({...marker, ...badge}));
   });
   return [...placed, ...badges];
@@ -6329,7 +6336,7 @@ function timelineRainChanceAt(sourceHours, timestamp) {
 }
 
 function thermalRainEntries(sourceHours, rangeStart = windowStart.getTime() - WEATHER_QUARTER_MS,
-  rangeEnd = windowEnd.getTime()) {
+  rangeEnd = windowEnd.getTime(), prorateForecast = false) {
   const quarterHourMilliseconds = WEATHER_QUARTER_MS;
   const visibleStart = rangeStart;
   const visibleEnd = rangeEnd;
@@ -6407,10 +6414,13 @@ function thermalRainEntries(sourceHours, rangeStart = windowStart.getTime() - WE
         continue;
       }
 
+      const quarterAmount = prorateForecast
+        ? amount * (Math.min(intervalEnd, timestamp + quarterHourMilliseconds) - timestamp) / (intervalEnd - intervalStart)
+        : amount;
       const existing = rainByQuarter.get(timestamp);
-      if (!existing || amount > existing.amount) {
+      if (!existing || quarterAmount > existing.amount) {
         rainByQuarter.set(timestamp, {
-          amount,
+          amount: quarterAmount,
           timestamp,
           storm,
         });
@@ -7309,22 +7319,34 @@ function timelineBaseChartTop() {
   );
 }
 
+function mediumInteriorGap() {
+  return WIDGET_CONTENT_TOP_MARGIN / 2;
+}
+
+function mediumForecastTemperatureY(seam) {
+  return seam.top - CANVAS.timelineTop + mediumInteriorGap();
+}
+
 function mediumForecastRainY(seam) {
-  return seam.top - CANVAS.timelineTop + MEDIUM_FORECAST_TEMPERATURE_INSET + MEDIUM_FORECAST_RAIN_OFFSET;
+  return mediumForecastTemperatureY(seam) + scaleVertical(MEDIUM_FORECAST_TEMPERATURE_SIZE) + mediumInteriorGap();
 }
 
 function bottomHourLegendTopY() {
   return dayChangeLegendCenterY() - bottomHourLegendTextHeight() / 2;
 }
 
+function mediumHourLabelTopY() {
+  return CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN - CANVAS.timelineTop - scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
+}
+
 function mediumHourTickTopY() {
-  return bottomHourLegendTopY() - MEDIUM_HOUR_TICK_OFFSET;
+  return mediumHourLabelTopY() - mediumInteriorGap() - MEDIUM_HOUR_TICK_HEIGHT;
 }
 
 function timelineChartTop() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
-    if (seam) return mediumForecastRainY(seam) + MEDIUM_FORECAST_RAIN_MAX_HEIGHT + chartToHoursGap();
+    if (seam) return mediumForecastRainY(seam) + chartToHoursGap();
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
   const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();
@@ -7430,12 +7452,12 @@ function drawMediumHourRuler(ctx) {
   for (let at = +windowStart - offset; at < +windowEnd; at += WEATHER_HOUR_MS) {
     if (at < +windowStart || new Date(at).getMinutes() !== 0) continue;
     const x = CANVAS.plotLeft + timelineLegendCenterX(new Date(at));
-    if (x - .7 >= left && x + .7 <= right) ctx.fillRect(new Rect(x - .7, tickY, 1.4, 5));
+    if (x - .7 >= left && x + .7 <= right) ctx.fillRect(new Rect(x - .7, tickY, 1.4, MEDIUM_HOUR_TICK_HEIGHT));
   }
 
   const labelBottom = CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN;
-  const labelHeight = scaleVertical(17);
-  const labelTop = labelBottom - labelHeight;
+  const labelHeight = scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
+  const labelTop = CANVAS.timelineTop + mediumHourLabelTopY();
   const edge = hourLegendVisibleBoundsAtY(labelBottom - CANVAS.timelineTop - .5);
   const safeLeft = Math.max(left, CANVAS.plotLeft + edge.left);
   const safeRight = Math.min(right, CANVAS.plotLeft + edge.right);
@@ -8974,12 +8996,9 @@ function drawMediumHourlyForecast(ctx, weather) {
   if (!seam) return;
   const source = timelineRainSourceHours(weather);
   const readings = new Map(orderedWeatherSamples(source).map(sample => [sample.timestamp, sample.temperature]));
-  const rainY = mediumForecastRainY(seam);
-  const rowY = rainY - MEDIUM_FORECAST_RAIN_OFFSET;
+  const rowY = mediumForecastTemperatureY(seam);
   const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
-  const labelHalfWidth = 23;
-  ctx.setFont(Font.mediumSystemFont(21));
-  ctx.setTextAlignedCenter();
+  const labelHeight = scaleVertical(MEDIUM_FORECAST_TEMPERATURE_SIZE);
   for (const tick of hourTicks()) {
     if (tick < windowStart || tick >= windowEnd || !readings.has(+tick)) continue;
     // Use the same tick and projection as the hour directly below the reading.
@@ -8987,29 +9006,38 @@ function drawMediumHourlyForecast(ctx, weather) {
     const x = tick.getHours() === 0 ? midnightLegendAxis(projected) : projected;
     const temperature = readings.get(+tick);
     const label = String(Math.round(temperature)) + "\u00b0";
-    const halfWidth = Math.min(labelHalfWidth, x - left, right - x);
-    if (halfWidth * 2 < label.length * 11) continue;
+    const width = labelHeight * .82 * (label.length - .42);
+    if (x - width / 2 < left || x + width / 2 > right) continue;
     const shade = temperature >= 27 ? "#F4C58B" : temperature <= 22 ? "#AED8EB" : "#D3DDE7";
-    ctx.setTextColor(new Color(shade));
-    ctx.drawTextInRect(label, new Rect(x - halfWidth, rowY, 2 * halfWidth, 26));
+    ctx.drawForecastTemperature(label, new Rect(x - width / 2, rowY, width, labelHeight), new Color(shade));
   }
+}
 
+function drawMediumHourlyRain(ctx, weather) {
+  const seam = timelineGlassGeometry();
+  if (!seam) return;
+  const rainY = mediumForecastRainY(seam);
+  const available = mediumHourTickTopY() - rainY;
+  if (available <= 0) return;
+  const source = timelineRainSourceHours(weather);
+  const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
   const rainByHour = new Map();
-  for (const rain of thermalRainEntries(source, +windowStart, +windowEnd - 1)) {
-    if (rain.amount < SETTINGS.rainEvidenceMinMM) continue;
+  // Aggregate the complete civil hour even when its edges lie outside the window.
+  const entries = thermalRainEntries(source, +windowStart - WEATHER_HOUR_MS, +windowEnd + WEATHER_HOUR_MS, true);
+  for (const rain of entries) {
     const hour = rain.timestamp - new Date(rain.timestamp).getMinutes() * 60000;
-    if ((rainByHour.get(hour)?.amount ?? 0) < rain.amount) rainByHour.set(hour, rain);
+    rainByHour.set(hour, (rainByHour.get(hour) ?? 0) + rain.amount);
   }
   const colors = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
-  for (const [hour, rain] of rainByHour) {
+  for (const [hour, amount] of rainByHour) {
     const center = hour + WEATHER_HOUR_MS / 2;
-    if (center < +windowStart || center >= +windowEnd) continue;
+    if (amount < SETTINGS.rainEvidenceMinMM || center < +windowStart || center >= +windowEnd) continue;
     const x = timeToX(new Date(center));
     if (x < left || x >= right) continue;
-    const chance = timelineRainChanceAt(source, rain.timestamp);
-    const height = Math.min(MEDIUM_FORECAST_RAIN_MAX_HEIGHT, 5 + 9 * Math.sqrt(rain.amount));
-    const rect = new Rect(x - 1.45, rainY, 2.9, height);
-    fillRoundedRect(ctx, rect, 1.45, new Color(colors[rainChanceBand(chance ?? 40)]));
+    const chance = timelineRainChanceAt(source, center);
+    const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(amount)));
+    fillRoundedRect(ctx, new Rect(x - 1.45, rainY, 2.9, height), 1.45,
+      new Color(colors[rainChanceBand(chance ?? 40)]));
   }
 }
 
@@ -9058,8 +9086,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   ctx.opaque = false;
   ctx.respectScreenScale = false;
 
-  // Primeiro preserva a imagem completa da base, inclusive a transparência
-  // do dia atual. O recorte desfocado é uma camada independente.
+  // Keep the long rain strokes behind the agenda so they never cover its ink.
+  if (mediumForecastLayout) drawMediumHourlyRain(ctx, hourlyWeather);
   ctx.drawImageAtPoint(baseImage, new Point(0, 0));
 
   // Desfoca o contexto visual somente a partir da próxima meia-noite.
@@ -9613,9 +9641,10 @@ function weekdayDividerColor() { return new Color("#FFFFFF",0.26); }
 
 function timelineDayBoundaryBand() {
   if (mediumForecastLayout) {
-    const inset = weekdayDividerInset();
-    const top = timelineChartTop() + inset;
-    const bottom = timelineChartBottom() - inset;
+    const seam = timelineGlassGeometry();
+    if (!seam) return {top:0, bottom:0, length:0};
+    const top = mediumForecastRainY(seam);
+    const bottom = mediumHourTickTopY() - mediumInteriorGap();
     return {top, bottom, length: bottom - top};
   }
   // Center within the visible gap, not the chart lane boundaries.
@@ -12145,10 +12174,13 @@ function timelineOverflowOverlay(marker, charts) {
       const baseFont = scaleFontSize(item.layoutRows === 5 ? 27 : 26);
       const labelWidth = Math.max(...marker.categories.map(badge =>
         estimatedTextWidth(badge.title, baseFont) * 1.08));
-      const available = (limitRight - limitLeft - (count - 1) * badgeGap) / count;
+      const birthdayWidth = mediumForecastLayout && isBirthdayGroup(item)
+        ? Math.min(scaleVertical(110), (visibleRight - visibleLeft) * .6) + badgeGap : 0;
+      const badgeSpace = limitRight - (birthdayWidth ? visibleLeft + birthdayWidth : limitLeft);
+      const available = (badgeSpace - (count - 1) * badgeGap) / count;
       // Stack only when the horizontal group would disappear at midnight.
       const stack = count > 1 && available < labelWidth * 0.48 + 2 * pad;
-      const width = Math.min(Math.ceil(labelWidth + 2 * pad), stack ? limitRight - limitLeft : available);
+      const width = Math.min(Math.ceil(labelWidth + 2 * pad), stack ? badgeSpace : available);
       if (width <= 2 * pad) continue;
       const badgeHeight = stack ? (height - (count - 1)) / count : height;
       const fontSize = Math.min(baseFont, baseFont * (width - 2 * pad) / labelWidth, badgeHeight);
@@ -12382,9 +12414,11 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
   const dayEndX = timeToX(item.end);
   const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
   const title = visibleTimelineChartTitle(birthdayChartTitle(item).toLocaleUpperCase("pt-BR"));
+  const badgeLimit = mediumForecastLayout && Number.isFinite(item.overflowBadgeLeft)
+    ? item.overflowBadgeLeft - scaleVertical(3) : Infinity;
   for (const segment of timelineItemBarSegmentsForDisplay(item)) {
     const left = Math.max(bounds.left, segment.x);
-    const right = Math.min(bounds.right, segment.x + segment.width, dayEndX);
+    const right = Math.min(bounds.right, segment.x + segment.width, dayEndX, badgeLimit);
     const width = right - left;
     if (width <= 0) continue;
     const rect = new Rect(left, y, width, height);
@@ -12403,11 +12437,12 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
       textLeft=cake.x+cake.width+scaleVertical(7);
     }
     const available=right-textLeft-inset;
-    if (available > 0) ctx.drawBirthdayTitle(
-      title, new Rect(textLeft, y + scaleVertical(2), available, height - scaleVertical(4)),
-      font, right - Math.min(scaleVertical(3), width / 4),
-      timelineTitleCollisionLimit(titleObstacles,item,textLeft,y+scaleVertical(2),height-scaleVertical(4))
-    );
+    if (available > 0) {
+      const titleRect = new Rect(textLeft, y + scaleVertical(2), available, height - scaleVertical(4));
+      const collision = timelineTitleCollisionLimit(titleObstacles, item, textLeft, titleRect.y, titleRect.height);
+      const limit = Number.isFinite(badgeLimit) ? Math.min(badgeLimit, collision ?? Infinity) : collision;
+      ctx.drawBirthdayTitle(title, titleRect, font, right - Math.min(scaleVertical(3), width / 4), limit);
+    }
   }
 }
 
