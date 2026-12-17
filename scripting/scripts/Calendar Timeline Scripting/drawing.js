@@ -127,6 +127,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
+    else if(op.type==='mediumTimelineTemperatures')replayMediumTimelineTemperatures(ctx,op);
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
@@ -369,6 +370,8 @@ function replayMediumWeather(ctx,op){
   const obstacles=agenda?replayMediumAgenda(ctx,agenda):[];
   for(const {x,y,value,maximum,left,right} of lineMarks){
     const color=maximum?'#FFD094':'#9FDFFF';
+    drawMediumTemperaturePoint(ctx,x,y,color);
+    if(!weekly)continue;
     let best={px:x,py:y+(maximum?1:-1)*11,size:19,score:Infinity};
     ctx.textBaseline='alphabetic';
     for(const size of [19,18]){
@@ -389,10 +392,47 @@ function replayMediumWeather(ctx,op){
         if(score<best.score)best={px,py,size,score};
       }
     }
-    ctx.beginPath();ctx.arc(x,y,3.3,0,Math.PI*2);ctx.fillStyle='#1B2228';ctx.fill();
-    ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',best.size));
     centerCanvasInk(ctx,value,best.px,best.py,color,true);
+  }
+  ctx.restore();
+}
+
+function drawMediumTemperaturePoint(ctx,x,y,color){
+  ctx.beginPath();ctx.arc(x,y,3.3,0,Math.PI*2);ctx.fillStyle='#1B2228';ctx.fill();
+  ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+}
+
+function replayMediumTimelineTemperatures(ctx,{rect,lineMarks,obstacles}){
+  ctx.save();
+  const blocks=[...obstacles];
+  for(const {x,y,value,maximum} of lineMarks){
+    let best;
+    for(const size of [22,19,17]){
+      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
+      const ink=ctx.measureText(value);
+      const halfWidth=ink.width/2+2;
+      const halfHeight=((ink.actualBoundingBoxAscent??size*.72)+(ink.actualBoundingBoxDescent??size*.08))/2+1.5;
+      const left=rect.x+halfWidth, right=rect.x+rect.width-halfWidth;
+      const top=rect.y+halfHeight, bottom=rect.y+rect.height-halfHeight;
+      const preferredY=y+(maximum?1:-1)*(halfHeight+3);
+      for(const offset of [0,-10,10,-22,22]){
+        const px=Math.max(left,Math.min(right,x+offset));
+        const occupied=blocks.filter(block=>block.left<px+halfWidth&&block.right>px-halfWidth);
+        const positions=[preferredY,...occupied.flatMap(block=>[block.top-halfHeight,block.bottom+halfHeight])];
+        for(const position of positions){
+          const py=Math.max(top,Math.min(bottom,position));
+          if(occupied.some(block=>block.top<py+halfHeight&&block.bottom>py-halfHeight))continue;
+          const score=Math.abs(py-preferredY)+Math.abs(px-x)*.75+(22-size)*2;
+          if(!best||score<best.score)best={px,py,size,halfWidth,halfHeight,score};
+        }
+      }
+    }
+    if(!best)continue;
+    const {px,py,size,halfWidth,halfHeight}=best;
+    blocks.push({left:px-halfWidth,right:px+halfWidth,top:py-halfHeight,bottom:py+halfHeight});
+    ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
+    centerCanvasInk(ctx,value,px,py,maximum?'#FFD094':'#9FDFFF',true);
   }
   ctx.restore();
 }

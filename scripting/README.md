@@ -1,3 +1,7 @@
+## Scripting 0.3.210 — mínima e máxima na timeline do 4×2
+
+A curva da timeline marca a mínima e a máxima da janela móvel de 24 horas. Os valores usam a série horária e interpolam as bordas quando há previsão suficiente. Os rótulos procuram espaço perto dos respectivos pontos sem cobrir a agenda ou a régua.
+
 ## Scripting 0.3.209 — clima e agenda nos quadros do 4×2
 
 Os dias têm cápsulas de contorno branco e uma faixa climática mais alta. A curva horária é contínua entre dias, com as mínimas acima e as máximas abaixo. As barras opacas de chance de chuva descem a partir da altura da máxima. A agenda semanal tem uma linha de eventos e outra de lembretes, centradas no meio da faixa térmica da semana. Os nomes dos itens ficam na timeline.

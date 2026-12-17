@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.11";
+const WIDGET_BUILD_VERSION = "2026.12.17.12";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3957,7 +3957,7 @@ async function renderWidget(items, loadError) {
   }
   drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
-  if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower);
+  const timelineWeather = mediumForecastLayout && lowerClip ? drawMediumTimelineWeather(lower) : null;
 
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
@@ -3993,6 +3993,9 @@ async function renderWidget(items, loadError) {
     contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
   }
 
+  if (timelineWeather?.lineMarks.length) {
+    drawMediumTimelineTemperatureLabels(contentCtx, timelineWeather, timeline.foreground, badges);
+  }
   if (mediumForecastLayout) drawMediumHourRuler(contentCtx);
 
   // The change-of-day line keeps its geometry, but is composited last,
@@ -4888,13 +4891,17 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const daylight = [];
   const rainGuides = [];
   const hours = hourlyWeather?.hours ?? [];
-  const lineMarks = weekly ? extrema.flatMap((day,index)=>{
-    if (!day) return [];
-    const points = day.minimum===day.maximum ? [day.maximum] : [day.minimum,day.maximum];
-    return points.map(sample=>({x:xAt(sample.timestamp),y:yAt(sample.temperature),
-      value:Math.round(sample.temperature)+'°',maximum:sample===day.maximum,
-      left:xAt(days[index]),right:xAt(days[index+1])}));
-  }) : [];
+  const marksForRange = (points,left,right)=>{
+    if (!points.length) return [];
+    const minimum = points.reduce((a,b)=>a.temperature<=b.temperature?a:b);
+    const maximum = points.reduce((a,b)=>a.temperature>=b.temperature?a:b);
+    const extremes = minimum.temperature===maximum.temperature ? [maximum] : [minimum,maximum];
+    return extremes.map(sample=>({x:xAt(sample.timestamp),y:yAt(sample.temperature),
+      value:Math.round(sample.temperature)+'°',maximum:sample===maximum,left,right}));
+  };
+  const lineMarks = weekly ? extrema.flatMap((day,index)=>day
+    ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
+    : marksForRange(display,xAt(from),xAt(to));
   const rainHeight = (bottom-top) * (weekly ? .31 : .26);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
@@ -4986,6 +4993,30 @@ function drawMediumTimelineWeather(ctx) {
     CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   ctx.op('mediumWeather',{...graph,weekly:false});
+  return graph;
+}
+
+function drawMediumTimelineTemperatureLabels(ctx, graph, foreground, badges) {
+  const seam = timelineGlassGeometry();
+  const left = Math.max(seam.left,graph.rect.x);
+  const right = Math.min(seam.right,graph.rect.x+graph.rect.width);
+  const bottom = graph.rect.y+graph.rect.height;
+  const midnight = CANVAS.plotLeft + timeToX(addDays(startOfDay(windowStart),1));
+  const obstacles = renderedChartRects.map(({x,y,width,height})=>({
+    left:x,right:x+width,top:y,bottom:y+height,
+  }));
+  const birthdayRects = foreground.ops.filter(op=>op.role==='birthday-chart').map(op=>op.rect);
+  const overlays = [...birthdayRects,...badges.map(badge=>badge.badgeRect)];
+  for (const {x,y,width,height} of overlays) {
+    obstacles.push({left:CANVAS.plotLeft+x,right:CANVAS.plotLeft+x+width,
+      top:CANVAS.timelineTop+y,bottom:CANVAS.timelineTop+y+height});
+  }
+  const dividerHalf = weekdayDividerWidth()/2;
+  obstacles.push({left:midnight-dividerHalf,right:midnight+dividerHalf,top:graph.rect.y,bottom});
+  ctx.op('mediumTimelineTemperatures',{
+    rect:new Rect(left,seam.top,right-left,bottom-seam.top),
+    lineMarks:graph.lineMarks,obstacles,
+  });
 }
 
 function currentDayFrameMetrics() {

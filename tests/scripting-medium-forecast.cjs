@@ -117,6 +117,20 @@ async function main() {
   });
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
+  const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
+  function paintLabels(labelOp) {
+    const ctx=canvas.createCanvas(1,1).getContext('2d');
+    const texts=[];
+    const fillText=ctx.fillText.bind(ctx);
+    ctx.fillText=(text,x,y)=>{
+      const ink=ctx.measureText(text);
+      texts.push({text,left:x-ink.width/2,right:x+ink.width/2,
+        top:y-ink.actualBoundingBoxAscent,bottom:y+ink.actualBoundingBoxDescent});
+      fillText(text,x,y);
+    };
+    d.replay(ctx,[labelOp],1,1,1,1,()=>null);
+    return texts;
+  }
   for (const [width,height] of [[329,155],[364,170],[402,186]]) {
     const run = (date,readings=forecast,entries=crowdedItems)=>render(host,options(date,entries,{
       displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},
@@ -128,7 +142,28 @@ async function main() {
     assert.equal(weekly.curve.filter(point=>point.move).length,1,'A complete week crosses its six boundaries continuously');
     assert.equal(weekly.lineMarks.filter(point=>point.maximum).length,7);
     assert.equal(weekly.lineMarks.filter(point=>!point.maximum).length,7);
-    assert(timeline.curve.length>=24 && timeline.lineMarks.length===0);
+    assert(timeline.curve.length>=24);
+    assert.deepEqual(timeline.lineMarks.map(({value,maximum})=>[value,maximum]),[['21°',false],['30°',true]]);
+    for (const mark of timeline.lineMarks) {
+      assert(timeline.curve.some(({x,y})=>x===mark.x&&y===mark.y),'Each label marks a point on the visible curve');
+    }
+    const labelOp=timelineLabels(ops);
+    assert.equal(labelOp.lineMarks,timeline.lineMarks);
+    assert.equal(ops.filter(op=>op.type==='mediumTimelineTemperatures').length,1);
+    const birthdays=ops.filter(op=>op.role==='birthday-chart');
+    assert.equal(birthdays.length,2);
+    for(const {rect} of birthdays){
+      assert(labelOp.obstacles.some(block=>block.left===model.hourLegend.x+rect.x&&
+        Math.abs(block.right-block.left-rect.width)<1e-7&&Math.abs(block.bottom-block.top-rect.height)<1e-7));
+    }
+    const paintedLabels=paintLabels(labelOp);
+    assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
+    for(const ink of paintedLabels){
+      assert(ink.left>=labelOp.rect.x&&ink.right<=labelOp.rect.x+labelOp.rect.width);
+      assert(ink.top>=labelOp.rect.y&&ink.bottom<=labelOp.rect.y+labelOp.rect.height);
+      assert(!labelOp.obstacles.some(block=>block.left<ink.right&&block.right>ink.left&&
+        block.top<ink.bottom&&block.bottom>ink.top),'Temperature ink leaves chart and midnight bounds clear');
+    }
     assert(timeline.bars.length>6 && weekly.bars.length>timeline.bars.length);
     assert(timeline.bars.every(bar=>bar.height>0 && bar.y>=timeline.rect.y && bar.y+bar.height<=timeline.rect.y+timeline.rect.height+1e-7));
     const allSun=ops.filter(op=>op.type==='mediumDaylight');
@@ -141,6 +176,7 @@ async function main() {
     assert(!allSun[1].bands.some(band=>band.left<midnight&&band.right>midnight));
     assert(ops.indexOf(allSun[1])<ops.indexOf(timeline));
     assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'),'Weather is behind the event cards');
+    assert(ops.indexOf(labelOp)>ops.findIndex(op=>op.type==='translucentChart'),'The new labels are above the agenda');
     assert.equal(ops.filter(op=>op.type==='weekdayCapsule').length,7);
     const dateInk=title=>ops.find(op=>op.type==='weekdayCapsule'&&op.title===title);
     assert.equal(dateInk('QUI 17').color.alpha,1);
@@ -158,16 +194,17 @@ async function main() {
     const rulerMarks=model.image.ops.filter(op=>op.type==='fillRect'&&
       ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
     assert(rulerMarks.length>20&&rulerMarks.every(op=>op.rect.y>400),'Only the bottom ruler is drawn');
-    assert.equal(ops.filter(op=>op.role==='birthday-chart').length,2);
     const next=await run(at(17,15,7));
     assert(lens(next).rect.x>lens(model).rect.x);
     assert(centerX(number(flatten(next.image),18))<centerX(number(ops,18)));
+    assert(timelineLabels(flatten(next.image)).lineMarks.every((mark,i)=>mark.x<timeline.lineMarks[i].x));
     const missing=await run(at(17,15,6),forecast.filter(hour=>hour.timestamp<+at(16,12)||hour.timestamp>+at(16,18)));
     assert(weather(flatten(missing.image),true).curve.filter(point=>point.move).length>=2);
     const noWeather=await run(at(17,15,6),[]);
     assert.equal(weather(flatten(noWeather.image),true).curve.length,0);
     assert.equal(weather(flatten(noWeather.image),true).bars.length,0);
     assert.equal(flatten(noWeather.image).filter(op=>op.type==='weekdayCapsule').length,7);
+    assert(!timelineLabels(flatten(noWeather.image)));
     const bitmap=paint(model.image);
     if(out){
       const native=canvas.createCanvas(width,height);
@@ -203,6 +240,16 @@ async function main() {
   assert.equal(liveWeek.agenda.reminders.length,1,'An earlier reminder stays visible on its due day');
   assert(liveWeek.agenda.events[0].right<liveWeek.agenda.reminders[0].x);
 
+  const edges=await render(host,options(at(17,15,6),[],{
+    displaySize:atSize(364,170),hourlyWeather:{daily:{},hours:[
+      [at(17,15),10],[at(17,16),20],[at(18,15),30],[at(18,16),100],
+    ].map(([timestamp,temperature])=>({timestamp:+timestamp,temperature}))},
+  }));
+  const edgeWeather=weather(flatten(edges.image),false);
+  assert.deepEqual(edgeWeather.lineMarks.map(mark=>mark.value),['11°','37°']);
+  assert.equal(edgeWeather.lineMarks[0].x,edgeWeather.curve[0].x);
+  assert.equal(edgeWeather.lineMarks[1].x,edgeWeather.curve.at(-1).x);
+
   process.env.TZ = 'America/New_York';
   const spring=new Date(2026,2,8,0,30);
   const acrossClockJump=await render(host,options(spring,[],{
@@ -213,6 +260,7 @@ async function main() {
   const springOps=flatten(acrossClockJump.image);
   const upper=weather(springOps,true);
   assert(upper.curve.every(point=>Number.isFinite(point.x)&&Number.isFinite(point.y)));
+  assert.deepEqual(timelineLabels(springOps).lineMarks.map(mark=>mark.value),['20°']);
   assert(!number(springOps,2));
   assert(!number(springOps,3));
   assert(number(springOps,4));
