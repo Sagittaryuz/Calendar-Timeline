@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.9";
+const WIDGET_BUILD_VERSION = "2026.12.17.10";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -208,6 +208,7 @@ const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
 const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
 const MEDIUM_FORECAST_TEMPERATURE_SIZE = 17;
 const MEDIUM_RAIN_INTERVAL_MS = 10 * 60 * 1000;
+const MEDIUM_RAIN_BAR_WIDTH = 2.45;
 const MEDIUM_RAIN_CHANCE_SHADES = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 17;
@@ -4791,6 +4792,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
   const week = weekHeaderStyle();
   const step = (week.weekFrameRight - week.weekFrameLeft) / count;
   const top = firstCard.y;
+  const todayStart = startOfDay(now);
   const label = (value, font, color, x, y, width) => {
     ctx.setFont(font);
     ctx.setTextColor(color);
@@ -4802,14 +4804,15 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
     const fields = weekHeaderFields(date);
     const left = week.weekFrameLeft + index * step;
     const center = left + step / 2;
-    const today = dateKey(date) === dateKey(now);
+    const today = +date === +todayStart;
     if (index > 0) {
       ctx.setFillColor(new Color("#C2C8D1", .19));
       ctx.fillRect(new Rect(left, top, 1.4, Math.min(93, firstCard.height - 5)));
     }
     const title = fields.headline.replace(/^SAB /u, "SÁB ");
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
-    const color = today ? Color.white() : titleWeekdayColor(date, holidayDates);
+    const dayColor = today ? Color.white() : titleWeekdayColor(date, holidayDates);
+    const color = date < todayStart ? new Color(dayColor.hex, .76) : dayColor;
     label(title, font, color, left + 1, top + 1, step - 2);
     label(fields.minimum, Font.mediumSystemFont(23), new Color("#BECFDF"), center - 49, top + 36, 49);
     label(fields.maximum, Font.mediumSystemFont(23), new Color("#FFC56D"), center, top + 36, 49);
@@ -9048,6 +9051,7 @@ function drawMediumHourlyRain(ctx, weather) {
   const source = timelineRainSourceHours(weather);
   const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
   const rainByInterval = new Map();
+  const radius = MEDIUM_RAIN_BAR_WIDTH / 2;
   // Keep full bins at the edges and preserve the volume when a radar quarter
   // spans two ten-minute intervals.
   const step = MEDIUM_RAIN_INTERVAL_MS;
@@ -9069,7 +9073,7 @@ function drawMediumHourlyRain(ctx, weather) {
     if (x < left || x >= right) continue;
     const chance = timelineRainChanceAt(source, center);
     const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(hourlyRate)));
-    fillRoundedRect(ctx, new Rect(x - 1.45, rainY, 2.9, height), 1.45,
+    fillRoundedRect(ctx, new Rect(x - radius, rainY, MEDIUM_RAIN_BAR_WIDTH, height), radius,
       mediumRainChanceColor(chance, true));
   }
 }
@@ -12178,12 +12182,20 @@ function timelineOverflowCategories(items) {
   return badges;
 }
 
+function timelineOverflowBadgeGap() {
+  return scaleVertical(mediumForecastLayout ? 6 : 3);
+}
+
+function timelineOverflowBadgePadding() {
+  return scaleVertical(mediumForecastLayout ? 1.5 : 3);
+}
+
 function timelineOverflowOverlay(marker, charts) {
   const gap = timelineDayBoundaryGap();
   const dayLeft = timeToX(marker.overflowDayStart) + gap;
   const dayRight = timeToX(marker.overflowDayEnd) - gap;
-  const badgeGap = scaleVertical(3);
-  const pad = scaleVertical(3);
+  const badgeGap = timelineOverflowBadgeGap();
+  const pad = timelineOverflowBadgePadding();
   const count = marker.categories.length;
   let best = [];
   let lastVisibleRow = -1;
@@ -12247,7 +12259,7 @@ function drawTimelineOverflowBadgeSurface(ctx, item) {
 function drawTimelineOverflowBadgeText(ctx, item) {
   const rect = item.badgeRect;
   const birthday = item.category === "A";
-  const pad = scaleVertical(3);
+  const pad = timelineOverflowBadgePadding();
   const insetY = scaleVertical(2);
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
@@ -12449,7 +12461,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
   const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
   const title = visibleTimelineChartTitle(birthdayChartTitle(item).toLocaleUpperCase("pt-BR"));
   const badgeLimit = mediumForecastLayout && Number.isFinite(item.overflowBadgeLeft)
-    ? item.overflowBadgeLeft - scaleVertical(3) : Infinity;
+    ? item.overflowBadgeLeft - timelineOverflowBadgeGap() : Infinity;
   for (const segment of timelineItemBarSegmentsForDisplay(item)) {
     const left = Math.max(bounds.left, segment.x);
     const right = Math.min(bounds.right, segment.x + segment.width, dayEndX, badgeLimit);

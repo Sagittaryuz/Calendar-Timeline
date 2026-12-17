@@ -8,7 +8,7 @@ process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
 const centerX = op => op.rect.x + op.rect.width / 2;
 const isReading = op => op.type === 'forecastTemperature';
-const rainInForecast = op => op.type === 'fillEllipse' && op.rect.width === 2.9 &&
+const rainInForecast = op => op.type === 'fillEllipse' && op.rect.width === 2.45 &&
   ['484E57','618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
 const lens = model => flatten(model.image).find(op => op.type === 'titleGlass');
 const number = (ops,hour) => ops.find(op=>op.type==='hourRulerNumber'&&op.text===String(hour));
@@ -162,6 +162,13 @@ async function main() {
     assert(birthdays.every(({rect})=>Math.abs(rect.y + rect.height/2 - fifthRowCenter)<1e-7));
     assert(badgeSurfaces.every(({rect})=>rect.x>birthdays[0].rect.x+birthdays[0].rect.width),
       'The birthday surface and its +N badges stay side by side');
+    const [firstBadge,secondBadge]=badgeSurfaces.map(op=>op.rect).sort((a,b)=>a.x-b.x);
+    const badgeGap=secondBadge.x-firstBadge.x-firstBadge.width;
+    assert(badgeGap>=5 && Math.abs(firstBadge.x-birthdays[0].rect.x-birthdays[0].rect.width-badgeGap)<1e-7,
+      'The birthday and counters have the same clearance as adjacent counters');
+    assert([firstBadge,secondBadge].every(rect=>Math.abs(rect.y-birthdays[0].rect.y)<1e-7 &&
+      Math.abs(rect.height-birthdays[0].rect.height)<1e-7),
+      'The counters and birthday share their vertical center');
     const regularEvents = chartSurfaces.filter(op=>op.type==='translucentChart');
     assert(regularEvents.length>0 && regularEvents.every(op=>op.satin),'Regular events keep a colored satin fill');
     const crowdedBitmap = paint(crowded.image);
@@ -219,6 +226,10 @@ async function main() {
     assert(!ops.some(op=>op.type==='astroTemperature'||op.type==='header'),'Medium canvas has the compact forecast instead of repeating icons');
     assert(ops.some(op=>op.type==='text'&&op.text==='QUI 17'&&op.state.font.name==='AvenirNext-DemiBold'));
     assert(ops.some(op=>op.type==='text'&&op.text==='SEX 18'&&op.state.font.name!=='AvenirNext-DemiBold'));
+    const weekdayInk=text=>ops.find(op=>op.type==='text'&&op.text===text).state.text;
+    assert(weekdayInk('QUA 16').alpha<weekdayInk('SEX 18').alpha);
+    assert.equal(weekdayInk('QUI 17').alpha,1);
+    assert.equal(weekdayInk('SEX 18').alpha,1);
     assert(flatten(nextDate.image).some(op=>op.type==='text'&&op.text==='SEX 18'&&op.state.font.name==='AvenirNext-DemiBold'));
 
     for (const [h,t] of [[0,20],[8,24],[14,29],[22,22]]) {

@@ -1,3 +1,7 @@
+## Scripting 0.3.208 — acabamento da agenda do 4×2
+
+Os traços de chuva na timeline passam de 2,9 para 2,45 px no canvas, com as mesmas posições, alturas e cores. Os contadores +N ganham a mesma folga entre si e em relação ao cartão de aniversário. Os nomes dos dias anteriores a hoje ficam mais suaves no cabeçalho semanal.
+
 ## Scripting 0.3.207 — números a cada duas horas
 
 Na janela de 24 horas do 4×2, a legenda inferior mostra os números das horas pares, de 0 a 22. A régua continua com marcas a cada hora e com a meia-noite em destaque.
