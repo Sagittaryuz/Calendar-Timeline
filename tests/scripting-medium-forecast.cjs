@@ -1,0 +1,168 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const canvas = require('@napi-rs/canvas');
+const {fixture,compile,raw,flatten} = require('./scripting-rolling.cjs');
+
+process.env.TZ = 'America/Sao_Paulo';
+const render = compile(raw);
+const centerX = op => op.rect.x + op.rect.width / 2;
+const isReading = op => op.type === 'text' && op.rect && op.state.font.size === 21 && /^-?\d+°$/.test(op.text);
+const rainInForecast = op => op.type === 'fillEllipse' &&
+  ['618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
+const lens = model => flatten(model.image).find(op => op.type === 'titleGlass');
+const number = (ops,hour) => ops.find(op=>op.type==='text'&&op.text===String(hour)&&
+  (hour!==0||op.state.text.hex==='F7F9FD'));
+const readAt = (ops, position, tolerance = 1e-6) =>
+  ops.filter(isReading).find(op => Math.abs(centerX(op)-position)<tolerance);
+
+async function main() {
+  const {d,host,options}=await fixture();
+  const {sharedBackground}=await import('../scripting/scripts/Calendar%20Timeline%20Scripting/shared-background.js');
+  const background=await canvas.loadImage(Buffer.from(sharedBackground,'base64'));
+  host.loadWidgetBackdrop=()=>({native:background,size:{width:background.width,height:background.height}});
+  host.DrawContext=class extends d.DrawContext{
+    makeRaster(crop){
+      const native=canvas.createCanvas(crop.width,crop.height);
+      native.getContext('2d').putImageData(new canvas.ImageData(
+        new Uint8ClampedArray(crop.pixels),crop.width,crop.height),0,0);
+      return {native,size:{width:crop.width,height:crop.height}};
+    }
+  };
+
+  function paint(image) {
+    const {width,height}=image.size;
+    const output=canvas.createCanvas(Math.ceil(width),Math.ceil(height)), ctx=output.getContext('2d');
+    const bridge=new Proxy(ctx,{
+      set(o,k,v){
+        o[k]=k==='font'&&typeof v!=='string'?(typeof v==='number'?v+'px sans-serif':
+          (/Bold|Heavy/.test(v.name)?'bold ':'')+v.size+'px '+(/Menlo/.test(v.name)?'monospace':'sans-serif')):v;
+        return true;
+      },
+      get(o,k){
+        if(k==='drawImage')return (source,...args)=>o.drawImage(source.image??source,...args);
+        return typeof o[k]==='function'?o[k].bind(o):o[k];
+      },
+    });
+    for(const part of d.segments(image)){
+      if(part.type==='canvas')
+        d.replay(bridge,part.ops.filter(o=>o.type!=='weekdayDividers'),width,height,width,height,()=>null);
+      else ctx.drawImage(paint(part.image),part.rect.x,part.rect.y,part.rect.width,part.rect.height);
+    }
+    if(image.outerClip){
+      ctx.globalCompositeOperation='destination-in';
+      ctx.beginPath();
+      for(const [method,...args] of image.outerClip)ctx[method](...args);
+      ctx.fillStyle='#FFFFFE';ctx.fill();
+    }
+    if(image.blurRadius){
+      const blur=canvas.createCanvas(output.width,output.height),target=blur.getContext('2d');
+      target.filter='blur('+image.blurRadius+'px)';target.drawImage(output,0,0);
+      return blur;
+    }
+    return output;
+  }
+
+  const at=(day,h=0,m=0)=>new Date(2026,11,day,h,m);
+  const event=(id,title,start,end,color,other={})=>({kind:'event',identifier:id,title,start,end,color,isAllDay:false,...other});
+  const items=[
+    event('projeto','Jornada de projeto',at(17,22),at(18,9),'#D46C64'),
+    event('reuniao','Reunião de amanhã',at(18,14),at(18,19),'#5DB392'),
+    event('cobertura','Conferir a cobertura',at(17,18),at(18),'#FDA857',{kind:'reminder'}),
+  ];
+  const dayTemps=[[20,31],[22,31],[20,30],[21,28],[20,29],[21,30],[22,30]];
+  const daily=Object.fromEntries(dayTemps.map(([minimum,maximum],i)=>[
+    '2026-12-'+(13+i),{minimum,maximum,symbol:'d0',dailyRainChance:i>1?80:0},
+  ]));
+  const hours=Array.from({length:169},(_,i)=>{
+    const h=i%24,day=Math.floor(i/24),wet=day>=2&&(h>=19&&h<=22||day===4&&h>=14&&h<=15);
+    return {timestamp:+at(13)+i*3600000,temperature:24+5*Math.sin((h-8)*Math.PI/12),
+      rainMM:wet?1.3+(h%3)*.6:0,rainChance:wet?80+(h%3)*8:0,headerRainChance:wet?80+(h%3)*8:0,
+      isDay:h>=6&&h<19,symbol:wet?'d22':'d0'};
+  });
+  const out = process.env.CALENDAR_FORECAST_PREVIEW;
+  if (out) fs.mkdirSync(out,{recursive:true});
+  for (const [width,height] of [[329,155],[364,170],[402,186]]) {
+    const size = {width,height,family:'systemMedium'};
+    const run = (date, readings=hours, entries=items) => render(host,options(date,entries,{
+      displaySize:size,astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},
+    }));
+
+    const model = await run(at(17,22,29));
+    const minute = await run(at(17,22,30));
+    const advanced = await run(at(17,23,29));
+    const nextDate = await run(at(18));
+    const ops = flatten(model.image), minuteOps = flatten(minute.image), laterOps = flatten(advanced.image);
+    assert.equal(model.image.ops[1].image.native,background,'Uses the original Ativos image');
+    assert.equal(model.header.length,7);
+    assert.equal(model.windowStart,+at(17,22,29));
+    assert.equal(model.windowEnd-model.windowStart,24*3600000);
+    assert.equal(nextDate.windowStart,+at(18));
+    assert(lens(minute).rect.x>lens(model).rect.x && lens(advanced).rect.x>lens(minute).rect.x);
+    assert(number(ops,0) && number(laterOps,0),'The midnight label remains on the ruler');
+    assert(!ops.some(op=>op.type==='astroTemperature'||op.type==='header'),'Medium canvas has the compact forecast instead of repeating icons');
+    assert(ops.some(op=>op.type==='text'&&op.text==='QUI 17'&&op.state.font.name==='AvenirNext-DemiBold'));
+    assert(ops.some(op=>op.type==='text'&&op.text==='SEX 18'&&op.state.font.name!=='AvenirNext-DemiBold'));
+    assert(flatten(nextDate.image).some(op=>op.type==='text'&&op.text==='SEX 18'&&op.state.font.name==='AvenirNext-DemiBold'));
+
+    for (const [h,t] of [[0,20],[8,24],[14,29],[22,22]]) {
+      const axis=h===22?2*centerX(number(ops,20))-centerX(number(ops,18)):centerX(number(ops,h));
+      assert.equal(readAt(ops,axis)?.text,t+'°','The displayed reading is directly above '+h+'h');
+    }
+    const hourNow=number(ops,14), hourLater=number(laterOps,14), hourMinute=number(minuteOps,14);
+    const shift=centerX(hourNow)-centerX(hourLater);
+    assert(shift>0 && Math.abs((centerX(hourNow)-centerX(hourMinute))*60-shift)<1e-6);
+    assert.equal(readAt(laterOps,centerX(hourLater))?.text,'29°');
+    assert.equal(readAt(minuteOps,centerX(hourMinute))?.text,'29°');
+
+    const sessionTitle=ops.find(op=>op.text==='Jornada de projeto'&&op.ink?.overflowRight);
+    const reminder=ops.find(op=>op.text==='Conferir a cobertura'&&op.ink?.markerColor);
+    assert(sessionTitle && reminder,'Both kinds of chart keep readable, sentence-case titles');
+    const reading=readAt(ops,centerX(hourNow));
+    assert(ops.some(op=>rainInForecast(op)&&op.rect.y>reading.rect.y));
+    const eventBars=ops.filter(op=>op.type==='translucentChart'&&op.rect.y<reminder.rect.y);
+    const midnight=number(ops,0);
+    assert(eventBars.some(op=>op.rect.x+op.rect.width<centerX(midnight)) &&
+      eventBars.some(op=>op.rect.x>centerX(midnight)&&op.rect.x<centerX(midnight)+20),
+      'The crossing event keeps the established break on both sides of midnight');
+
+    const modified=hours.map(hour=>hour.timestamp===+at(18,14)?{...hour,temperature:0}:hour)
+      .filter(hour=>hour.timestamp!==+at(18,8));
+    const missing=flatten((await run(at(17,22,29),modified)).image);
+    assert.equal(readAt(missing,centerX(number(missing,14)))?.text,'0°');
+    assert.equal(readAt(missing,centerX(number(missing,8))),undefined,
+      'An hour without a forecast does not take the value from another hour');
+    const dry=flatten((await run(at(17,22,29),hours.map(hour=>({...hour,rainChance:99,headerRainChance:99,rainMM:0})))).image);
+    assert(!dry.some(rainInForecast),'A probability alone does not draw a rain stroke');
+
+    if (out) {
+      const bitmap=paint(model.image), preview=canvas.createCanvas(width,height);
+      preview.getContext('2d').drawImage(bitmap,0,0,width,height);
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),preview.toBuffer('image/png'));
+      if (width===364) {
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-4x2-3x.png'),bitmap.toBuffer('image/png'));
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-hora-seguinte-4x2-3x.png'),paint(advanced.image).toBuffer('image/png'));
+      }
+    }
+    console.log('PASS '+width+'×'+height+' pt: shared forecast and ruler axis, minute/hour motion, midnight gap, original background, rain and missing/zero weather.');
+  }
+
+  const large=await render(host,options(at(17,22,29),items,{
+    displaySize:{width:715,height:342,family:'systemExtraLarge'},hourlyWeather:{hours,daily},
+  }));
+  assert(flatten(large.image).some(op=>op.type==='header'));
+  assert(!flatten(large.image).some(isReading),'The extra-large widget keeps its forecast layout');
+
+  process.env.TZ = 'America/New_York';
+  const spring = new Date(2026,2,8,0,30);
+  const acrossClockJump = await render(host,options(spring,[],{
+    displaySize:{width:364,height:170,family:'systemMedium'},
+    hourlyWeather:{daily:{},hours:Array.from({length:25},(_,i)=>({
+      timestamp:+spring-30*60000+i*3600000,temperature:20,rainMM:0,
+    }))},
+  }));
+  const springOps = flatten(acrossClockJump.image);
+  assert(!number(springOps,3),'The clock jump does not shift the labels to odd hours');
+  assert.equal(readAt(springOps,centerX(number(springOps,4)))?.text,'20°');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

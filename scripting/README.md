@@ -1,3 +1,9 @@
+## Scripting 0.3.196 — previsão alinhada à timeline 4×2
+
+No widget médio, mínima e máxima continuam nos quadros semanais. Quatro marcas mostram a previsão de chuva nos períodos de seis horas. A faixa acima da agenda usa as mesmas horas e coordenadas da régua, com a temperatura prevista a cada duas horas disponíveis. Os traços de chuva têm cor por probabilidade e altura por volume. A divisória da meia-noite conserva sua folga. Os títulos dos eventos e lembretes usam até 30 caracteres visíveis e podem avançar pelo espaço livre da faixa. O fundo dos Ativos e o formato extragrande mantêm o visual existente.
+
+Verificação em Canvas nos tamanhos 329×155, 364×170 e 402×186 pt. A renderização foi comparada com avanço de um minuto e de uma hora, virada do dia e previsão incompleta. No aparelho, o Scripting solicita a próxima atualização e o WidgetKit escolhe quando executar.
+
 ## Scripting 0.3.188 - Recuperacao da fila de Lembretes
 
 Uma falha no aparelho durante um comando agora e registrada de forma individual, sem expor dados do lembrete nem interromper os comandos seguintes. Preserva a verificacao de revisao, o diario local e as recorrencias. Teste sintetico reproduz a falha e verifica que o comando seguinte termina. Nenhuma mudanca no widget.

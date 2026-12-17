@@ -26,7 +26,7 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
     writeString:(k,v)=>files.set(k,v),remove:k=>files.delete(k),move:(a,b)=>{files.set(b,files.get(a));files.delete(a)}};
   const probe=await render(host,options(at(13,16)));
   const old=compile(cp.execFileSync('git',['show','b58347b:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
-  const compareOptions=options(at(14,14),[],{displaySize:{width:364,height:170,family:'systemMedium'},hourlyWeather:{daily,hours}});
+  const compareOptions=options(at(14,14),[],{displaySize:{width:715,height:342,family:'systemExtraLarge'},hourlyWeather:{daily,hours}});
   const before=await old(host,compareOptions),after=await render(host,compareOptions);
   const outsideHeader=model=>JSON.parse(JSON.stringify(model.image.ops.filter(o=>!['header','weekdayDividers'].includes(o.type)),
     (key,value)=>{
@@ -48,10 +48,11 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
   for(const [k,v] of files){const row=JSON.parse(v);row.fetchedAt-=6*3600000;files.set(k,JSON.stringify(row));}
   assert.deepEqual(await probe.getDaily(location,fm),estimated,'An outage preserves a recent same-location forecast.');
   assert.deepEqual(await probe.getDaily({...location,longitude:-51.77},fm),{},'No reuse at a different grid location.');
-  for(const width of [329,364,402,715]){
+  {
+    const width = 715;
     const run=async hours=>{
-      const m=await render(host,options(at(13,16),[],{widgetFamily:width===715?'extraLarge':'medium',
-        displaySize:{width,height:Math.round(width*.467),family:width===715?'systemExtraLarge':'systemMedium'},hourlyWeather:{daily,hours,dailyRainChances:estimated}}));
+      const m=await render(host,options(at(13,16),[],{widgetFamily:'extraLarge',
+        displaySize:{width,height:Math.round(width*.467),family:'systemExtraLarge'},hourlyWeather:{daily,hours,dailyRainChances:estimated}}));
       const rim=m.image.ops.find(o=>o.type==='titleGlass').rect;
       return {...m.image.ops.find(o=>o.type==='weekdayDividers'),cap:m.testRainCap,rimBottom:rim.y+rim.height};
     };
@@ -88,7 +89,6 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
       assert(p.rain.bottom<h.frame.y+h.frame.height);
       const clearance=(wet.rimBottom-p.rain.bottom)*Math.round(width*.467)/510;
       assert(clearance>=1-1e-6);
-      if(width!==715)assert(clearance>1&&clearance<=3+1e-6);
       assert.equal(h.rain.height,wet.cap.rowHeight);
       assert(h.rain.height<=8*1.55+1e-6);
       const ds=dashes(h);
@@ -205,5 +205,5 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
     }
 
   }
-  console.log('PASS: weekly chance dashes, probability-only data, daily 0% and no data, midnight, bounds and unchanged icon bounds at 329/364/402/715 pt');
+  console.log('PASS: legacy extra-large forecast, probability-only data, daily 0% and no data, midnight, bounds and unchanged icons');
 })().catch(e=>{console.error(e);process.exitCode=1});

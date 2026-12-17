@@ -490,13 +490,18 @@ function replayAstroTemperature(ctx,op){
 }
 
 let titleGraphemes;
+function timelineTitleParts(text) {
+  titleGraphemes ??= typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("pt-BR", {granularity:"grapheme"}) : false;
+  return titleGraphemes ? Array.from(titleGraphemes.segment(text), part => part.segment) : Array.from(text);
+}
+
 function fitTimelineLabel(ctx,text,room,collision){
   const width=value=>{const m=ctx.measureText(value);const ink=Number(m.actualBoundingBoxLeft)+Number(m.actualBoundingBoxRight);return ink>0?ink:m.width;};
   if(width(text)<=room)return text;
   const ellipsis="\u2026";
   if(width(ellipsis)>room)return "";
-  titleGraphemes??=typeof Intl.Segmenter==="function"?new Intl.Segmenter("pt-BR",{granularity:"grapheme"}):false;
-  const parts=titleGraphemes?Array.from(titleGraphemes.segment(text),p=>p.segment):Array.from(text);
+  const parts=timelineTitleParts(text);
   // At most 28 graphemes plus the ellipsis, only when another item is in the way.
   let count=Math.min(parts.length-1,collision?28:parts.length);
   while(count>0){
@@ -513,7 +518,12 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const pad=Math.min(1.5,rect.width/8),size=ink.markerColor?nominal.size:Math.min(nominal.size,rect.height-2);
   if(!(size>0)||!op.text)return;
   ctx.save();ctx.font=canvasFont({...nominal,size});ctx.textAlign="left";ctx.textBaseline="middle";
-  const text=String(op.text),m=ctx.measureText(text);
+  let text = String(op.text);
+  if (ink.characterLimit) {
+    const parts = timelineTitleParts(text);
+    if (parts.length > ink.characterLimit) text = parts.slice(0, ink.characterLimit - 1).join("").trimEnd() + "…";
+  }
+  const m = ctx.measureText(text);
   ctx.textBaseline="alphabetic";const baseline=ctx.measureText(text);ctx.textBaseline="middle";
   const asc=Number(m.actualBoundingBoxAscent),desc=Number(m.actualBoundingBoxDescent);
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
@@ -541,7 +551,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     ctx.restore();return;
   }
   const start=rect.x+pad;
-  const full=collision?fitTimelineLabel(ctx,text,rightLimit-start-2,true):text;
+  const full=collision||ink.characterLimit?fitTimelineLabel(ctx,text,rightLimit-start-2,collision):text;
   if(!full){ctx.restore();return;}
   const painted=ctx.measureText(full),bl=Number(painted.actualBoundingBoxLeft),br=Number(painted.actualBoundingBoxRight);
   const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;

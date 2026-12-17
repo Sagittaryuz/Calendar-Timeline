@@ -11,7 +11,7 @@ const drop=o=>o.type==='fillPath'&&o.path?.length>0&&o.path.length%6===0&&
  const chances=[0,19,20,39,40,59,60,79,80,100,null];
  const hours=chances.map((chance,i)=>({timestamp:+now+(i+1)*H,rainStartTimestamp:+now+i*H,temperature:24,
    rainMM:2,rainChance:chance??0,headerRainChance:chance,symbol:'d5',cloudiness:80}));
- const input=options(now,[],{displaySize:{width:364,height:170,family:'systemMedium'},hourlyWeather:{hours,daily:{}}});
+ const input=options(now,[],{displaySize:{width:715,height:342,family:'systemExtraLarge'},hourlyWeather:{hours,daily:{}}});
  const a=await before(host,input),b=await after(host,input),old=flatten(a.image).filter(drop),current=flatten(b.image).filter(drop);
  assert.equal(old.length,current.length);assert(old.length>=chances.length*4-1);
  const shades=['596575','2B698B','248FBD','48BFEE','8DDFFF'];
@@ -35,12 +35,13 @@ const drop=o=>o.type==='fillPath'&&o.path?.length>0&&o.path.length%6===0&&
  const widget=fs.readFileSync('scripting/scripts/Calendar Timeline Scripting/widget.tsx','utf8');
  const js=ts.transpileModule(widget,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,jsxFactory:'createElement'}}).outputText;
  let shown,requested;
+ const medium=await after(host,options(now,[],{displaySize:{width:364,height:170,family:'systemMedium'},hourlyWeather:{hours,daily:{}}}));
  const native={Widget:{family:'systemMedium',displaySize:{width:364,height:170},present:(...v)=>{shown=v}},Text:'Text'};
- const modules={'scripting':native,'./model':{loadModel:async x=>{requested=x;return b}},'./bridge-auto':{syncOnRefresh:async()=>{}},
+ const modules={'scripting':native,'./model':{loadModel:async x=>{requested=x;return medium}},'./bridge-auto':{syncOnRefresh:async()=>{}},
   './timeline-view':{TimelineView:'TimelineView'},'./diagnostics':{VERSION:'0.3.187',resetCanvasDiagnostics:()=>{},failureDetails:String}};
  vm.runInNewContext(js,{require:name=>modules[name],exports:{},Storage:{set:()=>true},Date,Promise,createElement:(type,props)=>({type,props})});
  await new Promise(resolve=>setImmediate(resolve));
- assert.equal(requested.displaySize.family,'systemMedium');assert.equal(shown[0].type,'TimelineView');assert.equal(shown[0].props.model,b);
+ assert.equal(requested.displaySize.family,'systemMedium');assert.equal(shown[0].type,'TimelineView');assert.equal(shown[0].props.model,medium);
  assert.equal(shown[1].policy,'after');
  if(process.env.RAIN_COLOR_PREVIEW){
   const {createCanvas}=require('@napi-rs/canvas'),canvas=createCanvas(1092,510),ctx=canvas.getContext('2d');

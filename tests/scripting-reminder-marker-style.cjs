@@ -33,11 +33,14 @@ const hue=(op)=>op.state?.fill?.hex;
   const rem=b.samples.reminder; assert.equal(rem.length,1,'a reminder only emits one composite text operation, not a background');
   const [title]=rem;assert.equal(title.state.textColor?.alpha??title.state.text?.alpha??1,1);
   assert.equal(title.ink.color,'#FFFFFF');assert.equal(title.ink.markerColor,'#79DC9A');assert(title.text.startsWith('!! '));
-  assert.equal(a.samples.event.length,b.samples.event.length);
-  const oldbar=a.samples.event.find(x=>x.type==='fillRect'),newbar=b.samples.event.find(x=>x.type==='fillRect');
-  assert(oldbar&&newbar); assert.deepEqual(oldbar.rect,newbar.rect);
+  const oldbar=a.samples.event.find(x=>x.type==='fillRect');
+  const newbar=b.samples.event.find(x=>x.type===(w===715?'fillRect':'translucentChart'));
+  assert(oldbar&&newbar);
+  if(w===715)assert.deepEqual(oldbar.rect,newbar.rect);
+  else assert.equal(newbar.bands[0].fill.alpha,.93);
+  const tint=w===715?hue(newbar):newbar.bands[0].fill.hex;
   const channel=(hex,i)=>parseInt(hex.slice(i*2,i*2+2),16);
-  for(let i=0;i<3;i++)assert(channel(hue(newbar),i)>channel(hue(oldbar),i),'event background strengthened toward its calendar color');
+  for(let i=0;i<3;i++)assert(channel(tint,i)>channel(hue(oldbar),i),'event background strengthened toward its calendar color');
   assert(b.samples.event.every(x=>!x.ink?.markerColor));
   const {rect}=title,native=createCanvas(1100,180).getContext('2d'),circles=[],texts=[],strokes=[],scales=[];
   let metrics;
@@ -62,10 +65,14 @@ const hue=(op)=>op.state?.fill?.hex;
   assert(texts.at(-1).q[0].endsWith('…'));
   assert(scales.every(x=>x[0]===1&&x[1]===1),'Never squeeze reminder glyphs');
   assert(texts.length&&texts.every(v=>v.fill.toUpperCase()==='#FFFFFF'&&v.alpha===1));
-  const div=x=>x.image.ops.find(o=>o.type==='weekdayDividers');
-  const ad=div(a),bd=div(b);
-  const oldLines=oldDrawing.weekdayDividerRects(ctx,ad),newLines=d.weekdayDividerRects(ctx,bd);
-  const horizontal=ls=>ls.map(({x,width})=>({x,width})); assert.deepEqual(horizontal(newLines),horizontal(oldLines));
+  if(w===715){
+   const div=x=>x.image.ops.find(o=>o.type==='weekdayDividers');
+   const ad=div(a),bd=div(b);
+   const oldLines=oldDrawing.weekdayDividerRects(ctx,ad),newLines=d.weekdayDividerRects(ctx,bd);
+   const horizontal=ls=>ls.map(({x,width})=>({x,width}));
+   assert.deepEqual(horizontal(newLines),horizontal(oldLines));
+   assert(bd.headers.every(h=>d.headerPlan(ctx,h).rowTops.length===3));
+  }
   const last=b.image.ops.at(-1);
   assert(last.image?.dayBoundaryOverlay,'Final image layer must be the lower day boundary');
   const painted=last.image.ops.flatMap(o=>o.image?.ops??[o]);
@@ -73,10 +80,6 @@ const hue=(op)=>op.state?.fill?.hex;
   for(const mark of painted)assert(mark.rect.height>0&&mark.rect.width>0);
   assert(!a.image.ops.at(-1).image?.dayBoundaryOverlay);
 
-  ad.headers.forEach((h,i)=>{
-   const u=oldDrawing.headerPlan(ctx,h),v=d.headerPlan(ctx,bd.headers[i]);
-   assert.equal(v.rowTops.length,3);
-  });
  }
- console.log('PASS: no reminder card, circle matched to measured glyph height, opaque list/text colors, stronger event fills, with hollow circles, unsqueezed truncated labels, stable horizontal header divisions and the midnight foreground on four sizes.');
+ console.log('PASS: no reminder card, circle matched to measured glyph height, opaque reminder text, event tints and medium translucency, unsqueezed truncated labels, extra-large header divisions and the midnight foreground on four sizes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

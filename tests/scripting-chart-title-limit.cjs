@@ -37,13 +37,14 @@ function capture(d,op){
   assert(actual.text.endsWith('\u2026')&&count(actual.text)<=29);
   assert(actual.x+actual.m.actualBoundingBoxRight<title.ink.collisionLimitX);
   const regular={...title,rect:{...title.rect,x:5,width:40},point:{...title.point,x:5},text:'I'.repeat(42),ink:{...title.ink,collisionLimitX:undefined}};
-  assert.equal(capture(d,regular).paints.at(-1).text,'I'.repeat(42),'title longer than 30 is not shortened just by count');
+  const expected = w===715 ? 'I'.repeat(42) : 'I'.repeat(29)+'\u2026';
+  assert.equal(capture(d,regular).paints.at(-1).text,expected,'Only the medium widget limits wide titles to 30 characters');
   const remBlocked={...rem,text:sampleTitle,ink:{...rem.ink,collisionLimitX:rem.rect.x+140}};
   const remPaint=capture(d,remBlocked).paints.at(-1);
   assert(remPaint.text.endsWith('\u2026')&&count(remPaint.text)<=29&&remPaint.x+remPaint.m.actualBoundingBoxRight<remBlocked.ink.collisionLimitX);
   const x=regular.rect.x;
   const wide={...regular,text:'W'.repeat(180),ink:{...regular.ink,collisionLimitX:x+600}};
-  assert.equal(count(capture(d,wide).paints.at(-1).text),29,'cap includes the ellipsis');
+  assert.equal(count(capture(d,wide).paints.at(-1).text),w===715?29:30,'cap includes the ellipsis');
   const unicode={...regular,text:'A👩🏽‍🔧'+'W'.repeat(90),ink:{...regular.ink,collisionLimitX:x+140}};
   assert([...sg.segment(capture(d,unicode).paints.at(-1).text)].some(p=>p.segment==='👩🏽‍🔧'));
   const birthday={...regular,type:'birthdayTitle',text:sampleTitle,ink:{...regular.ink,outsideColor:'#FFFFFF',surfaceRightX:65,collisionLimitX:x+145}};
@@ -54,5 +55,5 @@ function capture(d,op){
   assert.equal(limit(others.slice(0,2),mine,12,10,10),undefined,'skip own bar and other row');
   integrated++;
  }
- console.log('PASS: title clearance, fixed font, marker+birthday, Unicode and 29-character collision cap on '+integrated+' widget sizes');
+ console.log('PASS: title clearance, fixed font, marker+birthday, Unicode, 30-character medium cap and legacy collision limit on '+integrated+' widget sizes');
 })().catch(e=>{console.error(e);process.exitCode=1});

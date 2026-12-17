@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.07.9";
+const WIDGET_BUILD_VERSION = "2026.12.17.1";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -206,8 +206,9 @@ const ASSETS_VERTICAL_INSET_PT = 8;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
+const mediumForecastLayout = options.displaySize?.family === 'systemMedium';
 const WIDGET_CONTENT_TOP_MARGIN =
-  options.displaySize?.family === 'systemMedium' &&
+  mediumForecastLayout &&
   Number.isFinite(displayHeight) && displayHeight > 32
     ? ASSETS_VERTICAL_INSET_PT * WIDGET_CANVAS_HEIGHT / displayHeight
     : 0;
@@ -3915,11 +3916,13 @@ async function renderWidget(items, loadError) {
     drawCurrentDaySpecialBackground(lower);
     drawTimelineFallbackTints(lower);
   }
-  if (SETTINGS.showSolarGlow) drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
+  if (SETTINGS.showSolarGlow && !mediumForecastLayout) {
+    drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
+  }
   drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
 
-  const astroTicks = weatherConditionTicks(hourlyWeather);
+  const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
@@ -4716,6 +4719,10 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const firstCard=titleDayCardRect(0);
   // The shared widget backdrop continues behind the weekday cards.
   drawTitleWindow(ctx, backdrop);
+  if (mediumForecastLayout) {
+    drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, holidayDates);
+    return;
+  }
   const headerStart=ctx.ops.length;
 
   const rainCap=timelineRainGlyphCap();
@@ -4748,6 +4755,52 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
     followRows:!!WIDGET_CONTENT_TOP_MARGIN});
 }
 
+
+function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
+  const week = weekHeaderStyle();
+  const step = (week.weekFrameRight - week.weekFrameLeft) / count;
+  const top = firstCard.y;
+  const dry = new Color("#484E57");
+  const wet = ["#484E57", "#507680", "#569BA9", "#65BBCD", "#70D9E8"].map(ink => new Color(ink));
+  const label = (value, font, color, x, y, width) => {
+    ctx.setFont(font);
+    ctx.setTextColor(color);
+    ctx.setTextAlignedCenter();
+    ctx.drawTextInRect(value, new Rect(x, y, width, font.size * 1.38));
+  };
+  for (let index = 0; index < count; index++) {
+    const date = addDays(firstDay, index);
+    const fields = weekHeaderFields(date);
+    const left = week.weekFrameLeft + index * step;
+    const center = left + step / 2;
+    const today = dateKey(date) === dateKey(now);
+    if (index > 0) {
+      ctx.setFillColor(new Color("#C2C8D1", .19));
+      ctx.fillRect(new Rect(left, top + 5, 1.4, Math.min(88, firstCard.height - 10)));
+    }
+    const title = fields.headline.replace(/^SAB /u, "SÁB ");
+    const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
+    const color = today ? Color.white() : titleWeekdayColor(date, holidayDates);
+    label(title, font, color, left + 1, top + 1, step - 2);
+    label(fields.minimum, Font.mediumSystemFont(23), new Color("#BECFDF"), center - 49, top + 36, 49);
+    label(fields.maximum, Font.mediumSystemFont(23), new Color("#FFC56D"), center, top + 36, 49);
+
+    const {peaks, missingRain} = titleRainPeriods(date);
+    const gap = 5.5, markWidth = step * .145;
+    const start = center - (4 * markWidth + 3 * gap) / 2;
+    for (const [slot, chance] of peaks.entries()) {
+      const color = missingRain[slot] && (chance === null || chance === 0)
+        ? wet[1] : chance === null ? dry : wet[rainChanceBand(chance)];
+      const rect = new Rect(start + slot * (markWidth + gap), top + 73, markWidth, 4.3);
+      fillRoundedRect(ctx, rect, 2.15, color);
+    }
+  }
+  const seam = timelineGlassGeometry();
+  if (seam) {
+    ctx.setFillColor(new Color("#A7B5C3", .21));
+    ctx.fillRect(new Rect(seam.left, seam.top - 1, seam.right - seam.left, 1));
+  }
+}
 
 function currentDayFrameMetrics() {
   const todayCard = titleDayCardRect(titleTodayCardIndex());
@@ -5763,7 +5816,7 @@ function titleDailyRainChance(date) {
     ?? finiteWeatherNumber(hourlyWeather?.dailyRainChances?.[dateKey(date)]);
   return value!==null&&value>=0&&value<=100?Math.round(value):null;
 }
-function drawTitleRain(ctx, date, centerX, cap, step) {
+function titleRainPeriods(date) {
   const day = startOfDay(date), next = addDays(day, 1);
   const peaks = Array(4).fill(null);
   const missingRain = Array(4).fill(false);
@@ -5799,18 +5852,27 @@ function drawTitleRain(ctx, date, centerX, cap, step) {
     const slot = Math.floor(new Date(time).getHours() / 6);
     peaks[slot] = Math.max(peaks[slot] ?? 0, chance);
   }
+  return {peaks, missingRain};
+}
+
+function rainChanceBand(chance) {
+  return Math.min(4, Math.floor(chance / 20));
+}
+
+function drawTitleRain(ctx, date, centerX, cap, step) {
+  const {peaks, missingRain} = titleRainPeriods(date);
   const shades = RAIN_CHANCE_SHADES;
   const unit = step * 0.103;
   const height = cap.rowHeight * 0.84;
   const stripLeft = centerX - step * 0.40;
   peaks.forEach((peak, slot) => {
     ctx.setFillColor(new Color(missingRain[slot] && (peak === null || peak === 0)
-      ? shades[1] : peak === null ? "#353C48" : shades[Math.min(4, Math.floor(peak / 20))]));
+      ? shades[1] : peak === null ? "#353C48" : shades[rainChanceBand(peak)]));
     ctx.fillRect(new Rect(stripLeft + slot * unit, cap.rowHeight - height, unit * 0.76, height));
   });
   const chance=titleDailyRainChance(date);
   ctx.setFont(Font.blackMonospacedSystemFont(Math.min(cap.rowHeight,step*.11)));
-  ctx.setTextColor(chance===null?new Color('#969EA9',0.68):new Color(shades[Math.min(4,Math.floor(chance/20))]));
+  ctx.setTextColor(chance===null?new Color('#969EA9',0.68):new Color(shades[rainChanceBand(chance)]));
   ctx.setTextAlignedCenter();
   ctx.drawTextInRect(chance===null?'—':`${chance}%`,new Rect(centerX-step*.15,0,step*.3,cap.rowHeight));
 }
@@ -7326,18 +7388,30 @@ function drawBottomHourLegend(ctx) {
   const hourFontSize = hourLegendFontSize();
   const sources = timelineRainSourceHours(hourlyWeather);
 
+  const seam = mediumForecastLayout ? timelineGlassGeometry() : null;
+  if (seam) {
+    const {left, right} = seam;
+    ctx.setFillColor(new Color("#AFBBCD", .37));
+    for (let at = +ceilToHour(windowStart); at < +windowEnd; at += WEATHER_HOUR_MS) {
+      const x = timelineLegendCenterX(new Date(at));
+      if (x >= left - CANVAS.plotLeft && x <= right - CANVAS.plotLeft) {
+        ctx.fillRect(new Rect(x - .7, bottomY - hourTextHeight - 9, 1.4, 5));
+      }
+    }
+  }
   ctx.setTextAlignedCenter();
   for (const tick of hourTicks()) {
     const hour = tick.getHours();
     if (hour === 0) continue;
 
-    const labelFont = hourLegendFontForTick(tick, hourFontSize);
-    const labelColor = legendTemperatureColor(tick, sources);
+    const labelFont = mediumForecastLayout
+      ? Font.regularMonospacedSystemFont(hourFontSize) : hourLegendFontForTick(tick, hourFontSize);
+    const labelColor = mediumForecastLayout ? new Color("#D9E1EA") : legendTemperatureColor(tick, sources);
 
     ctx.setFont(labelFont);
     ctx.setTextColor(labelColor);
     const centerX = timelineLegendCenterX(tick);
-    const label = String(hour) + "h";
+    const label = mediumForecastLayout ? String(hour) : `${hour}h`;
     const labelRect = bottomAlignedLegendTextRect(
       centerX,
       bottomY,
@@ -7354,27 +7428,32 @@ function drawBottomHourLegend(ctx) {
   }
 }
 
+function midnightLegendAxis(x) {
+  const rasterWidth = Math.max(1, Math.round(dayBoundaryLineWidth()));
+  return Math.round(x - rasterWidth / 2) + rasterWidth / 2;
+}
+
 function drawMidnightHourOnForeground(ctx,offsetX=0,offsetY=0) {
   const sources = timelineRainSourceHours(hourlyWeather);
   // Draw only 0h after the divider, leaving the line itself continuous.
   const height = bottomHourLegendTextHeight();
   const bottom = bottomLegendTextBottomY(dayChangeLegendCenterY(), height);
-  const rasterWidth = Math.max(1, Math.round(dayBoundaryLineWidth()));
   const font = Font.regularMonospacedSystemFont(hourLegendFontSize());
   ctx.setFont(font);ctx.setTextAlignedCenter();
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
     const x = timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
-    const axis = CANVAS.plotLeft + Math.round(x-rasterWidth/2)+rasterWidth/2;
+    const axis = CANVAS.plotLeft + midnightLegendAxis(x);
     const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
     const rect = new Rect(local.x-offsetX,CANVAS.timelineTop+local.y-offsetY,local.width,local.height);
-    // A small glyph outline gives 0h contrast over the white divider.
+    // A small glyph outline gives midnight contrast over the divider.
+    const label = mediumForecastLayout ? "0" : "0h";
     ctx.setTextColor(new Color("#12141A",0.92));
     for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
-      ctx.drawTextInRect("0h",new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
-    ctx.setTextColor(legendTemperatureColor(tick, sources));
-    ctx.drawTextInRect("0h",rect);
+      ctx.drawTextInRect(label,new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
+    ctx.setTextColor(mediumForecastLayout ? new Color("#F7F9FD") : legendTemperatureColor(tick, sources));
+    ctx.drawTextInRect(label,rect);
   }
 }
 
@@ -8830,6 +8909,52 @@ function drawTimelineRainOverlay(ctx, weather) {
   }
 }
 
+function drawMediumHourlyForecast(ctx, weather) {
+  const seam = timelineGlassGeometry();
+  if (!seam) return;
+  const source = timelineRainSourceHours(weather);
+  const readings = new Map(orderedWeatherSamples(source).map(sample => [sample.timestamp, sample.temperature]));
+  const rowY = seam.top - CANVAS.timelineTop + 7;
+  const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
+  const labelHalfWidth = 23;
+  ctx.setFont(Font.mediumSystemFont(21));
+  ctx.setTextAlignedCenter();
+  for (const tick of hourTicks()) {
+    if (tick < windowStart || tick >= windowEnd || !readings.has(+tick)) continue;
+    // Use the same tick and projection as the hour directly below the reading.
+    const projected = timelineLegendCenterX(tick);
+    const x = tick.getHours() === 0 ? midnightLegendAxis(projected) : projected;
+    const temperature = readings.get(+tick);
+    const label = String(Math.round(temperature)) + "\u00b0";
+    const halfWidth = Math.min(labelHalfWidth, x - left, right - x);
+    if (halfWidth * 2 < label.length * 11) continue;
+    const shade = temperature >= 27 ? "#F4C58B" : temperature <= 22 ? "#AED8EB" : "#D3DDE7";
+    ctx.setTextColor(new Color(shade));
+    ctx.drawTextInRect(label, new Rect(x - halfWidth, rowY, 2 * halfWidth, 26));
+  }
+
+  const rainY = rowY + 30;
+  const availableHeight = timelineChartTop() - rainY - 2;
+  if (availableHeight <= 0) return;
+  const rainByHour = new Map();
+  for (const rain of thermalRainEntries(source, +windowStart, +windowEnd - 1)) {
+    if (rain.amount < SETTINGS.rainEvidenceMinMM) continue;
+    const hour = rain.timestamp - new Date(rain.timestamp).getMinutes() * 60000;
+    if ((rainByHour.get(hour)?.amount ?? 0) < rain.amount) rainByHour.set(hour, rain);
+  }
+  const colors = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
+  for (const [hour, rain] of rainByHour) {
+    const center = hour + WEATHER_HOUR_MS / 2;
+    if (center < +windowStart || center >= +windowEnd) continue;
+    const x = timeToX(new Date(center));
+    if (x < left || x >= right) continue;
+    const chance = timelineRainChanceAt(source, rain.timestamp);
+    const height = Math.min(availableHeight, 5 + Math.min(20, 9 * Math.sqrt(rain.amount)));
+    const rect = new Rect(x - 1.45, rainY, 2.9, height);
+    fillRoundedRect(ctx, rect, 1.45, new Color(colors[rainChanceBand(chance ?? 40)]));
+  }
+}
+
 async function renderTimelinePanel(items, loadError, astroTicks) {
   const futureLabels=new DrawContext();
   futureLabels.size=new Size(timelineWidth(),timelineHeight());
@@ -8847,8 +8972,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   baseCtx.opaque = false;
   baseCtx.respectScreenScale = false;
 
-  drawTimelineNightStars(baseCtx);
-  if (blurFuture) {
+  if (!mediumForecastLayout) drawTimelineNightStars(baseCtx);
+  if (blurFuture && !mediumForecastLayout) {
     drawWeatherAlongDivider(baseCtx, hourlyWeather, astroTicks);
     drawTimelineAstros(baseCtx, hourlyWeather, astroTicks);
   }
@@ -8915,12 +9040,14 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   foreground.opaque = false;
   foreground.respectScreenScale = false;
 
-  // Chuva cresce para baixo, com a mesma escala e a mesma grade temporal.
-  drawTimelineRainOverlay(foreground, hourlyWeather);
-  // A linha é apenas uma referência de layout; o gradiente permanece na base.
-  if (!blurFuture) {
-    drawWeatherAlongDivider(foreground, hourlyWeather, astroTicks);
-    drawTimelineAstros(foreground, hourlyWeather, astroTicks);
+  if (mediumForecastLayout) {
+    drawMediumHourlyForecast(foreground, hourlyWeather);
+  } else {
+    drawTimelineRainOverlay(foreground, hourlyWeather);
+    if (!blurFuture) {
+      drawWeatherAlongDivider(foreground, hourlyWeather, astroTicks);
+      drawTimelineAstros(foreground, hourlyWeather, astroTicks);
+    }
   }
   if (!loadError) {
     const birthdays = items.filter(isBirthdayItem);
@@ -8943,7 +9070,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
     foreground.flushRects();
     for(const group of todayTimelineTitlePaintOrder(titleGroups))foreground.ops.push(...group.ops);
   }
-  drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
+  if (!mediumForecastLayout) drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);
   return {base: ctx.getImage(), foreground: foreground.getImage()};
 }
@@ -11049,6 +11176,16 @@ function eventAtTime(date, items) {
 function hourTicks() {
   const ticks = [];
   const stepHours = weatherDisplayIntervalHours();
+  if (mediumForecastLayout) {
+    // Use elapsed hours, then choose their civil labels. A DST jump must not
+    // shift the forecast and ruler onto a new sequence of numbered hours.
+    const offset = windowStart.getMinutes() * 60000 + windowStart.getSeconds() * 1000 + windowStart.getMilliseconds();
+    for (let at = +windowStart - offset; at <= +windowEnd + WEATHER_HOUR_MS; at += WEATHER_HOUR_MS) {
+      const date = new Date(at);
+      if (date.getMinutes() === 0 && date.getHours() % stepHours === 0) ticks.push(date);
+    }
+    return ticks;
+  }
   let tick = firstTickAtDisplayInterval(windowStart, stepHours);
   const finalTick = ceilToHour(windowEnd);
 
@@ -12044,14 +12181,15 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
 
   const barSegments = timelineItemBarSegmentsForDisplay(item);
   if(item.kind==="reminder"){
-    const title=visibleTimelineChartTitle(reminderPriorityPrefix(item)+item.title.toLocaleUpperCase("pt-BR"));
+    const name = mediumForecastLayout ? item.title : item.title.toLocaleUpperCase("pt-BR");
+    const title=visibleTimelineChartTitle(reminderPriorityPrefix(item)+name);
     if(!title)return;
     const bounds=timelineVisibleContentBounds(barY,barHeight,4),pad=scaleVertical(8);
     const left=Math.max(bounds.left,Math.min(...barSegments.map(b=>b.x)))+pad;
     const badgeLeft=Number(item.overflowBadgeLeft);
     const limit=Math.min(bounds.right,
       Number.isFinite(badgeLeft)?badgeLeft-pad:bounds.right,
-      Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
+      !mediumForecastLayout && Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
     const fontSize=reminderTitleFontSize();
     const gap=scaleVertical(6);
     if(limit-left<=fontSize*.72+2)return;
@@ -12059,6 +12197,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
     const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,
       overflowRight:true,overflowLimitX:limit,
+      ...(mediumForecastLayout ? {characterLimit:30} : {}),
       collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
     labelCtx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
     const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
@@ -12088,7 +12227,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     }
   }
 
-  const title = visibleTimelineChartTitle(item.title.toLocaleUpperCase("pt-BR"));
+  const title = visibleTimelineChartTitle(mediumForecastLayout ? item.title : item.title.toLocaleUpperCase("pt-BR"));
   const textBounds = timelineVisibleContentBounds(barY, barHeight, 4);
   const visibleLeft = Math.max(
     textBounds.left,
@@ -12163,6 +12302,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     const titleSpace=textRect(left,Math.max(1,right-left));
     labelCtx.drawChartText(visibleTitle,titleSpace,Font.mediumSystemFont(titleFontSize),
       {...inkStyle,overflowRight:true,
+        ...(mediumForecastLayout ? {characterLimit:30,overflowLimitX:textBounds.right} : {}),
         collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,titleSpace.y,titleSpace.height)});
   }
 }
@@ -12222,7 +12362,8 @@ function drawTimelineBar(ctx, rect, color, item) {
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=timelineChartSurface(source,running?0.56:0.49);
-  fillRoundedRect(ctx,rect,radius,new Color(surface));
+  if (mediumForecastLayout) ctx.drawTranslucentChart(rect, radius * 1.25, [{fill:new Color(surface, .93),count:1}]);
+  else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
   const inset=Math.min(scaleVertical(3),rect.width*.12);
