@@ -1,3 +1,7 @@
+## Scripting 0.3.202 — traços de chuva a cada dez minutos
+
+A timeline 4×2 desenha um traço no meio de cada intervalo de dez minutos com chuva ao longo da janela móvel. Uma previsão horária sem dados mais finos tem o volume distribuído proporcionalmente. Os trechos com radar substituem a previsão na origem e são repartidos pelo tempo de sobreposição, preservando o volume. A cor segue a probabilidade do horário e a intensidade equivalente de 10 mm/h continua preenchendo a altura até a régua.
+
 ## Scripting 0.3.201 — espaçamento interno, chuva e aniversários no 4×2
 
 A faixa de temperatura tem 4 pt de folga da divisória horizontal e mais 4 pt até o início da chuva e da linha vertical da meia-noite. A linha vertical termina a 4 pt da régua, cujas marcas têm 4 pt de folga dos números. As margens externas continuam em 8 pt. Temperaturas e horas usam algarismos desenhados no canvas.

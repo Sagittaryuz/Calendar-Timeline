@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.6";
+const WIDGET_BUILD_VERSION = "2026.12.17.7";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -207,6 +207,7 @@ const MEDIUM_WEEK_RAIN_MARK_TOP = 73;
 const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
 const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
 const MEDIUM_FORECAST_TEMPERATURE_SIZE = 17;
+const MEDIUM_RAIN_INTERVAL_MS = 10 * 60 * 1000;
 const MEDIUM_HOUR_TICK_HEIGHT = 5;
 const MEDIUM_HOUR_LABEL_SIZE = 17;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
@@ -6414,15 +6415,16 @@ function thermalRainEntries(sourceHours, rangeStart = windowStart.getTime() - WE
         continue;
       }
 
+      const end = Math.min(intervalEnd, timestamp + quarterHourMilliseconds);
       const quarterAmount = prorateForecast
-        ? amount * (Math.min(intervalEnd, timestamp + quarterHourMilliseconds) - timestamp) / (intervalEnd - intervalStart)
-        : amount;
+        ? amount * (end - timestamp) / (intervalEnd - intervalStart) : amount;
       const existing = rainByQuarter.get(timestamp);
       if (!existing || quarterAmount > existing.amount) {
         rainByQuarter.set(timestamp, {
           amount: quarterAmount,
           timestamp,
           storm,
+          ...(prorateForecast ? {end} : {}),
         });
       } else if (storm) {
         existing.storm = true;
@@ -6446,6 +6448,7 @@ function thermalRainEntries(sourceHours, rangeStart = windowStart.getTime() - WE
       timestamp: interval.timestamp,
       amount: Math.max(0, interval.rainMM),
       storm: interval.storm,
+      ...(prorateForecast ? {end:interval.timestamp + quarterHourMilliseconds} : {}),
     });
   }
 
@@ -9021,21 +9024,29 @@ function drawMediumHourlyRain(ctx, weather) {
   if (available <= 0) return;
   const source = timelineRainSourceHours(weather);
   const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
-  const rainByHour = new Map();
-  // Aggregate the complete civil hour even when its edges lie outside the window.
-  const entries = thermalRainEntries(source, +windowStart - WEATHER_HOUR_MS, +windowEnd + WEATHER_HOUR_MS, true);
+  const rainByInterval = new Map();
+  // Keep full bins at the edges and preserve the volume when a radar quarter
+  // spans two ten-minute intervals.
+  const step = MEDIUM_RAIN_INTERVAL_MS;
+  const entries = thermalRainEntries(source, +windowStart - WEATHER_QUARTER_MS - step, +windowEnd + step, true);
   for (const rain of entries) {
-    const hour = rain.timestamp - new Date(rain.timestamp).getMinutes() * 60000;
-    rainByHour.set(hour, (rainByHour.get(hour) ?? 0) + rain.amount);
+    const date = new Date(rain.timestamp);
+    const offset = (date.getMinutes() * 60000 + date.getSeconds() * 1000 + date.getMilliseconds()) % step;
+    for (let slot = rain.timestamp - offset; slot < rain.end; slot += step) {
+      const overlap = Math.min(slot + step, rain.end) - Math.max(slot, rain.timestamp);
+      const amount = rain.amount * overlap / (rain.end - rain.timestamp);
+      rainByInterval.set(slot, (rainByInterval.get(slot) ?? 0) + amount);
+    }
   }
   const colors = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
-  for (const [hour, amount] of rainByHour) {
-    const center = hour + WEATHER_HOUR_MS / 2;
-    if (amount < SETTINGS.rainEvidenceMinMM || center < +windowStart || center >= +windowEnd) continue;
+  for (const [slot, amount] of rainByInterval) {
+    const center = slot + step / 2;
+    const hourlyRate = amount * (WEATHER_HOUR_MS / step);
+    if (hourlyRate + 1e-9 < SETTINGS.rainEvidenceMinMM || center < +windowStart || center >= +windowEnd) continue;
     const x = timeToX(new Date(center));
     if (x < left || x >= right) continue;
     const chance = timelineRainChanceAt(source, center);
-    const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(amount)));
+    const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(hourlyRate)));
     fillRoundedRect(ctx, new Rect(x - 1.45, rainY, 2.9, height), 1.45,
       new Color(colors[rainChanceBand(chance ?? 40)]));
   }

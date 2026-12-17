@@ -219,22 +219,37 @@ async function main() {
       'The midnight line stops 4 pt before the ruler');
 
     const rainVolumes = new Map([[+at(18,16),.7],[+at(18,17),4],[+at(18,18),10],[+at(18,19),4]]);
+    const chances = new Map([[+at(18,16),25],[+at(18,17),45],[+at(18,18),85],[+at(18,19),65]]);
     const stormHours = hours.map(hour=>({...hour,rainMM:rainVolumes.get(hour.timestamp)??0,
-      rainChance:rainVolumes.has(hour.timestamp)?90:0,headerRainChance:rainVolumes.has(hour.timestamp)?90:0,
+      rainChance:chances.get(hour.timestamp)??0,headerRainChance:chances.get(hour.timestamp)??0,
       ...(hour.timestamp===+at(18,19)?{rainIntervals:[{
         timestamp:+at(18,18),coveredMinutes:15,rainMM:2,rainRate:8,hasRain:true,
       }]}:{})}));
     const rainModel = await run(at(17,22,29),stormHours);
     const rainOps = flatten(rainModel.image).filter(rainInForecast);
+    const rainPositions = new Set(rainOps.map(op=>centerX(op).toFixed(6)));
+    assert.equal(rainPositions.size,24,'Four consecutive wet hours draw 24 ten-minute intervals');
     const step = (readingsX(number(ops,16))-readingsX(hourNow))/2;
     const availableRain = ticksTop-badgesLayer.rect.y-rainTop;
-    for (const [i,amount] of [.7,4,10,5].entries()) {
-      const pointX = readingsX(hourNow)+(1.5+i)*step;
+    const rates = [
+      ...Array(6).fill(.7), ...Array(6).fill(4), ...Array(6).fill(10), 8, 6, 4, 4, 4, 4,
+    ];
+    const palette = ['609CA8','63B4C1','76DFE9','69CBD6'];
+    let radarHourVolume = 0;
+    for (const [i,rate] of rates.entries()) {
+      const pointX = readingsX(hourNow)+(1+(i+.5)/6)*step;
       const drops = rainOps.filter(op=>Math.abs(centerX(op)-pointX)<1e-7);
-      assert(drops.length>0,'The hourly rain is centered between the corresponding ticks');
+      assert(drops.length>0,'Each stroke is centered in its ten-minute bin');
+      assert(drops.every(op=>op.state.fill.hex===palette[Math.floor(i/6)]),
+        'Color changes at the forecast probability boundary');
       const height = Math.max(...drops.map(op=>op.rect.y+op.rect.height))-rainTop;
-      equal(height,availableRain*amount/10,'Hourly volume maps to the available rain height');
+      equal(height,availableRain*rate/10,'Accumulated precipitation maps to the bin rain height');
+      if (i>=18) radarHourVolume += height*10/availableRain/6;
     }
+    const stormMinute = flatten((await run(at(17,22,30),stormHours)).image).filter(rainInForecast);
+    equal(Math.min(...rainOps.map(centerX))-Math.min(...stormMinute.map(centerX)),step/60,
+      'Ten-minute rain strokes move with the hourly ruler');
+    equal(radarHourVolume,5,'Repartitioning radar and forecast preserves the hour total');
     const eventBars=ops.filter(op=>op.type==='translucentChart'&&op.rect.y<reminder.rect.y);
     const midnight=number(ops,0);
     assert(eventBars.some(op=>op.rect.x+op.rect.width<readingsX(midnight)) &&
