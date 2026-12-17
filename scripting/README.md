@@ -1,3 +1,7 @@
+## Scripting 0.3.211 — cápsulas e alinhamento do clima no 4×2
+
+Dia e data são centralizados também com as métricas do Canvas nativo. A cápsula de hoje tem preenchimento branco e texto escuro. As máximas ficam abaixo da curva e as mínimas acima. Em cada painel, as barras de chuva partem de uma altura comum.
+
 ## Scripting 0.3.210 — mínima e máxima na timeline do 4×2
 
 A curva da timeline marca a mínima e a máxima da janela móvel de 24 horas. Os valores usam a série horária e interpolam as bordas quando há previsão suficiente. Os rótulos procuram espaço perto dos respectivos pontos sem cobrir a agenda ou a régua.

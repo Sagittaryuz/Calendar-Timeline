@@ -289,10 +289,11 @@ function replayWeekdayDividers(ctx,op){
   ctx.restore();
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,filled}){
   ctx.save();
   ctx.beginPath();
   rainbowRoundedPath(ctx,x,y,width,height,height/2);
+  if(filled){ctx.fillStyle='#FFFFFF';ctx.fill();}
   ctx.strokeStyle='#FFFFFF';
   ctx.lineWidth=1.65;
   ctx.stroke();
@@ -303,10 +304,15 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color}){
 
 function centerCanvasInk(ctx,text,x,y,color,halo=false){
   ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  const {actualBoundingBoxAscent:asc,actualBoundingBoxDescent:desc}=ctx.measureText(text);
   ctx.textBaseline='alphabetic';
-  const ink=ctx.measureText(text);
-  const offset=Number.isFinite(ink.actualBoundingBoxAscent)&&Number.isFinite(ink.actualBoundingBoxDescent)
-    ? (ink.actualBoundingBoxAscent-ink.actualBoundingBoxDescent)/2 : 3;
+  const baseline=ctx.measureText(text);
+  ctx.textBaseline='middle';
+  // Native Canvas can return the same ink metrics for both anchors.
+  const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
+    (asc!==baseline.actualBoundingBoxAscent||desc!==baseline.actualBoundingBoxDescent);
+  const offset=relative?(asc-desc)/2:0;
   if(halo){
     ctx.strokeStyle='rgba(22,24,27,0.9)';
     ctx.lineWidth=1.8;
@@ -383,7 +389,7 @@ function replayMediumWeather(ctx,op){
       for(const offset of [0,-3,3,-6,6,-10,10,-14,14,-20,20]){
         const px=startX+offset;
         if(px-half<left||px+half>right)continue;
-        let py=y+(maximum?1:-1)*(halfHeight+1.7);
+        let py=y+(maximum?1:-1)*(halfHeight+3);
         for(const block of obstacles){
           if(block.right<px-half||block.left>px+half||block.bottom<py-halfHeight||block.top>py+halfHeight)continue;
           py=maximum?block.bottom+halfHeight+.65:block.top-halfHeight-.65;
@@ -414,7 +420,9 @@ function replayMediumTimelineTemperatures(ctx,{rect,lineMarks,obstacles}){
       const halfWidth=ink.width/2+2;
       const halfHeight=((ink.actualBoundingBoxAscent??size*.72)+(ink.actualBoundingBoxDescent??size*.08))/2+1.5;
       const left=rect.x+halfWidth, right=rect.x+rect.width-halfWidth;
-      const top=rect.y+halfHeight, bottom=rect.y+rect.height-halfHeight;
+      const top=Math.max(rect.y+halfHeight,maximum?y+halfHeight+2:rect.y);
+      const bottom=Math.min(rect.y+rect.height-halfHeight,maximum?rect.y+rect.height:y-halfHeight-2);
+      if(bottom<top||right<left)continue;
       const preferredY=y+(maximum?1:-1)*(halfHeight+3);
       for(const offset of [0,-10,10,-22,22]){
         const px=Math.max(left,Math.min(right,x+offset));

@@ -118,18 +118,43 @@ async function main() {
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
   const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
-  function paintLabels(labelOp) {
-    const ctx=canvas.createCanvas(1,1).getContext('2d');
+  function paintLabels(ops,nativeMetrics=false) {
+    const ctx=canvas.createCanvas(1092,510).getContext('2d');
     const texts=[];
+    const measureText=ctx.measureText.bind(ctx);
     const fillText=ctx.fillText.bind(ctx);
     ctx.fillText=(text,x,y)=>{
-      const ink=ctx.measureText(text);
+      const ink=measureText(text);
       texts.push({text,left:x-ink.width/2,right:x+ink.width/2,
         top:y-ink.actualBoundingBoxAscent,bottom:y+ink.actualBoundingBoxDescent});
       fillText(text,x,y);
     };
-    d.replay(ctx,[labelOp],1,1,1,1,()=>null);
-    return texts;
+    const bridge=new Proxy(ctx,{
+      set(o,k,v){
+        o[k]=k==='font'&&typeof v!=='string'
+          ? (typeof v==='number'?v+'px sans-serif':'bold '+v.size+'px sans-serif') : v;
+        return true;
+      },
+      get(o,k){
+        if(k==='measureText'&&nativeMetrics)return text=>{
+          const m=measureText(text);
+          return {...m,actualBoundingBoxAscent:0,actualBoundingBoxDescent:parseFloat(o.font.replace(/^bold /,''))*.72};
+        };
+        return typeof o[k]==='function'?o[k].bind(o):o[k];
+      },
+    });
+    d.replay(bridge,ops,1092,510,1092,510,()=>null);
+    return {texts,ctx};
+  }
+  function assertThermalLabelSide(marks,texts) {
+    const labels=texts.filter(({text})=>text.endsWith('°'));
+    assert.equal(labels.length,marks.length);
+    for (const [i,mark] of marks.entries()) {
+      const {text,top,bottom}=labels[i];
+      assert.equal(text,mark.value);
+      assert(mark.maximum?top>mark.y:bottom<mark.y,
+        text+' must be '+(mark.maximum?'below':'above')+' its point on the curve');
+    }
   }
   for (const [width,height] of [[329,155],[364,170],[402,186]]) {
     const run = (date,readings=forecast,entries=crowdedItems)=>render(host,options(date,entries,{
@@ -156,8 +181,12 @@ async function main() {
       assert(labelOp.obstacles.some(block=>block.left===model.hourLegend.x+rect.x&&
         Math.abs(block.right-block.left-rect.width)<1e-7&&Math.abs(block.bottom-block.top-rect.height)<1e-7));
     }
-    const paintedLabels=paintLabels(labelOp);
+    const {texts:paintedLabels}=paintLabels([labelOp]);
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
+    for (const nativeMode of [false,true]) {
+      assertThermalLabelSide(weekly.lineMarks,paintLabels([weekly],nativeMode).texts);
+      assertThermalLabelSide(timeline.lineMarks,paintLabels([labelOp],nativeMode).texts);
+    }
     for(const ink of paintedLabels){
       assert(ink.left>=labelOp.rect.x&&ink.right<=labelOp.rect.x+labelOp.rect.width);
       assert(ink.top>=labelOp.rect.y&&ink.bottom<=labelOp.rect.y+labelOp.rect.height);
@@ -165,6 +194,10 @@ async function main() {
         block.top<ink.bottom&&block.bottom>ink.top),'Temperature ink leaves chart and midnight bounds clear');
     }
     assert(timeline.bars.length>6 && weekly.bars.length>timeline.bars.length);
+    for(const graph of [weekly,timeline]){
+      assert(graph.bars.every(({y})=>y===graph.rect.y),'Rain bars share one baseline across all days in the panel');
+      assert(graph.rainGuides.every(({y})=>y===graph.rect.y));
+    }
     assert(timeline.bars.every(bar=>bar.height>0 && bar.y>=timeline.rect.y && bar.y+bar.height<=timeline.rect.y+timeline.rect.height+1e-7));
     const allSun=ops.filter(op=>op.type==='mediumDaylight');
     assert.equal(allSun.length,2);
@@ -177,9 +210,29 @@ async function main() {
     assert(ops.indexOf(allSun[1])<ops.indexOf(timeline));
     assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'),'Weather is behind the event cards');
     assert(ops.indexOf(labelOp)>ops.findIndex(op=>op.type==='translucentChart'),'The new labels are above the agenda');
-    assert.equal(ops.filter(op=>op.type==='weekdayCapsule').length,7);
+    const capsules=ops.filter(op=>op.type==='weekdayCapsule');
+    assert.equal(capsules.length,7);
+    for(const nativeMode of [false,true]){
+      const {texts,ctx}=paintLabels(capsules,nativeMode);
+      assert.equal(texts.length,7);
+      for (const [{text,left,right,top,bottom},{title,rect}] of texts.map((ink,i)=>[ink,capsules[i]])) {
+        assert.equal(text,title);
+        assert(left>rect.x && right<rect.x+rect.width);
+        assert(top>=rect.y+1 && bottom<=rect.y+rect.height-1,
+          title+' fits inside its capsule with '+(nativeMode?'Scripting-like':'Canvas')+' metrics');
+        assert(Math.abs((top+bottom)/2-(rect.y+rect.height/2))<6,title+' is vertically centered');
+      }
+      if(nativeMode){
+        for (const {title,rect} of capsules) {
+          const fill=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.floor(rect.y+4),1,1).data;
+          assert.deepEqual([...fill],title==='QUI 17'?[255,255,255,255]:[0,0,0,0]);
+        }
+      }
+    }
     const dateInk=title=>ops.find(op=>op.type==='weekdayCapsule'&&op.title===title);
     assert.equal(dateInk('QUI 17').color.alpha,1);
+    assert.equal(dateInk('QUI 17').color.hex,'11151C');
+    assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     assert(dateInk('QUA 16').color.alpha<dateInk('SEX 18').color.alpha);
     assert.equal(weekly.agenda.eventsY+weekly.agenda.remindersY,2*weekly.agenda.center);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
@@ -198,6 +251,10 @@ async function main() {
     assert(lens(next).rect.x>lens(model).rect.x);
     assert(centerX(number(flatten(next.image),18))<centerX(number(ops,18)));
     assert(timelineLabels(flatten(next.image)).lineMarks.every((mark,i)=>mark.x<timeline.lineMarks[i].x));
+    const eveningOps=flatten((await run(at(17,19,43))).image);
+    const eveningLabels=timelineLabels(eveningOps);
+    assertThermalLabelSide(eveningLabels.lineMarks,paintLabels([eveningLabels],true).texts);
+    assert(weather(eveningOps,false).bars.every(({y})=>y===weather(eveningOps,false).rect.y));
     const missing=await run(at(17,15,6),forecast.filter(hour=>hour.timestamp<+at(16,12)||hour.timestamp>+at(16,18)));
     assert(weather(flatten(missing.image),true).curve.filter(point=>point.move).length>=2);
     const noWeather=await run(at(17,15,6),[]);
