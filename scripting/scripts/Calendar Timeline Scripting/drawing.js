@@ -110,6 +110,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
   // Cache only renderer-owned styles. Nested/custom painters invalidate it below.
   // Avoid crossing the native Canvas bridge for unused/unchanged attributes.
   let fill,stroke,lineWidth;
+  const weeklyTitleSpans=[];
   const setFill=color=>{const value=color.css();if(fill!==value){ctx.fillStyle=value;fill=value;}};
   const setStroke=state=>{const value=state.stroke.css();if(stroke!==value){ctx.strokeStyle=value;stroke=value;}if(lineWidth!==state.width){ctx.lineWidth=state.width;lineWidth=state.width;}};
   for(const op of ops){
@@ -126,6 +127,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
     else if(op.type==='headerRainDigits')replayHeaderRainDigits(ctx,op);
+    else if(op.ink?.weeklyTitle)replayWeeklyChartTitle(ctx,op,width,weeklyTitleSpans);
     else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
     else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
@@ -490,7 +492,7 @@ function replayAstroTemperature(ctx,op){
 }
 
 let titleGraphemes;
-function fitTimelineLabel(ctx,text,room,collision){
+function fitTimelineLabel(ctx,text,room,collision,maxCharacters){
   const width=value=>{const m=ctx.measureText(value);const ink=Number(m.actualBoundingBoxLeft)+Number(m.actualBoundingBoxRight);return ink>0?ink:m.width;};
   if(width(text)<=room)return text;
   const ellipsis="\u2026";
@@ -498,7 +500,7 @@ function fitTimelineLabel(ctx,text,room,collision){
   titleGraphemes??=typeof Intl.Segmenter==="function"?new Intl.Segmenter("pt-BR",{granularity:"grapheme"}):false;
   const parts=titleGraphemes?Array.from(titleGraphemes.segment(text),p=>p.segment):Array.from(text);
   // At most 28 graphemes plus the ellipsis, only when another item is in the way.
-  let count=Math.min(parts.length-1,collision?28:parts.length);
+  let count=Math.min(parts.length-1,maxCharacters ? maxCharacters-1 : collision ? 28 : parts.length);
   while(count>0){
     const candidate=parts.slice(0,count--).join("").trimEnd()+ellipsis;
     if(width(candidate)<=room)return candidate;
@@ -532,16 +534,18 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     ctx.beginPath();ctx.ellipse(start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
     ctx.stroke();
     const textStart=start+diameter+(ink.markerGap??4),room=rightLimit-textStart-1;
-    const shown=fitTimelineLabel(ctx,text,room,collision);
+    const shown=fitTimelineLabel(ctx,text,room,collision,ink.maxCharacters);
+    let end=start+diameter;
     if(shown){
       const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
+      end=fitTimelineSpan(actual,textStart,rightLimit);
       ctx.beginPath();ctx.rect(textStart,rect.y,room+1,rect.height);ctx.clip();
       ctx.fillStyle=ink.color;ctx.fillText(shown,textStart+(Number.isFinite(offset)?offset:0),y);
     }
-    ctx.restore();return;
+    ctx.restore();return {left:start,right:end};
   }
   const start=rect.x+pad;
-  const full=collision?fitTimelineLabel(ctx,text,rightLimit-start-2,true):text;
+  const full=collision||ink.weeklyTitle?fitTimelineLabel(ctx,text,rightLimit-start-2,collision,ink.maxCharacters):text;
   if(!full){ctx.restore();return;}
   const painted=ctx.measureText(full),bl=Number(painted.actualBoundingBoxLeft),br=Number(painted.actualBoundingBoxRight);
   const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
@@ -559,7 +563,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
       ctx.fillStyle=ink.overflowOutline;ctx.fillText(full,x,y+1);
       ctx.fillStyle=ink.outsideColor;ctx.fillText(full,x,y);
     }
-    ctx.restore();return;
+    ctx.restore();return {left:start,right:fitTimelineSpan(painted,start,rightLimit)};
   }
   const outline=spills?(ink.overflowOutline??ink.outline):ink.outline;
   if(outline){
@@ -570,6 +574,29 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const prefix=ink.priorityPrefix?.trim();
   if(prefix&&full.startsWith(prefix)){ctx.fillStyle="#FF453A";ctx.fillText(prefix,x,y);}
   ctx.restore();
+  return {left:start,right:fitTimelineSpan(painted,start,rightLimit)};
+}
+
+function fitTimelineSpan(metrics, start, limit) {
+  const extent = Number(metrics.actualBoundingBoxLeft)+Number(metrics.actualBoundingBoxRight);
+  return Math.min(limit,start+(extent>0?extent:metrics.width));
+}
+
+function replayWeeklyChartTitle(ctx,op,width,occupied){
+  const {rect,ink} = op, pad = 5;
+  let left=rect.x,right=Math.min(width,ink.collisionLimitX);
+  const overlaps=occupied.filter(span=>span.top<rect.y+rect.height&&span.bottom>rect.y);
+  for(const span of overlaps.sort((a,b)=>a.left-b.left)){
+    if(span.right+pad<=left)continue;
+    if(span.left-pad<=left){
+      if(ink.markerColor)return; // Maintain the time position of the reminder dot.
+      left=span.right+pad;
+    }else right=Math.min(right,span.left-pad);
+  }
+  if(right-left<8||left>=rect.x+rect.width)return;
+  const span=replayOverflowChartTitle(ctx,{...op,rect:{...rect,x:left,width:rect.width+rect.x-left},
+    point:{...op.point,x:left},ink:{...ink,collisionLimitX:right}},width);
+  if(span)occupied.push({...span,top:rect.y,bottom:rect.y+rect.height});
 }
 
 function replayChartText(ctx,op,canvasWidth){

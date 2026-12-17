@@ -1,3 +1,11 @@
+## Scripting 0.3.192 — títulos na virada, régua horária e hierarquia
+
+A timeline do 4×2 permite que o nome de um chart continue além do fim da barra e da meia-noite, com até 30 caracteres visíveis, incluindo reticências quando necessárias. As barras ainda respeitam seu horário e o respiro da divisória. Rótulos de hoje são medidos e colocados primeiro; os seguintes usam o espaço livre. O contador de um trecho curto de hoje fica abaixo da linha do título. A régua mostra cada hora visível com números de 0 a 23.
+
+O cabeçalho usa Text nativo do Scripting com a fonte do sistema. Nome e data de hoje ficam em negrito; os demais têm peso regular. A timeline limita a cinco ocorrências em toda a janela móvel. Dentro de cada dia, a ordem é compromisso com horário, lembretes atrasados, financeiros e demais, feriados, eventos de dia inteiro e, se sobrar vaga, aniversários sempre no quinto nível. Aniversários excedentes entram no contador da timeline. Os quadros continuam com seu próprio resumo por dia.
+
+Aceite: teste Canvas às 22h29 com título completo de 30 caracteres atravessando a meia-noite, gabaritos de 329×155, 364×170 e 402×186 pt, régua horária, reserva de quinta faixa, limite global e tipografia nativa verificada no contrato TSX. A renderização da fonte nativa no iPhone permanece sujeita à conferência física.
+
 ## Scripting 0.3.191 — acabamento da agenda, luz e chuva (4×2)
 
 A timeline móvel recupera cartões de evento arredondados e opacos, filete da cor do calendário, lembretes com círculo vazio e aniversários brancos com aro colorido. Há até cinco faixas por dia. Os títulos obedecem a 29 caracteres visíveis, incluindo as reticências, sem comprimir a fonte. Os contadores +E., +L. e +A. ficam só no painel inferior; um +N compacto conserva a contagem quando o trecho de um dia é muito estreito. A meia-noite mantém uma folga de 5 unidades lógicas a partir de cada borda da divisória.
