@@ -161,9 +161,9 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       const anchor=op.point.x+(r?(s.align==='center'?r.width/2:s.align==='right'?r.width:0):0);
       let y = op.point.y;
       if (op.alignInkBottom && r) {
-        ctx.textBaseline = 'alphabetic';
-        const descent = ctx.measureText(op.text).actualBoundingBoxDescent;
-        y = r.y + r.height - (Number.isFinite(descent) ? descent : 0);
+        const ink = headerInkBounds(ctx, op);
+        y = Math.max(r.y, r.y + r.height - (ink.bottom - op.point.y));
+        ctx.textAlign = s.align;
       }
       if(op.tracking){
         const chars=Array.from(op.text),advances=chars.map(char=>ctx.measureText(char).width);

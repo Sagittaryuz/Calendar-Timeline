@@ -1,3 +1,7 @@
+## Scripting 0.3.199 — agenda ajustada entre a previsão e a régua
+
+As cinco faixas do widget 4×2 usam o espaço entre o fim dos traços de chuva e o início das marcas da régua. Aniversários e contadores +N usam a mesma altura das faixas para manter a legenda livre. Os números da régua respeitam as métricas de texto do Canvas e a margem inferior do Ativos. Validado em três tamanhos com uma agenda cheia que inclui cinco lembretes, aniversário e contadores por categoria.
+
 ## Scripting 0.3.198 — folga abaixo dos marcadores de chuva
 
 A linha entre a semana e a timeline agora fica a 8 pt da borda inferior dos marcadores de chuva, seguindo a margem dos Ativos. A faixa de temperatura e os traços de chuva ficam abaixo dessa linha e continuam alinhados com a régua de horas. A geometria da agenda continua a mesma.

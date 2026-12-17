@@ -16,6 +16,33 @@ const number = (ops,hour) => ops.find(op=>op.type==='text'&&op.text===String(hou
 const readAt = (ops, position, tolerance = 1e-6) =>
   ops.filter(isReading).find(op => Math.abs(centerX(op)-position)<tolerance);
 
+function rulerGlyphRows(d, op, useUIKitBounds) {
+  const img = canvas.createCanvas(80, 44), ctx = img.getContext('2d');
+  ctx.translate(-op.rect.x, -op.rect.y + 2);
+  const bridge = new Proxy(ctx, {
+    set(target, key, value) {
+      target[key] = key === 'font' && typeof value !== 'string' ? value.size+'px monospace' : value;
+      return true;
+    },
+    get(target, key) {
+      if (key === 'measureText' && useUIKitBounds) return text => {
+        const baseline = target.textBaseline;
+        target.textBaseline = 'top';
+        const top = target.measureText(text);
+        target.textBaseline = baseline;
+        return {width:top.width,actualBoundingBoxAscent:0,actualBoundingBoxDescent:top.actualBoundingBoxDescent};
+      };
+      return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+    },
+  });
+  d.replay(bridge,[op],img.width,img.height,img.width,img.height,()=>null);
+  const {data} = ctx.getImageData(0,0,img.width,img.height);
+  return Array.from({length:img.height},(_,y)=>y).filter(y=>{
+    for(let x=0;x<img.width;x++)if(data[(y*img.width+x)*4+3]>100)return true;
+    return false;
+  });
+}
+
 async function main() {
   const {d,host,options}=await fixture();
   const {sharedBackground}=await import('../scripting/scripts/Calendar%20Timeline%20Scripting/shared-background.js');
@@ -89,6 +116,27 @@ async function main() {
     }));
 
     const model = await run(at(17,22,29));
+    const crowdedItems = [
+      ...Array.from({length:9},(_,i)=>event('dense-reminder-'+i,'Lembrete de hoje '+(i+1),at(17,7),at(18),
+        '#89C971',{kind:'reminder'})),
+      event('dense-earlier','Evento de dia inteiro',at(17),at(18),'#FB7777',{isAllDay:true}),
+      event('hidden-birthday','Aniversário de hoje',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
+      event('dense-next-a','Jornada de amanhã',at(18),at(18,12),'#D46C64'),
+      event('dense-next-b','Vistoria de amanhã',at(18),at(18,10),'#D46C64'),
+      event('shown-birthday','Alice (30)',at(18),at(19),'#CF9BE2',{isBirthday:true,isAllDay:true}),
+    ];
+    const crowded = await run(at(17,8,16),hours,crowdedItems);
+    const crowdedOps = flatten(crowded.image);
+    const hourTicks = crowdedOps.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='AFBBCD'&&op.rect.width===1.4);
+    const chartSurfaces = crowdedOps.filter(op=>op.type==='translucentChart'||op.role==='birthday-chart'||
+      op.role==='birthday-overflow'||(op.type==='fillRect'&&['FF8989','20B7A5'].includes(op.state.fill.hex)));
+    assert(hourTicks.length>0 && chartSurfaces.some(op=>op.role==='birthday-chart') &&
+      chartSurfaces.some(op=>op.role==='birthday-overflow') &&
+      crowdedOps.filter(op=>op.ink?.markerColor).length===5,
+      'The dense fixture matches five reminders, a birthday and overflow');
+    const ticksTop = Math.min(...hourTicks.map(op=>op.rect.y));
+    const chartsBottom = Math.max(...chartSurfaces.map(op=>op.rect.y+op.rect.height));
+    assert(chartsBottom+3<=ticksTop,`Charts and overflow end before the hour ruler (${chartsBottom} vs ${ticksTop})`);
     const minute = await run(at(17,22,30));
     const advanced = await run(at(17,23,29));
     const nextDate = await run(at(18));
@@ -120,6 +168,9 @@ async function main() {
       assert.equal(readAt(ops,axis)?.text,t+'°','The displayed reading is directly above '+h+'h');
     }
     const hourNow=number(ops,14), hourLater=number(laterOps,14), hourMinute=number(minuteOps,14);
+    const glyph = rulerGlyphRows(d,hourNow,false);
+    assert(glyph.length>=10,'Most of the numeral height is visible');
+    assert.deepEqual(rulerGlyphRows(d,hourNow,true),glyph,'Top-relative UIKit bounds preserve the entire ruler glyph');
     const shift=centerX(hourNow)-centerX(hourLater);
     assert(shift>0 && Math.abs((centerX(hourNow)-centerX(hourMinute))*60-shift)<1e-6);
     assert.equal(readAt(laterOps,centerX(hourLater))?.text,'29°');
@@ -166,6 +217,7 @@ async function main() {
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),preview.toBuffer('image/png'));
       if (width===364) {
         fs.writeFileSync(path.join(out,'Calendar-Timeline-4x2-3x.png'),bitmap.toBuffer('image/png'));
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),paint(crowded.image).toBuffer('image/png'));
         fs.writeFileSync(path.join(out,'Calendar-Timeline-hora-seguinte-4x2-3x.png'),paint(advanced.image).toBuffer('image/png'));
       }
     }

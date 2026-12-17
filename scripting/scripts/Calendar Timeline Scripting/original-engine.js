@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.3";
+const WIDGET_BUILD_VERSION = "2026.12.17.4";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -206,6 +206,10 @@ const ASSETS_VERTICAL_INSET_PT = 8;
 const MEDIUM_WEEK_RAIN_MARK_TOP = 73;
 const MEDIUM_WEEK_RAIN_MARK_HEIGHT = 4.3;
 const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
+const MEDIUM_FORECAST_TEMPERATURE_INSET = 3;
+const MEDIUM_FORECAST_RAIN_OFFSET = 21;
+const MEDIUM_FORECAST_RAIN_MAX_HEIGHT = 25;
+const MEDIUM_HOUR_TICK_OFFSET = 9;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
@@ -4698,7 +4702,7 @@ function timelineGlassGeometry() {
       WIDGET_CONTENT_TOP_MARGIN + MEDIUM_WEEK_DIVIDER_HEIGHT
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
-  const legendTop = CANVAS.timelineTop + dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2;
+  const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();
   const bottom = legendTop - TIMELINE_OUTER_BORDER_WIDTH/2;
   const height = bottom - top;
   const left = timelineGlassSideInset();
@@ -7298,7 +7302,23 @@ function timelineBaseChartTop() {
   );
 }
 
+function mediumForecastRainY(seam) {
+  return seam.top - CANVAS.timelineTop + MEDIUM_FORECAST_TEMPERATURE_INSET + MEDIUM_FORECAST_RAIN_OFFSET;
+}
+
+function bottomHourLegendTopY() {
+  return dayChangeLegendCenterY() - bottomHourLegendTextHeight() / 2;
+}
+
+function mediumHourTickTopY() {
+  return bottomHourLegendTopY() - MEDIUM_HOUR_TICK_OFFSET;
+}
+
 function timelineChartTop() {
+  if (mediumForecastLayout) {
+    const seam = timelineGlassGeometry();
+    if (seam) return mediumForecastRainY(seam) + MEDIUM_FORECAST_RAIN_MAX_HEIGHT + chartToHoursGap();
+  }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
   const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();
   const cloudScale = timelineCloudScale();
@@ -7307,9 +7327,9 @@ function timelineChartTop() {
 }
 
 function timelineChartBottom() {
-  // The bottom legend defines the only lower reserve. The removed thermal
-  // curve and capsules no longer take space away from the five chart lanes.
-  return dayChangeLegendCenterY() - bottomHourLegendTextHeight()/2 - chartToHoursGap();
+  // In the medium widget the tick marks are above the hour labels.
+  const footerTop = mediumForecastLayout ? mediumHourTickTopY() : bottomHourLegendTopY();
+  return footerTop - chartToHoursGap();
 }
 
 function timelineRowHeight(date = null, rowCount = null) {
@@ -7407,7 +7427,7 @@ function drawBottomHourLegend(ctx) {
     for (let at = +ceilToHour(windowStart); at < +windowEnd; at += WEATHER_HOUR_MS) {
       const x = timelineLegendCenterX(new Date(at));
       if (x >= left - CANVAS.plotLeft && x <= right - CANVAS.plotLeft) {
-        ctx.fillRect(new Rect(x - .7, bottomY - hourTextHeight - 9, 1.4, 5));
+        ctx.fillRect(new Rect(x - .7, mediumHourTickTopY(), 1.4, 5));
       }
     }
   }
@@ -8930,7 +8950,8 @@ function drawMediumHourlyForecast(ctx, weather) {
   if (!seam) return;
   const source = timelineRainSourceHours(weather);
   const readings = new Map(orderedWeatherSamples(source).map(sample => [sample.timestamp, sample.temperature]));
-  const rowY = seam.top - CANVAS.timelineTop + 3;
+  const rainY = mediumForecastRainY(seam);
+  const rowY = rainY - MEDIUM_FORECAST_RAIN_OFFSET;
   const left = seam.left - CANVAS.plotLeft, right = seam.right - CANVAS.plotLeft;
   const labelHalfWidth = 23;
   ctx.setFont(Font.mediumSystemFont(21));
@@ -8949,9 +8970,6 @@ function drawMediumHourlyForecast(ctx, weather) {
     ctx.drawTextInRect(label, new Rect(x - halfWidth, rowY, 2 * halfWidth, 26));
   }
 
-  const rainY = rowY + 21;
-  const availableHeight = timelineChartTop() - rainY - 2;
-  if (availableHeight <= 0) return;
   const rainByHour = new Map();
   for (const rain of thermalRainEntries(source, +windowStart, +windowEnd - 1)) {
     if (rain.amount < SETTINGS.rainEvidenceMinMM) continue;
@@ -8965,7 +8983,7 @@ function drawMediumHourlyForecast(ctx, weather) {
     const x = timeToX(new Date(center));
     if (x < left || x >= right) continue;
     const chance = timelineRainChanceAt(source, rain.timestamp);
-    const height = Math.min(availableHeight, 5 + Math.min(20, 9 * Math.sqrt(rain.amount)));
+    const height = Math.min(MEDIUM_FORECAST_RAIN_MAX_HEIGHT, 5 + 9 * Math.sqrt(rain.amount));
     const rect = new Rect(x - 1.45, rainY, 2.9, height);
     fillRoundedRect(ctx, rect, 1.45, new Color(colors[rainChanceBand(chance ?? 40)]));
   }
@@ -9570,6 +9588,12 @@ function weekdayDividerInset() { return scaleVertical(13); }
 function weekdayDividerColor() { return new Color("#FFFFFF",0.26); }
 
 function timelineDayBoundaryBand() {
+  if (mediumForecastLayout) {
+    const inset = weekdayDividerInset();
+    const top = timelineChartTop() + inset;
+    const bottom = timelineChartBottom() - inset;
+    return {top, bottom, length: bottom - top};
+  }
   // Center within the visible gap, not the chart lane boundaries.
   // Reserve the usual cloud footprint even during clear weather.
   const scale=timelineCloudScale();
