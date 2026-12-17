@@ -1,3 +1,11 @@
+## Scripting 0.3.189 — curva semanal e agenda do dia (widget médio)
+
+No 4×2, o cabeçalho usa uma curva horária contínua e a moldura destaca hoje. O painel inferior amplia o mesmo dia civil de 0h a 0h. Máxima e mínima das leituras da semana definem a escala dos dois gráficos; até cinco compromissos por dia compartilham a faixa central dessa escala. Cor, início e duração são os mesmos nos dois painéis. As barras têm preenchimento totalmente opaco; a previsão de chuva só aparece onde há evidência de precipitação, sem percentuais. O brilho sob a curva segue o nascer e o pôr do sol calculados para cada dia e a localização do widget.
+
+A imagem de fundo continua sendo o PNG original dos Ativos. O widget extragrande preserva a apresentação anterior. Os toques continuam encaminhando para Weathergraph e Calendário, e o agendamento de atualização do Scripting segue o existente. O cache semanal tem chave própria e pode recuperar dados da versão anterior.
+
+Aceite: `npm run test:scripting:weekly` e `npm run check:scripting`. Renderização Canvas com o fundo original e dados fictícios nos tamanhos 329×155, 364×170 e 402×186 pt; verificação de opacidade dos pixels, atualização à meia-noite, dia de 23 horas, projeção dos eventos, chuva sem rótulos e horário solar. A comparação dos 53 testes históricos reproduziu exatamente as mesmas 24 falhas nas duas versões. A suíte em sequência já parava no teste de área da legenda (`scripting-engine.cjs`) no commit publicado `b6cd2b4`. Validação física no iPhone permanece separada.
+
 ## Scripting 0.3.188 - Recuperacao da fila de Lembretes
 
 Uma falha no aparelho durante um comando agora e registrada de forma individual, sem expor dados do lembrete nem interromper os comandos seguintes. Preserva a verificacao de revisao, o diario local e as recorrencias. Teste sintetico reproduz a falha e verifica que o comando seguinte termina. Nenhuma mudanca no widget.

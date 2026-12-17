@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.07.9";
+const WIDGET_BUILD_VERSION = "2026.12.16.1";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -545,9 +545,12 @@ const requestedHours =
 const windowHours = parseWindowHours(requestedHours);
 const focusDay = startOfDay(new Date(options.focusDate ?? now));
 // Header dates stay fixed for the local week. The highlight follows the timeline viewport.
-const rollingToday = options.rolling !== false && dateKey(focusDay) === dateKey(now);
+const weeklyThermal = options.weeklyThermal;
+const rollingToday = !weeklyThermal && options.rolling !== false && dateKey(focusDay) === dateKey(now);
 const windowStart = rollingToday ? new Date(now) : new Date(focusDay);
 const windowEnd = rollingToday ? new Date(+windowStart + windowHours*3600000) : addDays(focusDay,1);
+const agendaStart = weeklyThermal ? titleScheduleRangeStart() : windowStart;
+const agendaEnd = weeklyThermal ? addDays(agendaStart, TITLE_CARD_COUNT) : windowEnd;
 // Agenda is independent of location. Weather and holidays share only location.
 options.onPhase?.("agenda, localização, clima e feriados");
 const widgetFamily = config.runsInWidget ? config.widgetFamily : null;
@@ -580,6 +583,7 @@ const selectedItems = chooseItems(preparedItems, now, SETTINGS.maxItems, timelin
 options.onPhase?.("preparação do desenho");
 const renderedChartRects = [];
 let sharedBackdropActive = false;
+let thermalLayout = null;
 const widget = options.prepareOnly ? {backgroundImage:null} : isAccessoryFamily(widgetFamily)
   ? makeAccessoryWidget(preparedItems, loadResult, widgetFamily)
   : await makeWidget(selectedItems, loadResult.error);
@@ -599,11 +603,11 @@ const legendY=Math.max(0,CANVAS.timelineTop+dayChangeLegendCenterY()-legendHeigh
 // Keep the reserved lower strip for the existing hit geometry, grid and birthdays.
 const thermalY=CANVAS.timelineTop+thermalTemperatureLabelTopY();
 const solarStripeCenterY=CANVAS.timelineTop+solarLineY()+solarLineThickness()/2;
-const touchSplitY=Math.max(0,Math.min(CANVAS.height,solarStripeCenterY));
-return {temporal:{rolling:rollingToday,focusDay:dateKey(focusDay),midnightX:timeToX(addDays(startOfDay(windowStart),1)),rightBridge:currentDayRollingBridge()},touchSplit:{y:touchSplitY,source:'solar-line',charts:renderedChartRects},hourLegend:{x:CANVAS.plotLeft,y:legendY,width:timelineWidth(),height:Math.min(legendHeight,CANVAS.height-legendY)},
+const touchSplitY=Math.max(0,Math.min(CANVAS.height,thermalLayout?.split ?? solarStripeCenterY));
+return {temporal:{rolling:rollingToday,focusDay:dateKey(focusDay),midnightX:timeToX(addDays(startOfDay(windowStart),1)),rightBridge:weeklyThermal ? null : currentDayRollingBridge()},touchSplit:{y:touchSplitY,source:thermalLayout ? 'weekly-split' : 'solar-line',charts:renderedChartRects},hourLegend:thermalLayout?.legend ?? {x:CANVAS.plotLeft,y:legendY,width:timelineWidth(),height:Math.min(legendHeight,CANVAS.height-legendY)},
   thermalBand:{x:CANVAS.plotLeft,y:thermalY,width:timelineWidth(),height:CANVAS.timelineTop+thermalBandBottomY()-thermalY},
   panel:{day:dateKey(windowStart),...titleScheduleCountsForDay(windowStart),freshness:loadResult.freshness,rows:selectedItems.slice(0,6).map(item=>({kind:item.kind,title:String(item.title??'').slice(0,120),time:item.isAllDay?'Dia todo':`${String(item.start.getHours()).padStart(2,'0')}:${String(item.start.getMinutes()).padStart(2,'0')}`}))},
-  image: widget.backgroundImage, header, headerWindow:titleWindowGeometry(), width: CANVAS.width, height: CANVAS.height,
+  image: widget.backgroundImage, header, headerWindow:thermalLayout?.headerWindow ?? titleWindowGeometry(), thermalLayout, width: CANVAS.width, height: CANVAS.height,
   version: WIDGET_BUILD_VERSION, focusDate: dateKey(windowStart), windowStart:windowStart.getTime(), windowEnd:windowEnd.getTime(),
   selectedDayIsToday:dateKey(windowStart)===dateKey(now), timelineBackground:timelineBackgroundColorForDate(windowStart),
   nowMarker:null,
@@ -811,8 +815,8 @@ async function loadLiveWindow() {
       // Eventos nunca recebem extensão artificial para o dia seguinte.
       // Charts de lembretes também terminam na meia-noite do próprio dia.
       if (
-        eventEnd <= windowStart ||
-        eventStart >= windowEnd
+        eventEnd <= agendaStart ||
+        eventStart >= agendaEnd
       ) return;
 
       const view = {
@@ -954,7 +958,7 @@ async function loadLiveWindow() {
         const dayStart = normalizedReminderDayStart(reminder);
         if (!dayStart || !includeCalendar(reminder.calendar)) return false;
         const dayEnd = addDays(dayStart, 1);
-        return dayEnd > windowStart && dayStart < windowEnd;
+        return dayEnd > agendaStart && dayStart < agendaEnd;
       })
       .flatMap((reminder) => {
         const due = reminder.dueDate ?? todayStart;
@@ -1153,8 +1157,10 @@ function recoverLocalSchedule(live, attemptAt) {
   let fm;
   try { fm = FileManager.local(); } catch (_) {}
   for (const kind of ["event", "reminder"]) {
-    const path = fm?.joinPath(fm.documentsDirectory(), `Calendar-Timeline-${kind}-snapshot-v1.json`);
-    const cached = fm ? readSafeSnapshot(fm, path, validScheduleSnapshot) : null;
+    const legacyPath = fm?.joinPath(fm.documentsDirectory(), `Calendar-Timeline-${kind}-snapshot-v1.json`);
+    const path = weeklyThermal && legacyPath ? legacyPath.replace("-snapshot", "-week-snapshot") : legacyPath;
+    const cached = fm ? readSafeSnapshot(fm, path, validScheduleSnapshot) ??
+      (weeklyThermal ? readSafeSnapshot(fm, legacyPath, validScheduleSnapshot) : null) : null;
     const freshItems = live.items.filter(item => item.kind === kind);
     const complete = live.sourceStatus?.[kind] === true && freshItems.every(item =>
       item.start instanceof Date && item.end instanceof Date &&
@@ -1177,7 +1183,7 @@ function recoverLocalSchedule(live, attemptAt) {
     for (const item of cached.items) {
       const restored = {...item, start: new Date(item.start), end: new Date(item.end), isCached: true};
       if (restored.kind !== kind || seen.has(key(restored))) continue;
-      if (restored.end > windowStart && restored.start < windowEnd) live.items.push(restored);
+      if (restored.end > agendaStart && restored.start < agendaEnd) live.items.push(restored);
     }
     for (const [day, counts] of Object.entries(cached.scheduleCountsByDay)) {
       live.scheduleCountsByDay[day] ??= {events: 0, reminders: 0};
@@ -3903,6 +3909,39 @@ async function renderWidget(items, loadError) {
   contentCtx.setFillColor(Color.black());
   contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  if (weeklyThermal) {
+    const days = Array.from({length: TITLE_CARD_COUNT}, (_, i) => {
+      const date = addDays(agendaStart, i), next = addDays(date, 1);
+      // The NOAA calculation returns a UTC instant; align its UTC day wrap
+      // to the local civil date before projecting it into either plot.
+      const solar = rising => {
+        const moment = solarTimeForDate(date, rising);
+        if (!moment || !Number.isFinite(+moment)) return null;
+        for (const offset of [0, -86400000, 86400000]) {
+          const time = +moment + offset;
+          if (time >= +date && time < +next) return time;
+        }
+        return null;
+      };
+      return {start:+date,end:+next,sunrise:solar(true),sunset:solar(false),
+        label:shortWeekday(date).replace(/^SAB$/, "SÁB") + " " + String(date.getDate()).padStart(2, "0"),
+        ink:titleWeekdayColor(date,loadResult.holidayDates).css()};
+    });
+    const temperatures = orderedWeatherSamples(hourlyWeather?.hours);
+    const rainHours = (hourlyWeather?.hours ?? []).filter(h => finiteWeatherNumber(h?.timestamp) !== null);
+    const rain = thermalRainEntries(rainHours, +agendaStart, +agendaEnd - 1)
+      .filter(r => r.amount >= SETTINGS.rainEvidenceMinMM);
+    const plan = weeklyThermal.planThermalWeek(days,temperatures,rain,
+      groupBirthdayItems(loadResult.items),titleTodayCardIndex(),WEATHER_MAX_INTERPOLATION_GAP_MS);
+    thermalLayout = weeklyThermal.renderThermalWeek(contentCtx,host,plan,{
+      width:CANVAS.width,height:CANVAS.height,inset:CANVAS.marginX,
+      topMargin:WIDGET_CONTENT_TOP_MARGIN,bottomMargin:WIDGET_CONTENT_BOTTOM_MARGIN,dateError:loadError,
+    }, geometry => drawTitleWindow(contentCtx,backdrop,geometry));
+    thermalLayout.minimum = plan.minimum;
+    thermalLayout.maximum = plan.maximum;
+    thermalLayout.center = plan.center;
+    return clipWidgetContent(contentCtx);
+  }
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
   const lower = new DrawContext();
@@ -3962,6 +4001,10 @@ async function renderWidget(items, loadError) {
       contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
     }
   }
+  return clipWidgetContent(contentCtx);
+}
+
+function clipWidgetContent(contentCtx) {
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
   const clipPath=new Path();clipPath.move(clipPoints[0]);
@@ -4573,8 +4616,7 @@ function weekdayHeaderBand(card) {
   return {y:card.y,height:card.height-scaleVertical(5)};
 }
 
-function drawTitleWindow(ctx, backdrop) {
-  const window=titleWindowGeometry();
+function drawTitleWindow(ctx, backdrop, window = titleWindowGeometry()) {
   if(!window)return;
   const {x,width,clipRight}=window;
   // Expand only the visible upper lens; retain one point at the top edge.

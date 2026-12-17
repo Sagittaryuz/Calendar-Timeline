@@ -2,6 +2,7 @@ import { createHost } from './host'
 import { renderOriginal } from './original-engine'
 import { resolveFocus, localDay } from './selection'
 import { markPhase } from './diagnostics'
+import * as weeklyThermal from './weekly-thermal'
 
 export async function loadModel(options:{background?:boolean;forceWeather?:boolean;prepareOnly?:boolean;shouldPersist?:()=>boolean;displaySize?:{width:number;height:number;family:string}}={}){
   const started=Date.now()
@@ -17,7 +18,8 @@ export async function loadModel(options:{background?:boolean;forceWeather?:boole
   markPhase('adaptador nativo',started)
   const host=createHost(now,options)
   markPhase('inicialização do motor',started)
-  const model=await renderOriginal(host,{prepareOnly:options.prepareOnly===true,now:now.getTime(),focusDate:focus.getTime(),hours:'24',displaySize:options.displaySize,onPhase:(phase:string)=>markPhase(phase,started),
+  const model=await renderOriginal(host,{prepareOnly:options.prepareOnly===true,now:now.getTime(),focusDate:focus.getTime(),hours:'24',displaySize:options.displaySize,
+    weeklyThermal:options.displaySize?.family==='systemMedium'||options.prepareOnly?weeklyThermal:undefined,onPhase:(phase:string)=>markPhase(phase,started),
     ...(reusable?{hourlyWeather:snapshot.weather,astronomy:snapshot.location,refreshDailyRain}:{})})
   // A timed-out foreground handoff cannot publish a late preparation result.
   if(options.shouldPersist&&!options.shouldPersist())return model

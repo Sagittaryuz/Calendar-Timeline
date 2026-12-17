@@ -52,9 +52,9 @@ function Screen(){
       <Text>Motor original: {model?.version??'—'}. Dia: {model?.focusDate??'—'}.</Text>
       <Text>Avisos de desenho: {JSON.stringify(Storage.get('raster-warnings'))}. Se houver avisos, partes do efeito visual foram omitidas; a reprodução visual precisa de conferência.</Text>
       <Text>Calendário: {!model?'aguardando consulta':model.sourceStatus.schedule?.event===false?'acesso não confirmado':'consultado'}. Lembretes: {!model?'aguardando consulta':model.sourceStatus.schedule?.reminder===false?'acesso não confirmado':'consultado'}.</Text>
-      <Text>A faixa dos dias acompanha a timeline. A timeline acompanha o horário atual em cada atualização permitida pelo iOS. Os quadros não selecionam outro dia.</Text>
+      <Text>No widget médio, a moldura indica o dia de hoje. A timeline amplia esse dia de meia-noite a meia-noite. Os quadros não selecionam outro dia.</Text>
       <Text>Eventos e lembretes são consultados novamente a cada execução. A atualização automática é solicitada após 1 minuto, sujeita ao iOS.</Text>
-      <Text>Acima da linha solar, o toque abre o Weathergraph quando instalado. Abaixo, atualiza a agenda local e abre o Calendário na data de hoje quando o iOS aceita a navegação por data.</Text>
+      <Text>O toque na previsão abre o Weathergraph quando instalado. O toque na agenda atualiza os dados locais e abre o Calendário de hoje quando o iOS aceita a navegação por data.</Text>
       <Text>Esta versão ainda exige conferência visual e teste dos toques na Tela de Início.</Text>
       <Text>Último diagnóstico do Canvas: {JSON.stringify(Storage.get('canvas-diagnostic'))??'sem registro'}. A primeira camada concluída não comprova o desenho inteiro.</Text>
       <Text>Último diagnóstico do widget: {Storage.get<any>('widget-diagnostic')?.error??Storage.get<any>('widget-diagnostic')?.phase??'sem registro'}.</Text>
