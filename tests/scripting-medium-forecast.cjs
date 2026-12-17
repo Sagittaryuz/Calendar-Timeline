@@ -95,6 +95,10 @@ async function main() {
     const ops = flatten(model.image), minuteOps = flatten(minute.image), laterOps = flatten(advanced.image);
     assert.equal(model.image.ops[1].image.native,background,'Uses the original Ativos image');
     assert.equal(model.header.length,7);
+    const weekdayDividers = ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C2C8D1');
+    assert.equal(weekdayDividers.length,6);
+    assert(weekdayDividers.every(({rect})=>Math.abs(rect.y*height/model.image.size.height-8)<1e-9),
+      'Weekday dividers begin at the 8 pt Ativos margin');
     assert.equal(model.windowStart,+at(17,22,29));
     assert.equal(model.windowEnd-model.windowStart,24*3600000);
     assert.equal(nextDate.windowStart,+at(18));
@@ -135,8 +139,23 @@ async function main() {
     const dry=flatten((await run(at(17,22,29),hours.map(hour=>({...hour,rainChance:99,headerRainChance:99,rainMM:0})))).image);
     assert(!dry.some(rainInForecast),'A probability alone does not draw a rain stroke');
 
+    const bitmap = paint(model.image);
+    const margin = weekdayDividers[0].rect.y;
+    const {data} = bitmap.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height);
+    for (const [left,right] of [[72,113],[410,466],[940,980]]) {
+      let lastGlyphRow = -1;
+      for (let y = Math.floor(bitmap.height - margin - 40); y < bitmap.height; y++) {
+        for (let x = left; x < right; x++) {
+          const i = (y * bitmap.width + x) * 4;
+          if (data[i]>100 && data[i+1]>100 && data[i+2]>100 && data[i+3]>127) lastGlyphRow = y;
+        }
+      }
+      const gap = bitmap.height - lastGlyphRow - 1;
+      assert(lastGlyphRow>=0 && gap>=Math.floor(margin) && gap<=Math.ceil(margin)+1,
+        `Visible hour glyphs meet the same lower safety margin as the top dividers (${width} pt, x=${left}, margin=${margin}, last row=${lastGlyphRow}, height=${bitmap.height})`);
+    }
     if (out) {
-      const bitmap=paint(model.image), preview=canvas.createCanvas(width,height);
+      const preview=canvas.createCanvas(width,height);
       preview.getContext('2d').drawImage(bitmap,0,0,width,height);
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),preview.toBuffer('image/png'));
       if (width===364) {

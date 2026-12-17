@@ -1,3 +1,7 @@
+## Scripting 0.3.197 — margens superior e inferior alinhadas ao Ativos
+
+As seis divisórias dos quadros do widget 4×2 começam na margem superior de 8 pt do Ativos. Na prévia de 364×170 pt em escala 3×, a linha começa no pixel 24 do canvas. O fim da linha permanece na mesma altura. A borda inferior dos números da régua também respeita os 8 pt, medidos da base do canvas. Na mesma prévia, são 24 px em cada extremidade.
+
 ## Scripting 0.3.196 — previsão alinhada à timeline 4×2
 
 No widget médio, mínima e máxima continuam nos quadros semanais. Quatro marcas mostram a previsão de chuva nos períodos de seis horas. A faixa acima da agenda usa as mesmas horas e coordenadas da régua, com a temperatura prevista a cada duas horas disponíveis. Os traços de chuva têm cor por probabilidade e altura por volume. A divisória da meia-noite conserva sua folga. Os títulos dos eventos e lembretes usam até 30 caracteres visíveis e podem avançar pelo espaço livre da faixa. O fundo dos Ativos e o formato extragrande mantêm o visual existente.

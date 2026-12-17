@@ -99,7 +99,10 @@ export class DrawContext {
   drawTranslucentChart(rect,radius,bands){this.op('translucentChart',{rect,radius,bands});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
-  drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
+  drawTextInRect(text,rect,tracking=0,alignInkBottom=false){
+    this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{}),
+      ...(alignInkBottom?{alignInkBottom}:{})});
+  }
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
   drawImageInRect(image,rect){this.flushRects();this.ops.push({type:'image',image,rect});}
   getImage(){this.flushRects();return {size:{...this.size},ops:this.ops.slice()};}
@@ -156,13 +159,19 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.save();if(r){ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();}
       ctx.font=canvasFont(s.font);ctx.fillStyle=s.text.css();ctx.textBaseline='top';ctx.textAlign=s.align;
       const anchor=op.point.x+(r?(s.align==='center'?r.width/2:s.align==='right'?r.width:0):0);
+      let y = op.point.y;
+      if (op.alignInkBottom && r) {
+        ctx.textBaseline = 'alphabetic';
+        const descent = ctx.measureText(op.text).actualBoundingBoxDescent;
+        y = r.y + r.height - (Number.isFinite(descent) ? descent : 0);
+      }
       if(op.tracking){
         const chars=Array.from(op.text),advances=chars.map(char=>ctx.measureText(char).width);
         const width=advances.reduce((a,b)=>a+b,0)+(chars.length-1)*op.tracking;
         let x=anchor-(s.align==='right'?width:s.align==='center'?width/2:0);
         ctx.textAlign='left';
-        chars.forEach((char,i)=>{ctx.fillText(char,x,op.point.y);x+=advances[i]+op.tracking;});
-      }else ctx.fillText(op.text,anchor,op.point.y);
+        chars.forEach((char,i)=>{ctx.fillText(char,x,y);x+=advances[i]+op.tracking;});
+      }else ctx.fillText(op.text,anchor,y);
       ctx.restore();
     } else if(op.type==='symbol'){
       const image=resolveSymbol(op.symbol,s.fill.css());

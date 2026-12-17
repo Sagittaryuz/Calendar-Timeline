@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.1";
+const WIDGET_BUILD_VERSION = "2026.12.17.2";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4776,7 +4776,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates) {
     const today = dateKey(date) === dateKey(now);
     if (index > 0) {
       ctx.setFillColor(new Color("#C2C8D1", .19));
-      ctx.fillRect(new Rect(left, top + 5, 1.4, Math.min(88, firstCard.height - 10)));
+      ctx.fillRect(new Rect(left, top, 1.4, Math.min(93, firstCard.height - 5)));
     }
     const title = fields.headline.replace(/^SAB /u, "SÁB ");
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
@@ -7423,7 +7423,9 @@ function drawBottomHourLegend(ctx) {
       label,
       labelRect,
       labelFont,
-      labelColor
+      labelColor,
+      0,
+      mediumForecastLayout
     );
   }
 }
@@ -7449,11 +7451,13 @@ function drawMidnightHourOnForeground(ctx,offsetX=0,offsetY=0) {
     const rect = new Rect(local.x-offsetX,CANVAS.timelineTop+local.y-offsetY,local.width,local.height);
     // A small glyph outline gives midnight contrast over the divider.
     const label = mediumForecastLayout ? "0" : "0h";
-    ctx.setTextColor(new Color("#12141A",0.92));
-    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
-      ctx.drawTextInRect(label,new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
+    if (!mediumForecastLayout) {
+      ctx.setTextColor(new Color("#12141A",0.92));
+      for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
+        ctx.drawTextInRect(label,new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
+    }
     ctx.setTextColor(mediumForecastLayout ? new Color("#F7F9FD") : legendTemperatureColor(tick, sources));
-    ctx.drawTextInRect(label,rect);
+    ctx.drawTextInRect(label,rect,0,mediumForecastLayout);
   }
 }
 
@@ -11475,13 +11479,14 @@ function drawHourLegendLabelClipped(
   rect,
   font,
   textColor,
-  outputOffsetY = 0
+  outputOffsetY = 0,
+  alignInkBottom = false
 ) {
   if (hourLegendRectIsFullyVisible(rect)) {
     ctx.setTextAlignedCenter();
     ctx.setFont(font);
     ctx.setTextColor(textColor);
-    ctx.drawTextInRect(label, new Rect(rect.x, rect.y - outputOffsetY, rect.width, rect.height));
+    ctx.drawTextInRect(label, new Rect(rect.x, rect.y - outputOffsetY, rect.width, rect.height), 0, alignInkBottom);
     return;
   }
 
@@ -11500,7 +11505,9 @@ function drawHourLegendLabelClipped(
   textLayer.setTextColor(textColor);
   textLayer.drawTextInRect(
     label,
-    new Rect(0, 0, sourceWidth, sourceHeight)
+    new Rect(0, 0, sourceWidth, sourceHeight),
+    0,
+    alignInkBottom
   );
 
   const bands = [];
