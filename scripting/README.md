@@ -1,3 +1,9 @@
+## Scripting 0.3.206 — régua horária e acabamento do 4×2
+
+A régua mostra todas as horas da janela de 24 horas, com marcas mais altas a cada três horas. O zero fica branco e acompanha a divisória da meia-noite, com 4 pt de folga entre a divisória e os charts de cada lado. Os cards de evento conservam a cor do calendário, com um leve acetinado no topo. A moldura móvel da semana ganha um contorno mais leve sobre o mesmo fundo dos Ativos.
+
+O teste do 4×2 usa agenda fictícia cheia, aniversários e contadores +N em 329×155, 364×170 e 402×186 pt. Verifica as horas, as margens, o espaçamento da virada, o fundo, a cor da chuva e o movimento do enquadramento. A captura é do Canvas local.
+
 ## Scripting 0.3.204 — chuva mais nítida sobre os charts
 
 Os traços de chuva de dez minutos ficam sobre o preenchimento dos charts, com os títulos e os marcadores na frente. A cor continua sendo a mesma dos quadros. A verificação compara o pixel do traço na sobreposição com o valor da paleta.

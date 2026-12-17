@@ -209,7 +209,7 @@ const MEDIUM_WEEK_DIVIDER_HEIGHT = 1;
 const MEDIUM_FORECAST_TEMPERATURE_SIZE = 17;
 const MEDIUM_RAIN_INTERVAL_MS = 10 * 60 * 1000;
 const MEDIUM_RAIN_CHANCE_SHADES = ["#618593", "#609CA8", "#63B4C1", "#69CBD6", "#76DFE9"];
-const MEDIUM_HOUR_TICK_HEIGHT = 5;
+const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 17;
 const WEEKDAY_LENS_OPTICAL_LIFT_PT = 1.5;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -3682,8 +3682,8 @@ function timelineItemBarSegmentsForDisplay(item) {
       : SETTINGS.minimumChartWidth
     : 1;
   const width = Math.max(exactWidth, minimumWidth);
-  return timelineBarSegments(item, x, x + width)
-    .map((segment) => ({ ...segment, x: segment.x - 1 }));
+  const segments = timelineBarSegments(item, x, x + width);
+  return mediumForecastLayout ? segments : segments.map((segment) => ({ ...segment, x: segment.x - 1 }));
 }
 
 function timelineItemVisualFootprint(item) {
@@ -4623,6 +4623,7 @@ function drawTitleWindow(ctx, backdrop) {
   ctx.setFillColor(new Color("#A6CDFC",.20)); // Preserve downstream DrawContext state.
   ctx.flushRects?.();
   ctx.ops.push({type:'titleGlass',path:path.commands,rect:new Rect(x,y,right-x,height),
+    ...(mediumForecastLayout?{lightRim:true}:{}),
     backdrop:backdrop?.native,...(backdrop?.chromatic?{chromatic:backdrop.chromatic}:{}),canvasWidth:CANVAS.width,canvasHeight:CANVAS.height,
     rainLayoutBottom:window.y+window.height});
 }
@@ -7454,32 +7455,49 @@ function drawMediumHourRuler(ctx) {
   const seam = timelineGlassGeometry();
   if (!seam) return;
   const {left, right} = seam;
-  const tickY = CANVAS.timelineTop + mediumHourTickTopY();
-  ctx.setFillColor(new Color("#AFBBCD", .37));
-  const offset = windowStart.getMinutes() * 60000 + windowStart.getSeconds() * 1000 + windowStart.getMilliseconds();
-  for (let at = +windowStart - offset; at < +windowEnd; at += WEATHER_HOUR_MS) {
-    if (at < +windowStart || new Date(at).getMinutes() !== 0) continue;
-    const x = CANVAS.plotLeft + timelineLegendCenterX(new Date(at));
-    if (x - .7 >= left && x + .7 <= right) ctx.fillRect(new Rect(x - .7, tickY, 1.4, MEDIUM_HOUR_TICK_HEIGHT));
-  }
-
+  const tickBottom = CANVAS.timelineTop + mediumHourTickTopY() + MEDIUM_HOUR_TICK_HEIGHT;
   const labelBottom = CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN;
   const labelHeight = scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
   const labelTop = CANVAS.timelineTop + mediumHourLabelTopY();
   const edge = hourLegendVisibleBoundsAtY(labelBottom - CANVAS.timelineTop - .5);
   const safeLeft = Math.max(left, CANVAS.plotLeft + edge.left);
   const safeRight = Math.min(right, CANVAS.plotLeft + edge.right);
-  const normal = new Color("#D9E1EA"), midnight = new Color("#F7F9FD");
-  for (const tick of hourTicks()) {
+  const color = {
+    main: new Color("#D9E1EA"),
+    quiet: new Color("#ABB6C4"),
+    midnight: new Color("#F7F9FD"),
+  };
+  const hoursPerLabel = windowHours <= 24 ? 1 : weatherDisplayIntervalHours();
+  const labels = [];
+  for (const tick of hourTicks(1)) {
     if (tick < windowStart || tick >= windowEnd) continue;
     const hour = tick.getHours(), text = String(hour);
     const projected = timelineLegendCenterX(tick);
     const x = CANVAS.plotLeft + (hour === 0 ? midnightLegendAxis(projected) : projected);
+    const major = hour % 3 === 0;
+    const tickHeight = hour === 0 ? MEDIUM_HOUR_TICK_HEIGHT : major ? 8 : 4;
+    const tickWidth = hour === 0 ? 2 : major ? 1.6 : 1.2;
+    if (x - tickWidth / 2 >= left && x + tickWidth / 2 <= right) {
+      const tickColor = hour === 0 ? "#F7F9FD" : "#AFBBCD";
+      ctx.setFillColor(new Color(tickColor, hour === 0 ? .69 : major ? .58 : .34));
+      ctx.fillRect(new Rect(x - tickWidth / 2, tickBottom - tickHeight, tickWidth, tickHeight));
+    }
+    if (hour % hoursPerLabel !== 0) continue;
     const width = labelHeight * .82 * text.length;
-    if (x < left || x > right || width > safeRight - safeLeft) continue;
-    // Keep the whole number inside the rounded ends if its tick lies near the edge.
-    const labelX = Math.max(safeLeft, Math.min(safeRight - width, x - width / 2));
-    ctx.drawHourRulerNumber(text, new Rect(labelX, labelTop, width, labelHeight), hour === 0 ? midnight : normal);
+    labels.push({text, x: x - width / 2, width, color: hour === 0 ? color.midnight : major ? color.main : color.quiet});
+  }
+  // Make room for the rounded ends in both directions, retaining the center
+  // positions on the time axis and keeping the first and last labels visible.
+  let rightEdge = safeRight;
+  for (const label of labels.slice().reverse()) {
+    label.x = Math.min(label.x, rightEdge - label.width);
+    rightEdge = label.x;
+  }
+  let leftEdge = safeLeft;
+  for (const label of labels) {
+    const x = Math.max(label.x, leftEdge);
+    ctx.drawHourRulerNumber(label.text, new Rect(x, labelTop, label.width, labelHeight), label.color);
+    leftEdge = x + label.width;
   }
 }
 
@@ -11282,9 +11300,8 @@ function eventAtTime(date, items) {
   });
 }
 
-function hourTicks() {
+function hourTicks(stepHours = weatherDisplayIntervalHours()) {
   const ticks = [];
-  const stepHours = weatherDisplayIntervalHours();
   if (mediumForecastLayout) {
     // Use elapsed hours, then choose their civil labels. A DST jump must not
     // shift the forecast and ruler onto a new sequence of numbered hours.
@@ -12033,6 +12050,7 @@ function eventArrivalGuideTrackCenterY(rowTop, rowHeight, index, count) {
 function drawEventArrivalGuides() {}
 
 function timelineDayBoundaryGap() {
+  if (mediumForecastLayout) return mediumInteriorGap() + weekdayDividerWidth() / 2;
   // A linha de mudança de dia tem 8 px; o recuo é medido
   // a partir da borda visível dessa linha.
   const visibleGap = isCompactMode() ? 10 : 5;
@@ -12477,7 +12495,7 @@ function drawTimelineBar(ctx, rect, color, item) {
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=timelineChartSurface(source,running?0.56:0.49);
-  if (mediumForecastLayout) ctx.drawTranslucentChart(rect, radius * 1.25, [{fill:new Color(surface, .93),count:1}]);
+  if (mediumForecastLayout) ctx.drawTranslucentChart(rect, radius * 1.25, [{fill:new Color(surface, .93),count:1}], true);
   else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);

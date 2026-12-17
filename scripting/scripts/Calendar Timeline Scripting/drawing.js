@@ -96,7 +96,7 @@ export class DrawContext {
     this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,
       ink:{color:'#334155',overflowRight:true,surfaceRightX,collisionLimitX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
-  drawTranslucentChart(rect,radius,bands){this.op('translucentChart',{rect,radius,bands});}
+  drawTranslucentChart(rect,radius,bands,satin=false){this.op('translucentChart',{rect,radius,bands,satin});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
@@ -135,7 +135,12 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='translucentChart'){
       const {x,y,width,height}=op.rect;
       ctx.save();ctx.beginPath();rainbowRoundedPath(ctx,x,y,width,height,Math.min(op.radius,width/2,height/2));
-      if(op.bands.length===1){ctx.fillStyle=op.bands[0].fill.css();ctx.fill();}
+      if(op.bands.length===1){
+        const fill=op.bands[0].fill;
+        const satin=op.satin&&ctx.createLinearGradient?.(0,y,0,y+height);
+        if(satin?.addColorStop) replaySatinChart(ctx,satin,fill,y,height);
+        else{ctx.fillStyle=fill.css();ctx.fill();}
+      }
       else{
         ctx.clip();
         const total=op.bands.reduce((n,band)=>n+band.count,0);
@@ -280,10 +285,33 @@ function replayWeekdayDividers(ctx,op){
   ctx.restore();
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role}){
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim}){
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
   trace();ctx.clip();
+
+  if(lightRim){
+    const glow=ctx.createLinearGradient?.(0,y,0,y+height);
+    const rim=ctx.createLinearGradient?.(0,y,0,y+height);
+    if(glow?.addColorStop&&rim?.addColorStop){
+      glow.addColorStop(0,'rgba(242,248,255,0.11)');
+      glow.addColorStop(.26,'rgba(220,230,244,0.042)');
+      glow.addColorStop(1,'rgba(220,230,244,0.028)');
+      rim.addColorStop(0,'rgba(237,245,255,0.51)');
+      rim.addColorStop(.27,'rgba(218,231,252,0.24)');
+      rim.addColorStop(1,'rgba(218,231,252,0.25)');
+      ctx.fillStyle=glow;
+      ctx.strokeStyle=rim;
+    }else{
+      ctx.fillStyle='rgba(220,230,244,0.042)';
+      ctx.strokeStyle='rgba(218,231,252,0.25)';
+    }
+    ctx.fillRect(x,y,width,height);
+    ctx.lineWidth=2.8;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
 
   // Clear folder-like glass: the center keeps the real background, while the
   // rim bends a bounded copy of it. No screenshot or wallpaper access is needed.
@@ -321,6 +349,28 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
   ctx.strokeStyle=rim?.addColorStop?rim:'rgba(255,255,255,0.36)';
   ctx.stroke();
   ctx.restore();
+}
+
+function replaySatinChart(ctx,satin,fill,y,height){
+  const channels=fill.hex.match(/../g).map(value=>parseInt(value,16));
+  const shade=amount=>{
+    const rgb=channels.map(value=>Math.round(amount<0 ? value*(1+amount) : value+(255-value)*amount));
+    return 'rgba('+rgb.join(',')+','+fill.alpha+')';
+  };
+  satin.addColorStop(0,shade(.18));
+  satin.addColorStop(.075,shade(.10));
+  satin.addColorStop(.36,shade(.045));
+  satin.addColorStop(1,shade(-.03));
+  ctx.fillStyle=satin;
+  ctx.fill();
+  const edge=ctx.createLinearGradient(0,y,0,y+height);
+  edge.addColorStop(0,shade(.23));
+  edge.addColorStop(.62,shade(.035));
+  edge.addColorStop(1,shade(.015));
+  ctx.clip();
+  ctx.lineWidth=2.3;
+  ctx.strokeStyle=edge;
+  ctx.stroke();
 }
 
 export function intersect(a,b){

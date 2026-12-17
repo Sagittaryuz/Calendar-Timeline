@@ -125,8 +125,27 @@ async function main() {
     const crowdedOps = flatten(crowded.image);
     const birthdays = crowdedOps.filter(op=>op.role==='birthday-chart').sort((a,b)=>a.rect.x-b.rect.x);
     assert.equal(birthdays.length,2,'Each date keeps its own birthday chart, including the date with overflow');
-    assert(number(crowdedOps,8),'The final hour fits inside the rounded edge and stays visible');
-    const hourTicks = crowded.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='AFBBCD'&&op.rect.width===1.4);
+    const crowdedHours = crowded.image.ops.filter(op=>op.type==='hourRulerNumber');
+    assert.deepEqual(crowdedHours.map(op=>Number(op.text)),
+      Array.from({length:24},(_,i)=>(i+9)%24),'All 24 hour labels fit even with a full agenda');
+    assert(crowdedHours.every(({rect},i)=>i===0||rect.x>=crowdedHours[i-1].rect.x+crowdedHours[i-1].rect.width),
+      'Adjacent hours never overlap');
+    for(const [h,m] of [[0,1],[8,59],[12,0],[23,0]]){
+      const scene = await run(at(17,h,m),hours,crowdedItems);
+      const labels = scene.image.ops.filter(op=>op.type==='hourRulerNumber');
+      assert.deepEqual(labels.map(op=>Number(op.text)),
+        Array.from({length:24},(_,i)=>(h+(m>0?1:0)+i)%24),'Hours at the rounded ends stay visible while rolling');
+      assert(labels.every(({rect},i)=>i===0||rect.x>=labels[i-1].rect.x+labels[i-1].rect.width-1e-7),
+        'Tight labels at the rolling edges keep their order and do not overlap');
+    }
+    assert(lens(crowded).lightRim,'The moving weekly frame uses the approved light rim');
+    const hourTicks = crowded.image.ops.filter(op=>op.type==='fillRect'&&
+      (op.state.fill.hex==='AFBBCD'||op.state.fill.hex==='F7F9FD'));
+    const midnightTick = hourTicks.find(op=>op.state.fill.hex==='F7F9FD');
+    assert.equal(centerX(midnightTick),centerX(number(crowdedHours,0)));
+    const tickAt = hour => hourTicks.find(op=>Math.abs(centerX(op)-centerX(number(crowdedHours,hour)))<1e-7);
+    assert(midnightTick.rect.height>tickAt(12).rect.height && tickAt(12).rect.height>tickAt(13).rect.height,
+      'Midnight and three-hour marks are taller than regular marks');
     const badgesLayer = crowded.image.ops.find(op=>op.image?.ops?.some(o=>o.text==='+5 L.'));
     const badgeSurfaces = badgesLayer.image.ops.filter(op=>op.type==='fillRect'&&['FF8989','20B7A5'].includes(op.state.fill.hex));
     assert.equal(badgeSurfaces.length,2);
@@ -139,7 +158,17 @@ async function main() {
     assert(birthdays.every(({rect})=>Math.abs(rect.y + rect.height/2 - fifthRowCenter)<1e-7));
     assert(badgeSurfaces.every(({rect})=>rect.x>birthdays[0].rect.x+birthdays[0].rect.width),
       'The birthday surface and its +N badges stay side by side');
-    assert(hourTicks.length>0);
+    const regularEvents = chartSurfaces.filter(op=>op.type==='translucentChart');
+    assert(regularEvents.length>0 && regularEvents.every(op=>op.satin),'Regular events keep a colored satin fill');
+    const crowdedBitmap = paint(crowded.image);
+    const firstEvent = regularEvents[0].rect;
+    const testX = Math.round(crowded.image.size.width-45);
+    const cardY = badgesLayer.rect.y + firstEvent.y;
+    const cardCanvas = crowdedBitmap.getContext('2d');
+    const highlight = cardCanvas.getImageData(testX,Math.ceil(cardY)+4,1,1).data;
+    const base = cardCanvas.getImageData(testX,Math.floor(cardY+firstEvent.height)-5,1,1).data;
+    assert(base[0]>base[1]+20 && highlight[0]>base[0] && highlight[0]>highlight[1]+20,
+      'The shaded red event stays red with a lighter top');
     const overnightEvents = Array.from({length:5},(_,i)=>event('overnight-'+i,'Noturno '+i,at(17,22),at(18,6),'#D46C64'));
     const overnight = await run(at(17,22,29),hours,[...overnightEvents,crowdedItems.at(-1)]);
     const overnightOps = flatten(overnight.image);
@@ -211,7 +240,8 @@ async function main() {
     const equal = (actual, expected, description) => assert(Math.abs(actual-expected)<1e-7,description);
     equal(tempTop-separator.rect.y-separator.rect.height,halfMargin,'4 pt between the horizontal divider and temperature');
     equal(rainTop-reading.rect.y-reading.rect.height,halfMargin,'4 pt between temperature and the start of rain');
-    equal(ruler[0].rect.y-(ticksTop+hourTicks[0].rect.height),halfMargin,'4 pt between the tick marks and hour numbers');
+    assert(hourTicks.every(op=>Math.abs(ruler[0].rect.y-(op.rect.y+op.rect.height)-halfMargin)<1e-7),
+      'All marks share the same lower edge, 4 pt above the numbers');
     const midnightLayer = model.image.ops.find(op=>op.image?.dayBoundaryOverlay);
     const midnightMark = flatten(midnightLayer.image).find(op=>op.type==='fillRect');
     equal(midnightMark.rect.y,rainTop,'The midnight line starts below the same 4 pt gap');
@@ -284,10 +314,14 @@ async function main() {
       if (periodChances[0]===0) assert.equal(periodColors[0],'484E57','A known zero chance is neutral');
     }
     const eventBars=ops.filter(op=>op.type==='translucentChart'&&op.rect.y<reminder.rect.y);
-    const midnight=number(ops,0);
-    assert(eventBars.some(op=>op.rect.x+op.rect.width<readingsX(midnight)) &&
-      eventBars.some(op=>op.rect.x>readingsX(midnight)&&op.rect.x<readingsX(midnight)+20),
-      'The crossing event keeps the established break on both sides of midnight');
+    const dividerAxis=centerX(midnightMark);
+    const beforeMidnight=eventBars.find(op=>op.rect.x+op.rect.width<dividerAxis);
+    const afterMidnight=eventBars.find(op=>op.rect.x>dividerAxis&&op.rect.x<dividerAxis+20);
+    assert(beforeMidnight&&afterMidnight,'The crossing event keeps a break on both sides of midnight');
+    equal(afterMidnight.rect.x - dividerAxis - midnightMark.rect.width / 2,halfMargin,
+      'The following event starts 4 pt from the divider edge');
+    equal(dividerAxis - midnightMark.rect.width / 2 - (beforeMidnight.rect.x+beforeMidnight.rect.width),halfMargin,
+      'The previous event ends 4 pt from the divider edge');
 
     const modified=hours.map(hour=>hour.timestamp===+at(18,14)?{...hour,temperature:0}:hour)
       .filter(hour=>hour.timestamp!==+at(18,8));
@@ -319,7 +353,7 @@ async function main() {
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),preview.toBuffer('image/png'));
       if (width===364) {
         fs.writeFileSync(path.join(out,'Calendar-Timeline-4x2-3x.png'),bitmap.toBuffer('image/png'));
-        fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),paint(crowded.image).toBuffer('image/png'));
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),crowdedBitmap.toBuffer('image/png'));
         fs.writeFileSync(path.join(out,'Calendar-Timeline-chuva-intensa-4x2-3x.png'),paint(rainModel.image).toBuffer('image/png'));
         fs.writeFileSync(path.join(out,'Calendar-Timeline-hora-seguinte-4x2-3x.png'),paint(advanced.image).toBuffer('image/png'));
       }
@@ -342,7 +376,10 @@ async function main() {
     }))},
   }));
   const springOps = flatten(acrossClockJump.image);
-  assert(!number(springOps,3),'The clock jump does not shift the labels to odd hours');
+  assert(number(springOps,3),'The ruler includes the first hour after the clock jump');
+  assert(!number(springOps,2),'The ruler skips the nonexistent local hour');
+  assert.equal(readAt(springOps,centerX(number(springOps,3))-acrossClockJump.hourLegend.x),undefined,
+    'Hourly ruler labels preserve the two-hour forecast cadence');
   assert.equal(readAt(springOps,centerX(number(springOps,4))-acrossClockJump.hourLegend.x)?.text,'20°');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
