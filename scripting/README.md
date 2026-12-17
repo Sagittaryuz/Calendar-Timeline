@@ -1,3 +1,7 @@
+## Scripting 0.3.217 — chuva atrás dos cards
+
+Na timeline do 4×2, a chuva fica atrás dos cards junto com a curva e as temperaturas. Cada traço de dez minutos usa a cor da barra horária correspondente nos quadros.
+
 ## Scripting 0.3.216 — moldura em cores no 4×2
 
 Nos quadros, o contorno móvel delimita a parte colorida da semana. O restante aparece em tons de cinza e só hoje tem cápsula branca.

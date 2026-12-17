@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.18";
+const WIDGET_BUILD_VERSION = "2026.12.17.19";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3956,7 +3956,7 @@ async function renderWidget(items, loadError) {
   }
   drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
-  const timelineWeather = mediumForecastLayout && lowerClip ? drawMediumTimelineWeather(lower) : null;
+  if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower);
 
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
@@ -3964,9 +3964,6 @@ async function renderWidget(items, loadError) {
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
   lower.drawImageInRect(timeline.base, timelineRect);
-  if (timelineWeather?.bars.length) {
-    lower.op('mediumTimelineRain',{rect:timelineWeather.rect,bars:timelineWeather.bars});
-  }
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
   const timelineSize = new Size(timelineRect.width, timelineRect.height);
@@ -5003,6 +5000,7 @@ function drawMediumTimelineWeather(ctx) {
   const graph=mediumWeatherGraph(days,from,to,xAt,
     CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
+  if (graph.bars.length) ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars});
   ctx.op('mediumWeather',{...graph,weekly:false});
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();
@@ -5010,7 +5008,6 @@ function drawMediumTimelineWeather(ctx) {
     const right = Math.min(seam.right,graph.rect.x+graph.rect.width);
     ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks});
   }
-  return graph;
 }
 
 function currentDayFrameMetrics() {

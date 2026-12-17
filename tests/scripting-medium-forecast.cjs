@@ -229,7 +229,8 @@ async function main() {
     assert.equal(rainLayer.bars,timeline.bars);
     assert(ops.indexOf(timeline)<ops.indexOf(labelOp)&&ops.indexOf(labelOp)<firstChart,
       'Temperature labels sit above their curve and behind the agenda');
-    assert(firstChart<ops.indexOf(rainLayer),'Card surfaces do not tint the rain bars');
+    assert(ops.indexOf(allSun[1])<ops.indexOf(rainLayer)&&ops.indexOf(rainLayer)<ops.indexOf(timeline),
+      'Timeline rain sits between daylight and the curve, behind the cards');
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C8C8C8');
@@ -321,7 +322,9 @@ async function main() {
     const unmasked=paintLabels([weekly]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
     assert.deepEqual(upperColor,[96,156,168,255]);
-    assert.deepEqual(renderedColor(rainX,rainY),upperColor,'The same rain color survives chart compositing');
+    const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
+    assert.deepEqual([...rainPixels],upperColor,'Both panels use the same hourly rain color');
+    assert.notDeepEqual(renderedColor(rainX,rainY),upperColor,'The card covers the rain at the intersection');
     if(out){
       const native=canvas.createCanvas(width,height);
       native.getContext('2d').drawImage(bitmap,0,0,width,height);
