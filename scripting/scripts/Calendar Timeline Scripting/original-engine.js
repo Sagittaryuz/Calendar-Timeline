@@ -196,14 +196,13 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.14";
+const WIDGET_BUILD_VERSION = "2026.12.17.15";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 // Ativos 2x2 reserves eight UIKit points at each vertical edge
 // (draw.js layout(): y=8, scaleY=(height-16)/146).
 const ASSETS_VERTICAL_INSET_PT = 8;
-const MEDIUM_WEEK_TIMELINE_GAP = 1;
 const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_THERMAL_TOP = 42;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 101;
@@ -4751,7 +4750,7 @@ function mediumWeekVerticalBounds(firstCard) {
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
-    ? mediumWeekVerticalBounds(firstCard).bottom + scaleVertical(MEDIUM_WEEK_FOOTER_GAP) + MEDIUM_WEEK_TIMELINE_GAP
+    ? mediumWeekVerticalBounds(firstCard).bottom + scaleVertical(MEDIUM_WEEK_FOOTER_GAP)
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();
@@ -7498,10 +7497,6 @@ function mediumInteriorGap() {
   return WIDGET_CONTENT_TOP_MARGIN / 2;
 }
 
-function mediumForecastRainY(seam) {
-  return seam.top - CANVAS.timelineTop + mediumInteriorGap();
-}
-
 function bottomHourLegendTopY() {
   return dayChangeLegendCenterY() - bottomHourLegendTextHeight() / 2;
 }
@@ -7517,7 +7512,7 @@ function mediumHourTickTopY() {
 function timelineChartTop() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
-    if (seam) return mediumForecastRainY(seam) + chartToHoursGap();
+    if (seam) return seam.top - CANVAS.timelineTop + chartToHoursGap();
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
   const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();
@@ -9777,7 +9772,7 @@ function timelineDayBoundaryBand() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
     if (!seam) return {top:0, bottom:0, length:0};
-    const top = mediumForecastRainY(seam);
+    const top = seam.top - CANVAS.timelineTop;
     const bottom = mediumHourTickTopY() - mediumInteriorGap();
     return {top, bottom, length: bottom - top};
   }

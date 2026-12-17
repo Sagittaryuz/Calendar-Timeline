@@ -165,6 +165,8 @@ async function main() {
     const model=await run(at(17,15,6));
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
     assert(weekly && timeline,'Weather is drawn in both panels');
+    const previousDividerY=weekly.rect.y+weekly.rect.height+weekly.rect.height*(14/101);
+    assert(Math.abs(timeline.rect.y-previousDividerY)<1e-7,'Timeline reaches the removed divider');
     assert.equal(weekly.curve.length,169);
     assert.equal(weekly.curve.filter(point=>point.move).length,1,'A complete week crosses its six boundaries continuously');
     assert.equal(weekly.lineMarks.filter(point=>point.maximum).length,7);
@@ -187,8 +189,9 @@ async function main() {
     }
     for(const ink of paintedLabels){
       assert(ink.left>=labelOp.left&&ink.right<=labelOp.right);
-      const emptyInkMargin=labelCanvas.getImageData(Math.floor(ink.left-2),Math.floor((ink.top+ink.bottom)/2),1,1);
-      assert.deepEqual([...emptyInkMargin.data],[0,0,0,255],'Temperature labels have an opaque black backing');
+      const emptyInkMargin=labelCanvas.getImageData(Math.floor(ink.left-1),Math.floor((ink.top+ink.bottom)/2),1,1);
+      assert.deepEqual([...emptyInkMargin.data.slice(0,3)],[0,0,0]);
+      assert(emptyInkMargin.data[3]>=165&&emptyInkMargin.data[3]<=180,'The backing is dark and translucent');
     }
     const tenMinutes=model.hourLegend.width/144;
     const rainCenters=timeline.bars.map(bar=>bar.x+bar.width/2);

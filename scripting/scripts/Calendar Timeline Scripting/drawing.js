@@ -384,19 +384,19 @@ function drawMediumTemperaturePoint(ctx,x,y,color){
 
 function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size){
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
-  const height=size+3;
+  const height=size+1;
   const gap=7;
   for(const {x,y,value,maximum,left,right} of lineMarks){
     const color=maximum?'#FFD094':'#9FDFFF';
-    const width=ctx.measureText(value).width+9;
+    const width=ctx.measureText(value).width+6;
     const cx=Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,x));
     const top=maximum?y+gap:y-gap-height;
     drawMediumTemperaturePoint(ctx,x,y,color);
     ctx.beginPath();
     rainbowRoundedPath(ctx,cx-width/2,top,width,height,5);
-    ctx.fillStyle='#000000';ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=1;
+    ctx.fillStyle='rgba(0,0,0,0.68)';ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.20)';ctx.lineWidth=1;
     ctx.stroke();
     centerCanvasInk(ctx,value,cx,top+height/2,color);
   }

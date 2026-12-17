@@ -1,3 +1,7 @@
+## Scripting 0.3.213 — altura da timeline e fundo dos rótulos
+
+A timeline começa na altura da linha removida do 4×2. Os cards aproveitam o espaço vertical adicional e a régua conserva a margem inferior. As temperaturas têm fundo preto mais compacto e translúcido, com contorno suave.
+
 ## Scripting 0.3.212 — rótulos da curva, moldura e chuva no 4×2
 
 Mínimas e máximas ficam junto aos seus pontos, acima e abaixo da curva, respectivamente. Os rótulos têm fundo preto, borda fina e uma folga até o ponto. A moldura móvel e as divisórias semanais começam no topo das cápsulas e terminam na base da faixa solar. A linha isolada abaixo dessa faixa saiu. A timeline desenha traços mais finos a cada dez minutos com a probabilidade do intervalo horário.
