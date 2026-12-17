@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.10";
+const WIDGET_BUILD_VERSION = "2026.12.17.9";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -9021,7 +9021,7 @@ function drawMediumHourlyForecast(ctx, weather) {
   }
 }
 
-function drawMediumHourlyRain(ctx, weather, titles = []) {
+function drawMediumHourlyRain(ctx, weather) {
   const seam = timelineGlassGeometry();
   if (!seam) return;
   const rainY = mediumForecastRainY(seam);
@@ -9043,7 +9043,6 @@ function drawMediumHourlyRain(ctx, weather, titles = []) {
       rainByInterval.set(slot, (rainByInterval.get(slot) ?? 0) + amount);
     }
   }
-  const strokes = [];
   for (const [slot, amount] of rainByInterval) {
     const center = slot + step / 2;
     const hourlyRate = amount * (WEATHER_HOUR_MS / step);
@@ -9052,9 +9051,9 @@ function drawMediumHourlyRain(ctx, weather, titles = []) {
     if (x < left || x >= right) continue;
     const chance = timelineRainChanceAt(source, center);
     const height = Math.min(available, Math.max(scaleVertical(5), available * thermalRainBarFraction(hourlyRate)));
-    strokes.push({rect:new Rect(x - 1.45, rainY, 2.9, height), color:mediumRainChanceColor(chance, true)});
+    fillRoundedRect(ctx, new Rect(x - 1.45, rainY, 2.9, height), 1.45,
+      mediumRainChanceColor(chance, true));
   }
-  if (strokes.length) ctx.drawRainStrokes(strokes, titles, scaleVertical(3));
 }
 
 async function renderTimelinePanel(items, loadError, astroTicks) {
@@ -9159,8 +9158,8 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       drawBirthdayChart(canvas, item, y, height, phase,titleObstacles);
     };
     for(const item of birthdays) paintBirthday(foreground,item,"frame");
-    foreground.flushRects();
-    const rainIndex = foreground.ops.length;
+    // Preserve the probability color over the cards without covering their labels.
+    if (mediumForecastLayout) drawMediumHourlyRain(foreground, hourlyWeather);
     const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
     for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");
@@ -9172,12 +9171,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
     // Among today's titles the earlier start is painted last.
     foreground.flushRects();
     for(const group of todayTimelineTitlePaintOrder(titleGroups))foreground.ops.push(...group.ops);
-    if (mediumForecastLayout) {
-      const rain = new DrawContext();
-      const titles = [...labels.ops, ...foreground.ops.slice(rainIndex)].filter(op=>op.ink?.overflowRight);
-      drawMediumHourlyRain(rain, hourlyWeather, titles);
-      foreground.ops.splice(rainIndex, 0, ...rain.getImage().ops);
-    }
   }
   if (!mediumForecastLayout) drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);

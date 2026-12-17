@@ -102,7 +102,6 @@ export class DrawContext {
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
   drawHourRulerNumber(text,rect,color){this.op('hourRulerNumber',{text,rect,color});}
   drawForecastTemperature(text,rect,color){this.op('forecastTemperature',{text,rect,color});}
-  drawRainStrokes(strokes,titles,clearance){this.op('rainStrokes',{strokes,titles,clearance});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
   drawImageInRect(image,rect){this.flushRects();this.ops.push({type:'image',image,rect});}
   getImage(){this.flushRects();return {size:{...this.size},ops:this.ops.slice()};}
@@ -130,7 +129,6 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
     else if(op.type==='hourRulerNumber'||op.type==='forecastTemperature')replayTimelineNumber(ctx,op);
     else if(op.type==='headerRainDigits')replayHeaderRainDigits(ctx,op);
-    else if(op.type==='rainStrokes')replayRainStrokes(ctx,op,width);
     else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
     else if(op.type==='rainbowFrame')replayRainbowFrame(ctx,op);
@@ -545,65 +543,9 @@ function fitTimelineLabel(ctx,text,room,collision){
   return ellipsis;
 }
 
-function chartTitleInkBounds(metrics, x, y, size, relative, clip) {
-  const left = Number(metrics.actualBoundingBoxLeft), right = Number(metrics.actualBoundingBoxRight);
-  const measured = Number.isFinite(left) && Number.isFinite(right) && left + right > 0;
-  const ascent = Number(metrics.actualBoundingBoxAscent), descent = Number(metrics.actualBoundingBoxDescent);
-  const vertical = relative && Number.isFinite(ascent) && Number.isFinite(descent) && ascent + descent > 0;
-  return intersect(clip, {
-    x: measured ? x - left : x,
-    y: y - (vertical ? ascent : size / 2),
-    width: measured ? left + right : metrics.width,
-    height: vertical ? ascent + descent : size,
-  });
-}
-
-function replayRainStrokes(ctx, {strokes,titles,clearance}, canvasWidth) {
-  const gaps = [];
-  for (const title of titles) replayOverflowChartTitle(ctx,title,canvasWidth,rect=>{
-    if (rect) gaps.push({x:rect.x-clearance,y:rect.y-clearance,
-      width:rect.width+2*clearance,height:rect.height+2*clearance});
-  });
-  gaps.sort((a,b)=>a.y-b.y);
-  ctx.save();
-  for (const {rect,color} of strokes) {
-    const {x,y,width,height} = rect;
-    const bottom = y + height, right = x + width;
-    const crossings = gaps.filter(gap=>gap.x<right&&gap.x+gap.width>x&&gap.y<bottom&&gap.y+gap.height>y);
-    ctx.save();
-    if (crossings.length) {
-      // Clip only the rain layer. Card fills and title ink keep their own paint order.
-      ctx.beginPath();
-      let start = y, hasInk = false;
-      for (const gap of crossings) {
-        if (gap.y > start) {
-          ctx.rect(x,start,width,gap.y-start);
-          hasInk = true;
-        }
-        start = Math.max(start,gap.y+gap.height);
-      }
-      if (start < bottom) {
-        ctx.rect(x,start,width,bottom-start);
-        hasInk = true;
-      }
-      if (!hasInk) {
-        ctx.restore();
-        continue;
-      }
-      ctx.clip();
-    }
-    ctx.beginPath();
-    rainbowRoundedPath(ctx,x,y,width,height,Math.min(width,height)/2);
-    ctx.fillStyle = color.css();
-    ctx.fill();
-    ctx.restore();
-  }
-  ctx.restore();
-}
-
 // Paint intact glyphs at the normal font size; a foreign chart or reminder
 // limits only the label, never the item layout or its calendar title.
-function replayOverflowChartTitle(ctx,op,canvasWidth,collectInk){
+function replayOverflowChartTitle(ctx,op,canvasWidth){
   const {rect,ink}=op,nominal=op.font??op.state.font;
   const pad=Math.min(1.5,rect.width/8),size=ink.markerColor?nominal.size:Math.min(nominal.size,rect.height-2);
   if(!(size>0)||!op.text)return;
@@ -628,22 +570,15 @@ function replayOverflowChartTitle(ctx,op,canvasWidth,collectInk){
     const diameter=Math.min(rect.height,extent>0?extent:size*.73);
     const start=rect.x+pad,stroke=Math.min(diameter*.25,Math.max(1,size*.12));
     if(start+diameter>=boundary){ctx.restore();return;}
-    if (!collectInk) {
-      ctx.globalAlpha=1;ctx.strokeStyle=ink.markerColor;ctx.lineWidth=stroke;
-      ctx.beginPath();ctx.ellipse(start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
-      ctx.stroke();
-    }
+    ctx.globalAlpha=1;ctx.strokeStyle=ink.markerColor;ctx.lineWidth=stroke;
+    ctx.beginPath();ctx.ellipse(start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
+    ctx.stroke();
     const textStart=start+diameter+(ink.markerGap??4),room=rightLimit-textStart-1;
     const shown=fitTimelineLabel(ctx,text,room,collision);
     if(shown){
       const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
-      const x = textStart + (Number.isFinite(offset) ? offset : 0);
-      const clip = {x:textStart,y:rect.y,width:room+1,height:rect.height};
-      if (collectInk) collectInk(chartTitleInkBounds(actual,x,y,size,relative,clip));
-      else {
-        ctx.beginPath();ctx.rect(clip.x,clip.y,clip.width,clip.height);ctx.clip();
-        ctx.fillStyle=ink.color;ctx.fillText(shown,x,y);
-      }
+      ctx.beginPath();ctx.rect(textStart,rect.y,room+1,rect.height);ctx.clip();
+      ctx.fillStyle=ink.color;ctx.fillText(shown,textStart+(Number.isFinite(offset)?offset:0),y);
     }
     ctx.restore();return;
   }
@@ -653,12 +588,8 @@ function replayOverflowChartTitle(ctx,op,canvasWidth,collectInk){
   const painted=ctx.measureText(full),bl=Number(painted.actualBoundingBoxLeft),br=Number(painted.actualBoundingBoxRight);
   const measured=Number.isFinite(bl)&&Number.isFinite(br)&&bl+br>0;
   const x=start+(measured?bl:0),spills=(measured?bl+br:painted.width)>rect.width-2*pad;
-  const clip = {...rect,width:Math.max(0,Math.min(rightLimit,spills?canvasWidth:rect.x+rect.width)-rect.x)};
-  if (collectInk) {
-    collectInk(chartTitleInkBounds(painted,x,y,size,relative,clip));
-    ctx.restore();return;
-  }
-  ctx.beginPath();ctx.rect(clip.x,clip.y,clip.width,clip.height);ctx.clip();
+  ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,Math.min(rightLimit,
+    spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
   if(ink.outsideColor && spills && Number.isFinite(ink.surfaceRightX)){
     // Keep the white birthday card and flip only the part of the title that
     // leaves it. A white halo on the whole title made small glyphs look heavy.

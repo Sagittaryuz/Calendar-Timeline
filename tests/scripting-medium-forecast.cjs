@@ -8,7 +8,8 @@ process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
 const centerX = op => op.rect.x + op.rect.width / 2;
 const isReading = op => op.type === 'forecastTemperature';
-const rainInForecast = ops => ops.filter(op=>op.type==='rainStrokes').flatMap(op=>op.strokes);
+const rainInForecast = op => op.type === 'fillEllipse' && op.rect.width === 2.9 &&
+  ['484E57','618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
 const lens = model => flatten(model.image).find(op => op.type === 'titleGlass');
 const number = (ops,hour) => ops.find(op=>op.type==='hourRulerNumber'&&op.text===String(hour));
 const readAt = (ops, position, tolerance = 1e-6) =>
@@ -52,7 +53,7 @@ async function main() {
     }
   };
 
-  function paint(image, omitRain = false) {
+  function paint(image) {
     const {width,height}=image.size;
     const output=canvas.createCanvas(Math.ceil(width),Math.ceil(height)), ctx=output.getContext('2d');
     const bridge=new Proxy(ctx,{
@@ -68,8 +69,8 @@ async function main() {
     });
     for(const part of d.segments(image)){
       if(part.type==='canvas')
-        d.replay(bridge,part.ops.filter(o=>o.type!=='weekdayDividers'&&(!omitRain||o.type!=='rainStrokes')),width,height,width,height,()=>null);
-      else ctx.drawImage(paint(part.image, omitRain),part.rect.x,part.rect.y,part.rect.width,part.rect.height);
+        d.replay(bridge,part.ops.filter(o=>o.type!=='weekdayDividers'),width,height,width,height,()=>null);
+      else ctx.drawImage(paint(part.image),part.rect.x,part.rect.y,part.rect.width,part.rect.height);
     }
     if(image.outerClip){
       ctx.globalCompositeOperation='destination-in';
@@ -204,7 +205,7 @@ async function main() {
     const tempGlyph = rulerGlyphRows(d,reading,false);
     assert(tempGlyph.length>=12);
     assert.deepEqual(rulerGlyphRows(d,reading,true),tempGlyph);
-    const rainTop = Math.min(...rainInForecast(ops).map(op=>op.rect.y));
+    const rainTop = Math.min(...ops.filter(rainInForecast).map(op=>op.rect.y));
     const tempTop = reading.rect.y + badgesLayer.rect.y;
     const halfMargin = 4 * model.height / height;
     const equal = (actual, expected, description) => assert(Math.abs(actual-expected)<1e-7,description);
@@ -226,26 +227,17 @@ async function main() {
       }]}:{})}));
     const rainModel = await run(at(17,22,29),stormHours);
     const stormOps = flatten(rainModel.image);
-    const rainLayer = stormOps.find(op=>op.type==='rainStrokes');
-    const rainOps = rainLayer.strokes;
+    const rainOps = stormOps.filter(rainInForecast);
     const meetingTitle = stormOps.find(op=>op.text==='Reunião de amanhã'&&op.ink?.overflowRight);
     const meetingSurface = stormOps.find(op=>op.type==='translucentChart'&&
       op.rect.x<meetingTitle.rect.x&&op.rect.x+op.rect.width>meetingTitle.rect.x&&
       op.rect.y<meetingTitle.rect.y&&op.rect.y+op.rect.height>meetingTitle.rect.y);
-    const stroke = rainOps.find(op=>op.color.hex==='76DFE9');
+    const stroke = rainOps.find(op=>op.state.fill.hex==='76DFE9');
     const sampleX = Math.floor(rainModel.hourLegend.x + centerX(stroke));
     const sampleY = Math.floor(badgesLayer.rect.y + meetingSurface.rect.y + meetingSurface.rect.height - 5);
-    const stormImage = paint(rainModel.image).getContext('2d');
-    const dryImage = paint(rainModel.image,true).getContext('2d');
-    const rgb = (ctx,y) => Array.from(ctx.getImageData(sampleX,y,1,1).data.slice(0,3));
-    assert.deepEqual(rgb(stormImage,sampleY),[0x76,0xDF,0xE9],'The stroke resumes in the same color below the title');
-    const gapY = Math.floor(badgesLayer.rect.y + meetingTitle.point.y - 9);
-    assert.deepEqual(rgb(stormImage,gapY),rgb(dryImage,gapY),'The title clearance preserves the exact underlying pixels');
-    const shortMeeting = items.map(item=>item.identifier==='reuniao'?{...item,title:'Reunião'}:item);
-    const shortModel = await run(at(17,22,29),stormHours,shortMeeting);
-    assert.deepEqual(rgb(paint(shortModel.image).getContext('2d'),gapY),[0x76,0xDF,0xE9],
-      'The same rain stroke stays continuous when it falls beyond the end of the title');
-    assert(stormOps.indexOf(meetingSurface)<stormOps.indexOf(rainLayer)&&stormOps.indexOf(rainLayer)<stormOps.indexOf(meetingTitle),
+    const rgb = paint(rainModel.image).getContext('2d').getImageData(sampleX,sampleY,1,1).data;
+    assert.deepEqual(Array.from(rgb.slice(0,3)),[0x76,0xDF,0xE9],'A rain stroke keeps its palette color across a chart');
+    assert(stormOps.indexOf(meetingSurface)<stormOps.indexOf(stroke)&&stormOps.indexOf(stroke)<stormOps.indexOf(meetingTitle),
       'The chart title is painted over the visible rain stroke');
     const rainPositions = new Set(rainOps.map(op=>centerX(op).toFixed(6)));
     assert.equal(rainPositions.size,24,'Four consecutive wet hours draw 24 ten-minute intervals');
@@ -260,13 +252,13 @@ async function main() {
       const pointX = readingsX(hourNow)+(1+(i+.5)/6)*step;
       const drops = rainOps.filter(op=>Math.abs(centerX(op)-pointX)<1e-7);
       assert(drops.length>0,'Each stroke is centered in its ten-minute bin');
-      assert(drops.every(op=>op.color.hex===palette[Math.floor(i/6)]),
+      assert(drops.every(op=>op.state.fill.hex===palette[Math.floor(i/6)]),
         'Color changes at the forecast probability boundary');
       const height = Math.max(...drops.map(op=>op.rect.y+op.rect.height))-rainTop;
       equal(height,availableRain*rate/10,'Accumulated precipitation maps to the bin rain height');
       if (i>=18) radarHourVolume += height*10/availableRain/6;
     }
-    const stormMinute = rainInForecast(flatten((await run(at(17,22,30),stormHours)).image));
+    const stormMinute = flatten((await run(at(17,22,30),stormHours)).image).filter(rainInForecast);
     equal(Math.min(...rainOps.map(centerX))-Math.min(...stormMinute.map(centerX)),step/60,
       'Ten-minute rain strokes move with the hourly ruler');
     equal(radarHourVolume,5,'Repartitioning radar and forecast preserves the hour total');
@@ -286,7 +278,7 @@ async function main() {
       const periodColors = paletteOps.filter(op=>op.type==='fillRect'&&op.rect.height===4.3&&
         op.rect.x>friday.x&&op.rect.x+op.rect.width<friday.x+friday.width)
         .sort((a,b)=>a.rect.x-b.rect.x).map(op=>op.state.fill.hex);
-      const intervalColors = [...new Set(rainInForecast(paletteOps).map(op=>op.color.hex))];
+      const intervalColors = [...new Set(paletteOps.filter(rainInForecast).map(op=>op.state.fill.hex))];
       assert.equal(periodColors.length,4,'Four weekly periods');
       assert.deepEqual(periodColors,intervalColors,'Equal probabilities have the same color above and below');
       if (periodChances[0]===0) assert.equal(periodColors[0],'484E57','A known zero chance is neutral');
@@ -304,7 +296,7 @@ async function main() {
     assert.equal(readAt(missing,readingsX(number(missing,8))),undefined,
       'An hour without a forecast does not take the value from another hour');
     const dry=flatten((await run(at(17,22,29),hours.map(hour=>({...hour,rainChance:99,headerRainChance:99,rainMM:0})))).image);
-    assert.equal(rainInForecast(dry).length,0,'A probability alone does not draw a rain stroke');
+    assert(!dry.some(rainInForecast),'A probability alone does not draw a rain stroke');
 
     const bitmap = paint(model.image);
     const margin = weekdayDividers[0].rect.y;
