@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.16.7";
+const WIDGET_BUILD_VERSION = "2026.12.16.6";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3936,7 +3936,8 @@ async function renderWidget(items, loadError) {
       .filter(r => r.amount >= SETTINGS.rainEvidenceMinMM)
       .map(r => {
         const chance = timelineRainChanceAt(rainHours, r.timestamp);
-        return {...r, fraction:thermalRainBarFraction(r.amount), color:weeklyThermal.thermalRainColor(chance)};
+        return {...r, fraction:thermalRainBarFraction(r.amount), color:chance === null
+          ? "#57C9F5" : RAIN_CHANCE_SHADES[Math.min(4, Math.floor(chance / 20))]};
       });
     // Keep the original visual priorities and use the real event interval in
     // both scales. The rolling view itself clips only the visible geometry.
@@ -3956,12 +3957,12 @@ async function renderWidget(items, loadError) {
     },{
       lens:geometry => drawTitleWindow(contentCtx,backdrop,geometry),
       event:(rect,item) => paintTimelineEventSurface(contentCtx, rect, new Color(item.color),
-        {isCurrentEvent:item.running,isStartingSoon:item.soon}, weeklyThermal.EVENT_SURFACE_OPACITY),
+        {isCurrentEvent:item.running,isStartingSoon:item.soon}),
       soon:rect => drawRoundedRectOutline(contentCtx,
         new Rect(rect.x + 1.3, rect.y + 1.3, rect.width - 2.6, rect.height - 2.6),
         5, new Color(SETTINGS.pendingDayCarryoverBorderColor), 2.6),
       birthday:rect => contentCtx.drawRainbowFrame(rect, Math.min(7, rect.height/2, rect.width/2),
-        Math.min(3, rect.width/4), "birthday-chart", weeklyThermal.EVENT_SURFACE_OPACITY),
+        Math.min(3, rect.width/4), "birthday-chart-opaque"),
       badgeCategories:timelineOverflowCategories,
       badge:item => {
         drawTimelineOverflowBadgeSurface(contentCtx,item);
@@ -12294,14 +12295,12 @@ function drawTimelineBar(ctx, rect, color, item) {
   paintTimelineEventSurface(ctx, rect, color, item);
 }
 
-function paintTimelineEventSurface(ctx, rect, color, item, opacity = 1) {
+function paintTimelineEventSurface(ctx, rect, color, item) {
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=timelineChartSurface(source,running?0.56:0.49);
-  const fill = new Color(surface,opacity);
-  if (opacity === 1) fillRoundedRect(ctx,rect,radius,fill);
-  else ctx.drawTranslucentChart(rect,radius,[{fill,count:1}]);
+  fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);
   const inset=Math.min(scaleVertical(3),rect.width*.12);
