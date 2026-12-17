@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.4";
+const WIDGET_BUILD_VERSION = "2026.12.17.5";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3937,20 +3937,25 @@ async function renderWidget(items, loadError) {
   lower.drawImageInRect(timeline.base, timelineRect);
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
-  const hourCtx=new DrawContext();
-  hourCtx.size=new Size(timelineWidth(),timelineHeight());hourCtx.opaque=false;hourCtx.respectScreenScale=false;
-  drawBottomHourLegend(hourCtx);
-  drawMidnightHourOnForeground(hourCtx,CANVAS.plotLeft,CANVAS.timelineTop);
-  const weekdayRules=contentCtx.ops.find(op=>op.type==='weekdayDividers');
-  const hours=hourCtx.getImage();
-  if(weekdayRules)hours.weekHoursMask={headers:weekdayRules.headers,dividerWidth:weekdayRules.width,offsetX:CANVAS.plotLeft};
-  contentCtx.drawImageInRect(hours,timelineRect);
+  const timelineSize = new Size(timelineRect.width, timelineRect.height);
+  if (!mediumForecastLayout) {
+    const hourCtx = new DrawContext();
+    hourCtx.size = timelineSize;
+    hourCtx.opaque = false;
+    hourCtx.respectScreenScale = false;
+    drawBottomHourLegend(hourCtx);
+    drawMidnightHourOnForeground(hourCtx,CANVAS.plotLeft,CANVAS.timelineTop);
+    const weekdayRules = contentCtx.ops.find(op=>op.type==='weekdayDividers');
+    const hours = hourCtx.getImage();
+    if(weekdayRules)hours.weekHoursMask={headers:weekdayRules.headers,dividerWidth:weekdayRules.width,offsetX:CANVAS.plotLeft};
+    contentCtx.drawImageInRect(hours,timelineRect);
+  }
 
   // Keep both the backing and the count above chart titles, markers and hours.
   const badges = lowerClip && !loadError ? items.filter(item => item.isOverflow) : [];
   if (badges.length) {
     const overlay = new DrawContext();
-    overlay.size = hourCtx.size;
+    overlay.size = timelineSize;
     overlay.opaque = false;
     overlay.respectScreenScale = false;
     for (const item of badges) drawTimelineOverflowBadgeSurface(overlay, item);
@@ -3958,13 +3963,15 @@ async function renderWidget(items, loadError) {
     contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
   }
 
+  if (mediumForecastLayout) drawMediumHourRuler(contentCtx);
+
   // The change-of-day line keeps its geometry, but is composited last,
   // after labels, weather, event cards, reminder dots, hours and overflow.
   if(lowerClip){
     const rules=new DrawContext();
     rules.size=contentCtx.size;rules.opaque=false;rules.respectScreenScale=false;
     const strokes=new DrawContext();
-    strokes.size=hourCtx.size;strokes.opaque=false;strokes.respectScreenScale=false;
+    strokes.size=timelineSize;strokes.opaque=false;strokes.respectScreenScale=false;
     drawTimelineDayBoundariesOnTop(strokes);
     const marks=strokes.getImage();
     if(marks.ops.length){
@@ -7412,6 +7419,40 @@ function bottomHourLegendTextHeight() {
   return Math.max(1,legendTextHeight()-HOUR_LEGEND_HEIGHT_REDUCTION);
 }
 
+function drawMediumHourRuler(ctx) {
+  // Paint on the full widget canvas so the numbers share the outer margins.
+  const seam = timelineGlassGeometry();
+  if (!seam) return;
+  const {left, right} = seam;
+  const tickY = CANVAS.timelineTop + mediumHourTickTopY();
+  ctx.setFillColor(new Color("#AFBBCD", .37));
+  const offset = windowStart.getMinutes() * 60000 + windowStart.getSeconds() * 1000 + windowStart.getMilliseconds();
+  for (let at = +windowStart - offset; at < +windowEnd; at += WEATHER_HOUR_MS) {
+    if (at < +windowStart || new Date(at).getMinutes() !== 0) continue;
+    const x = CANVAS.plotLeft + timelineLegendCenterX(new Date(at));
+    if (x - .7 >= left && x + .7 <= right) ctx.fillRect(new Rect(x - .7, tickY, 1.4, 5));
+  }
+
+  const labelBottom = CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN;
+  const labelHeight = scaleVertical(17);
+  const labelTop = labelBottom - labelHeight;
+  const edge = hourLegendVisibleBoundsAtY(labelBottom - CANVAS.timelineTop - .5);
+  const safeLeft = Math.max(left, CANVAS.plotLeft + edge.left);
+  const safeRight = Math.min(right, CANVAS.plotLeft + edge.right);
+  const normal = new Color("#D9E1EA"), midnight = new Color("#F7F9FD");
+  for (const tick of hourTicks()) {
+    if (tick < windowStart || tick >= windowEnd) continue;
+    const hour = tick.getHours(), text = String(hour);
+    const projected = timelineLegendCenterX(tick);
+    const x = CANVAS.plotLeft + (hour === 0 ? midnightLegendAxis(projected) : projected);
+    const width = labelHeight * .82 * text.length;
+    if (x < left || x > right || width > safeRight - safeLeft) continue;
+    // Keep the whole number inside the rounded ends if its tick lies near the edge.
+    const labelX = Math.max(safeLeft, Math.min(safeRight - width, x - width / 2));
+    ctx.drawHourRulerNumber(text, new Rect(labelX, labelTop, width, labelHeight), hour === 0 ? midnight : normal);
+  }
+}
+
 function drawBottomHourLegend(ctx) {
   const centerY = dayChangeLegendCenterY();
   const hourTextHeight = bottomHourLegendTextHeight();
@@ -7420,30 +7461,18 @@ function drawBottomHourLegend(ctx) {
   const hourFontSize = hourLegendFontSize();
   const sources = timelineRainSourceHours(hourlyWeather);
 
-  const seam = mediumForecastLayout ? timelineGlassGeometry() : null;
-  if (seam) {
-    const {left, right} = seam;
-    ctx.setFillColor(new Color("#AFBBCD", .37));
-    for (let at = +ceilToHour(windowStart); at < +windowEnd; at += WEATHER_HOUR_MS) {
-      const x = timelineLegendCenterX(new Date(at));
-      if (x >= left - CANVAS.plotLeft && x <= right - CANVAS.plotLeft) {
-        ctx.fillRect(new Rect(x - .7, mediumHourTickTopY(), 1.4, 5));
-      }
-    }
-  }
   ctx.setTextAlignedCenter();
   for (const tick of hourTicks()) {
     const hour = tick.getHours();
     if (hour === 0) continue;
 
-    const labelFont = mediumForecastLayout
-      ? Font.regularMonospacedSystemFont(hourFontSize) : hourLegendFontForTick(tick, hourFontSize);
-    const labelColor = mediumForecastLayout ? new Color("#D9E1EA") : legendTemperatureColor(tick, sources);
+    const labelFont = hourLegendFontForTick(tick, hourFontSize);
+    const labelColor = legendTemperatureColor(tick, sources);
 
     ctx.setFont(labelFont);
     ctx.setTextColor(labelColor);
     const centerX = timelineLegendCenterX(tick);
-    const label = mediumForecastLayout ? String(hour) : `${hour}h`;
+    const label = `${hour}h`;
     const labelRect = bottomAlignedLegendTextRect(
       centerX,
       bottomY,
@@ -7455,9 +7484,7 @@ function drawBottomHourLegend(ctx) {
       label,
       labelRect,
       labelFont,
-      labelColor,
-      0,
-      mediumForecastLayout
+      labelColor
     );
   }
 }
@@ -7482,14 +7509,11 @@ function drawMidnightHourOnForeground(ctx,offsetX=0,offsetY=0) {
     const local = bottomAlignedLegendTextRect(axis, bottom, legendLabelWidth(), height);
     const rect = new Rect(local.x-offsetX,CANVAS.timelineTop+local.y-offsetY,local.width,local.height);
     // A small glyph outline gives midnight contrast over the divider.
-    const label = mediumForecastLayout ? "0" : "0h";
-    if (!mediumForecastLayout) {
-      ctx.setTextColor(new Color("#12141A",0.92));
-      for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
-        ctx.drawTextInRect(label,new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
-    }
-    ctx.setTextColor(mediumForecastLayout ? new Color("#F7F9FD") : legendTemperatureColor(tick, sources));
-    ctx.drawTextInRect(label,rect,0,mediumForecastLayout);
+    ctx.setTextColor(new Color("#12141A",0.92));
+    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])
+      ctx.drawTextInRect("0h",new Rect(rect.x+dx,rect.y+dy,rect.width,rect.height));
+    ctx.setTextColor(legendTemperatureColor(tick, sources));
+    ctx.drawTextInRect("0h",rect);
   }
 }
 
@@ -11515,14 +11539,13 @@ function drawHourLegendLabelClipped(
   rect,
   font,
   textColor,
-  outputOffsetY = 0,
-  alignInkBottom = false
+  outputOffsetY = 0
 ) {
   if (hourLegendRectIsFullyVisible(rect)) {
     ctx.setTextAlignedCenter();
     ctx.setFont(font);
     ctx.setTextColor(textColor);
-    ctx.drawTextInRect(label, new Rect(rect.x, rect.y - outputOffsetY, rect.width, rect.height), 0, alignInkBottom);
+    ctx.drawTextInRect(label, new Rect(rect.x, rect.y - outputOffsetY, rect.width, rect.height));
     return;
   }
 
@@ -11541,9 +11564,7 @@ function drawHourLegendLabelClipped(
   textLayer.setTextColor(textColor);
   textLayer.drawTextInRect(
     label,
-    new Rect(0, 0, sourceWidth, sourceHeight),
-    0,
-    alignInkBottom
+    new Rect(0, 0, sourceWidth, sourceHeight)
   );
 
   const bands = [];

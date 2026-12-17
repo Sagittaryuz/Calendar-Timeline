@@ -11,8 +11,7 @@ const isReading = op => op.type === 'text' && op.rect && op.state.font.size === 
 const rainInForecast = op => op.type === 'fillEllipse' &&
   ['618593','609CA8','63B4C1','69CBD6','76DFE9'].includes(op.state.fill.hex);
 const lens = model => flatten(model.image).find(op => op.type === 'titleGlass');
-const number = (ops,hour) => ops.find(op=>op.type==='text'&&op.text===String(hour)&&
-  (hour!==0||op.state.text.hex==='F7F9FD'));
+const number = (ops,hour) => ops.find(op=>op.type==='hourRulerNumber'&&op.text===String(hour));
 const readAt = (ops, position, tolerance = 1e-6) =>
   ops.filter(isReading).find(op => Math.abs(centerX(op)-position)<tolerance);
 
@@ -25,13 +24,10 @@ function rulerGlyphRows(d, op, useUIKitBounds) {
       return true;
     },
     get(target, key) {
-      if (key === 'measureText' && useUIKitBounds) return text => {
-        const baseline = target.textBaseline;
-        target.textBaseline = 'top';
-        const top = target.measureText(text);
-        target.textBaseline = baseline;
-        return {width:top.width,actualBoundingBoxAscent:0,actualBoundingBoxDescent:top.actualBoundingBoxDescent};
-      };
+      if (useUIKitBounds && key === 'measureText') return text => ({
+        width:target.measureText(text).width,actualBoundingBoxAscent:0,actualBoundingBoxDescent:1,
+      });
+      if (useUIKitBounds && key === 'fillText') return (text,x,y)=>target.fillText(text,x,y+9);
       return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
     },
   });
@@ -127,7 +123,9 @@ async function main() {
     ];
     const crowded = await run(at(17,8,16),hours,crowdedItems);
     const crowdedOps = flatten(crowded.image);
-    const hourTicks = crowdedOps.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='AFBBCD'&&op.rect.width===1.4);
+    assert(number(crowdedOps,8),'The final hour fits inside the rounded edge and stays visible');
+    const hourTicks = crowded.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='AFBBCD'&&op.rect.width===1.4);
+    const badgesLayer = crowded.image.ops.find(op=>op.image?.ops?.some(o=>o.role==='birthday-overflow'));
     const chartSurfaces = crowdedOps.filter(op=>op.type==='translucentChart'||op.role==='birthday-chart'||
       op.role==='birthday-overflow'||(op.type==='fillRect'&&['FF8989','20B7A5'].includes(op.state.fill.hex)));
     assert(hourTicks.length>0 && chartSurfaces.some(op=>op.role==='birthday-chart') &&
@@ -135,12 +133,24 @@ async function main() {
       crowdedOps.filter(op=>op.ink?.markerColor).length===5,
       'The dense fixture matches five reminders, a birthday and overflow');
     const ticksTop = Math.min(...hourTicks.map(op=>op.rect.y));
-    const chartsBottom = Math.max(...chartSurfaces.map(op=>op.rect.y+op.rect.height));
+    const chartsBottom = badgesLayer.rect.y + Math.max(...chartSurfaces.map(op=>op.rect.y+op.rect.height));
     assert(chartsBottom+3<=ticksTop,`Charts and overflow end before the hour ruler (${chartsBottom} vs ${ticksTop})`);
     const minute = await run(at(17,22,30));
     const advanced = await run(at(17,23,29));
     const nextDate = await run(at(18));
     const ops = flatten(model.image), minuteOps = flatten(minute.image), laterOps = flatten(advanced.image);
+    const plotLeft = model.hourLegend.x;
+    const readingsX = op => centerX(op) - plotLeft;
+    const ruler = model.image.ops.filter(op=>op.type==='hourRulerNumber');
+    assert.equal(ruler.length,ops.filter(op=>op.type==='hourRulerNumber').length,'All hour numbers are painted on the root canvas');
+    assert(ruler.every(({rect})=>Math.abs((model.height-rect.y-rect.height)*height/model.height-8)<1e-9),
+      'All hour numbers share the same 8 pt lower margin');
+    for(const op of ruler){
+      const glyph = rulerGlyphRows(d,op,false);
+      assert(glyph.length>=12 && glyph[0]>=1 && glyph.at(-1)<=Math.ceil(op.rect.height)+2,
+        'The whole numeral is visible within the ruler box');
+      assert.deepEqual(rulerGlyphRows(d,op,true),glyph,'A shifted native text baseline cannot crop the vector ruler');
+    }
     assert.equal(model.image.ops[1].image.native,background,'Uses the original Ativos image');
     assert.equal(model.header.length,7);
     const weekdayDividers = ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C2C8D1');
@@ -164,34 +174,31 @@ async function main() {
     assert(flatten(nextDate.image).some(op=>op.type==='text'&&op.text==='SEX 18'&&op.state.font.name==='AvenirNext-DemiBold'));
 
     for (const [h,t] of [[0,20],[8,24],[14,29],[22,22]]) {
-      const axis=h===22?2*centerX(number(ops,20))-centerX(number(ops,18)):centerX(number(ops,h));
+      const axis=h===22?2*readingsX(number(ops,20))-readingsX(number(ops,18)):readingsX(number(ops,h));
       assert.equal(readAt(ops,axis)?.text,t+'°','The displayed reading is directly above '+h+'h');
     }
     const hourNow=number(ops,14), hourLater=number(laterOps,14), hourMinute=number(minuteOps,14);
-    const glyph = rulerGlyphRows(d,hourNow,false);
-    assert(glyph.length>=10,'Most of the numeral height is visible');
-    assert.deepEqual(rulerGlyphRows(d,hourNow,true),glyph,'Top-relative UIKit bounds preserve the entire ruler glyph');
     const shift=centerX(hourNow)-centerX(hourLater);
     assert(shift>0 && Math.abs((centerX(hourNow)-centerX(hourMinute))*60-shift)<1e-6);
-    assert.equal(readAt(laterOps,centerX(hourLater))?.text,'29°');
-    assert.equal(readAt(minuteOps,centerX(hourMinute))?.text,'29°');
+    assert.equal(readAt(laterOps,readingsX(hourLater))?.text,'29°');
+    assert.equal(readAt(minuteOps,readingsX(hourMinute))?.text,'29°');
 
     const sessionTitle=ops.find(op=>op.text==='Jornada de projeto'&&op.ink?.overflowRight);
     const reminder=ops.find(op=>op.text==='Conferir a cobertura'&&op.ink?.markerColor);
     assert(sessionTitle && reminder,'Both kinds of chart keep readable, sentence-case titles');
-    const reading=readAt(ops,centerX(hourNow));
+    const reading=readAt(ops,readingsX(hourNow));
     assert(ops.some(op=>rainInForecast(op)&&op.rect.y>reading.rect.y));
     const eventBars=ops.filter(op=>op.type==='translucentChart'&&op.rect.y<reminder.rect.y);
     const midnight=number(ops,0);
-    assert(eventBars.some(op=>op.rect.x+op.rect.width<centerX(midnight)) &&
-      eventBars.some(op=>op.rect.x>centerX(midnight)&&op.rect.x<centerX(midnight)+20),
+    assert(eventBars.some(op=>op.rect.x+op.rect.width<readingsX(midnight)) &&
+      eventBars.some(op=>op.rect.x>readingsX(midnight)&&op.rect.x<readingsX(midnight)+20),
       'The crossing event keeps the established break on both sides of midnight');
 
     const modified=hours.map(hour=>hour.timestamp===+at(18,14)?{...hour,temperature:0}:hour)
       .filter(hour=>hour.timestamp!==+at(18,8));
     const missing=flatten((await run(at(17,22,29),modified)).image);
-    assert.equal(readAt(missing,centerX(number(missing,14)))?.text,'0°');
-    assert.equal(readAt(missing,centerX(number(missing,8))),undefined,
+    assert.equal(readAt(missing,readingsX(number(missing,14)))?.text,'0°');
+    assert.equal(readAt(missing,readingsX(number(missing,8))),undefined,
       'An hour without a forecast does not take the value from another hour');
     const dry=flatten((await run(at(17,22,29),hours.map(hour=>({...hour,rainChance:99,headerRainChance:99,rainMM:0})))).image);
     assert(!dry.some(rainInForecast),'A probability alone does not draw a rain stroke');
@@ -240,6 +247,6 @@ async function main() {
   }));
   const springOps = flatten(acrossClockJump.image);
   assert(!number(springOps,3),'The clock jump does not shift the labels to odd hours');
-  assert.equal(readAt(springOps,centerX(number(springOps,4)))?.text,'20°');
+  assert.equal(readAt(springOps,centerX(number(springOps,4))-acrossClockJump.hourLegend.x)?.text,'20°');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

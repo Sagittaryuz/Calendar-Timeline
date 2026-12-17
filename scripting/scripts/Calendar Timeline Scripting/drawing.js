@@ -99,10 +99,8 @@ export class DrawContext {
   drawTranslucentChart(rect,radius,bands){this.op('translucentChart',{rect,radius,bands});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
-  drawTextInRect(text,rect,tracking=0,alignInkBottom=false){
-    this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{}),
-      ...(alignInkBottom?{alignInkBottom}:{})});
-  }
+  drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
+  drawHourRulerNumber(text,rect,color){this.op('hourRulerNumber',{text,rect,color});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
   drawImageInRect(image,rect){this.flushRects();this.ops.push({type:'image',image,rect});}
   getImage(){this.flushRects();return {size:{...this.size},ops:this.ops.slice()};}
@@ -128,6 +126,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
+    else if(op.type==='hourRulerNumber')replayHourRulerNumber(ctx,op);
     else if(op.type==='headerRainDigits')replayHeaderRainDigits(ctx,op);
     else if(op.ink)replayChartText(ctx,op,width);
     else if(op.type==='birthdayIcon')replayBirthdayCake(ctx,op);
@@ -159,12 +158,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.save();if(r){ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();}
       ctx.font=canvasFont(s.font);ctx.fillStyle=s.text.css();ctx.textBaseline='top';ctx.textAlign=s.align;
       const anchor=op.point.x+(r?(s.align==='center'?r.width/2:s.align==='right'?r.width:0):0);
-      let y = op.point.y;
-      if (op.alignInkBottom && r) {
-        const ink = headerInkBounds(ctx, op);
-        y = Math.max(r.y, r.y + r.height - (ink.bottom - op.point.y));
-        ctx.textAlign = s.align;
-      }
+      const y = op.point.y;
       if(op.tracking){
         const chars=Array.from(op.text),advances=chars.map(char=>ctx.measureText(char).width);
         const width=advances.reduce((a,b)=>a+b,0)+(chars.length-1)*op.tracking;
@@ -464,6 +458,32 @@ const astroDigits={
   '-':[[[0,4.5],[3.6,4.5]]],
   '°':[[[0.6,0],[2.1,0],[2.7,0.6],[2.7,2.1],[2.1,2.7],[0.6,2.7],[0,2.1],[0,0.6],[0.6,0]]],
 };
+function replayHourRulerNumber(ctx, op) {
+  const {rect, text, color} = op;
+  const cell = rect.width / text.length;
+  const strokeWidth = rect.height * .12;
+  const scale = (rect.height - strokeWidth) / 9;
+  const top = rect.y + strokeWidth / 2;
+  ctx.save();
+  ctx.strokeStyle = color.css();
+  ctx.lineWidth = strokeWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const [index, digit] of [...text].entries()) {
+    const glyph = astroDigits[digit];
+    const coordinates = glyph.flatMap(line => line.map(([x]) => x));
+    const glyphMidX = (Math.min(...coordinates) + Math.max(...coordinates)) / 2;
+    const x0 = rect.x + (index + .5) * cell - glyphMidX * scale;
+    for (const [[x,y], ...line] of glyph) {
+      ctx.moveTo(x0 + x * scale, top + y * scale);
+      for (const [u,v] of line) ctx.lineTo(x0 + u * scale, top + v * scale);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 function replayAstroTemperature(ctx,op){
   const strokes=[];
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,offset=0;

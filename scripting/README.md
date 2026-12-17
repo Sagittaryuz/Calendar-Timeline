@@ -1,3 +1,7 @@
+## Scripting 0.3.200 — régua horária inteira dentro das margens
+
+No widget 4×2, as marcas e os números das horas são desenhados no canvas do widget. Os números têm altura conhecida e terminam na margem inferior de 8 pt, respeitando os cantos. A primeira marca da régua define o fim da área da agenda, incluindo aniversários e +N. A verificação cobre os três tamanhos 4×2 com uma agenda cheia e simula uma diferença na medição de texto.
+
 ## Scripting 0.3.199 — agenda ajustada entre a previsão e a régua
 
 As cinco faixas do widget 4×2 usam o espaço entre o fim dos traços de chuva e o início das marcas da régua. Aniversários e contadores +N usam a mesma altura das faixas para manter a legenda livre. Os números da régua respeitam as métricas de texto do Canvas e a margem inferior do Ativos. Validado em três tamanhos com uma agenda cheia que inclui cinco lembretes, aniversário e contadores por categoria.
