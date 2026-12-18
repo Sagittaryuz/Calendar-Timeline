@@ -177,21 +177,22 @@ async function main() {
       if(day===19){
         assert.equal(panel.curve.length,10081);
         if(hour===19){
-          const bands=weekend.image.ops.filter(op=>op.type==='fillRect'&&op.rect.y>0&&
-            ['F7114E','38E7E4'].includes(op.state.fill.hex));
+          const bands=weekend.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y>panel.rect.y);
           const [saturday,sunday]=bands;
           assert.equal(bands.length,2);
-          assert.equal(saturday.rect.x,0);
-          assert.equal(sunday.rect.x+sunday.rect.width,weekend.image.size.width);
-          assert.equal(saturday.rect.y+saturday.rect.height,weekend.image.size.height);
+          assert.equal(saturday.rect.x,panel.rect.x);
+          assert(Math.abs(sunday.rect.x+sunday.rect.width-panel.rect.x-panel.rect.width)<1e-6);
+          const bottomMargin=8*weekend.image.size.height/height;
+          assert(Math.abs(saturday.rect.y+saturday.rect.height-(weekend.image.size.height-bottomMargin))<1e-6);
           assert(Math.abs(saturday.rect.x+saturday.rect.width-midnightAt(weekend))<1e-6);
           assert.equal(saturday.rect.x+saturday.rect.width,sunday.rect.x);
           const ctx=paint({...weekend.image,ops:bands}).getContext('2d');
           const {width:w,height:h}=weekend.image.size;
           assert.equal(ctx.getImageData(8,h-8,1,1).data[3],0);
           assert.equal(ctx.getImageData(w-9,h-8,1,1).data[3],0);
-          assert(ctx.getImageData(120,h-8,1,1).data[3]>0);
-          assert(ctx.getImageData(w-121,h-8,1,1).data[3]>0);
+          const insideBottom=Math.floor(h-bottomMargin)-2;
+          assert(ctx.getImageData(120,insideBottom,1,1).data[3]>0);
+          assert(ctx.getImageData(w-121,insideBottom,1,1).data[3]>0);
         }
         if(out&&width===364&&hour===19)fs.writeFileSync(path.join(out,'Calendar-Timeline-sabado-3x.png'),paint(weekend.image).toBuffer('image/png'));
       }
@@ -294,23 +295,26 @@ async function main() {
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C8C8C8');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
-    const weekendFills=model.image.ops.filter(op=>op.type==='fillRect'&&op.rect.y===0&&
-      ['F7114E','38E7E4'].includes(op.state.fill.hex));
-    assert.deepEqual(weekendFills.map(op=>op.state.fill.hex),['F7114E','38E7E4']);
+    const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y===top);
+    assert.deepEqual(weekendFills.map(op=>op.color.hex),['F7114E','38E7E4']);
     for(const [index,op] of weekendFills.entries()){
-      assert.equal(op.state.fill.alpha,.09);
+      assert.equal(op.color.alpha,.09);
       assert(Math.abs(op.rect.y+op.rect.height-bottom)<1e-7);
       const innerEdge=index===0?op.rect.x+op.rect.width:op.rect.x;
       assert(Math.abs(innerEdge-weekly.rect.x-(index===0?1:6)*weekly.rect.width/7)<1e-7);
     }
-    assert.equal(weekendFills[0].rect.x,0);
-    assert.equal(weekendFills[1].rect.x+weekendFills[1].rect.width,model.image.size.width);
+    assert.equal(weekendFills[0].rect.x,weekly.rect.x);
+    assert(Math.abs(weekendFills[1].rect.x+weekendFills[1].rect.width-weekly.rect.x-weekly.rect.width)<1e-7);
     const tintedCorners=paint({...model.image,ops:weekendFills}).getContext('2d');
     const w=model.image.size.width;
     assert.equal(tintedCorners.getImageData(8,8,1,1).data[3],0);
     assert.equal(tintedCorners.getImageData(w-9,8,1,1).data[3],0);
-    assert(tintedCorners.getImageData(120,8,1,1).data[3]>0);
-    assert(tintedCorners.getImageData(w-121,8,1,1).data[3]>0);
+    const insideTop=Math.ceil(top)+3,insideLeft=Math.ceil(weekly.rect.x)+2;
+    assert.equal(tintedCorners.getImageData(120,Math.floor(top)-1,1,1).data[3],0);
+    assert.equal(tintedCorners.getImageData(insideLeft,insideTop,1,1).data[3],0);
+    assert.equal(tintedCorners.getImageData(w-insideLeft-1,insideTop,1,1).data[3],0);
+    assert(tintedCorners.getImageData(120,insideTop,1,1).data[3]>0);
+    assert(tintedCorners.getImageData(w-121,insideTop,1,1).data[3]>0);
     const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],lineMarks:[]}]).ctx;
     for(const y of [weekly.rect.y,bottom]){
       const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;

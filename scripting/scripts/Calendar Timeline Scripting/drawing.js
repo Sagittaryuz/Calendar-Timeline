@@ -127,6 +127,13 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
+    else if(op.type==='weekendBand'){
+      ctx.save();ctx.beginPath();
+      for(const [method,...args] of op.path)ctx[method](...args);
+      ctx.clip();
+      ctx.fillStyle=op.color.css();ctx.fillRect(r.x,r.y,r.width,r.height);
+      ctx.restore();
+    }
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.obstacles);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineRain'){

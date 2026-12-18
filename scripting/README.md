@@ -1,3 +1,7 @@
+## Scripting 0.3.232 — fundos dentro das margens
+
+Os fundos de sábado e domingo respeitam as margens do widget. Os cantos superiores seguem a curva do contorno.
+
 ## Scripting 0.3.231 — fundos alinhados ao contorno
 
 Os fundos de sábado e domingo acompanham as curvas externas do widget, preservando a divisão reta entre as datas.

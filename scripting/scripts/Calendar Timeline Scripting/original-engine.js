@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.08";
+const WIDGET_BUILD_VERSION = "2026.12.18.09";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4488,12 +4488,12 @@ function weekendBandTint(day) {
 }
 
 function drawWeekendChartBands(ctx) {
-  // On 4×2, the widget's outer contour clips the color at the footer
-  // and corners. The charts retain their own layout and clip.
-  const top=mediumForecastLayout?timelineGlassGeometry().top:CANVAS.timelineTop+timelineChartTop();
-  const bottom=mediumForecastLayout?CANVAS.height:CANVAS.timelineTop+timelineChartBottom();
+  const frame=mediumForecastLayout?timelineGlassGeometry():null;
+  const top=frame?.top??CANVAS.timelineTop+timelineChartTop();
+  const bottom=frame?CANVAS.height-WIDGET_CONTENT_BOTTOM_MARGIN:CANVAS.timelineTop+timelineChartBottom();
   const height=bottom-top;
   if (height <= 0) return;
+  const contour=frame?mediumWeekendContour():null;
   const saved = ctx.state.fill;
   // Keep fractional midnight boundaries out of the solar bitmap's pixel rounding.
   ctx.flushRects?.();
@@ -4501,11 +4501,15 @@ function drawWeekendChartBands(ctx) {
     const tint=weekendBandTint(day);
     if(!tint)continue;
     const end=addDays(day,1);
-    const left=mediumForecastLayout&&day<=windowStart?0:CANVAS.plotLeft+Math.max(0,timeToX(day));
-    const right=mediumForecastLayout&&end>=windowEnd?CANVAS.width:CANVAS.plotLeft+Math.min(timelineWidth(),timeToX(end));
+    const left=frame&&day<=windowStart?frame.left:CANVAS.plotLeft+Math.max(0,timeToX(day));
+    const right=frame&&end>=windowEnd?frame.right:CANVAS.plotLeft+Math.min(timelineWidth(),timeToX(end));
     if (right <= left) continue;
-    ctx.setFillColor(tint);
-    ctx.fillRect(new Rect(left,top,right-left,height));
+    const rect=new Rect(left,top,right-left,height);
+    if(contour)ctx.op('weekendBand',{rect,path:contour,color:tint});
+    else {
+      ctx.setFillColor(tint);
+      ctx.fillRect(rect);
+    }
   }
   ctx.setFillColor(saved);
 }
@@ -4768,6 +4772,28 @@ function mediumWeekVerticalBounds(firstCard) {
   return {capsuleTop,graphTop,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
 }
 
+function mediumWeekendContour() {
+  const {extentX,extentY}=WIDGET_CONTOUR;
+  const left=timelineGlassSideInset(),right=CANVAS.width-left;
+  const top=mediumWeekVerticalBounds(titleDayCardRect(0)).top;
+  const bottom=CANVAS.height-WIDGET_CONTENT_BOTTOM_MARGIN;
+  const rx=Math.max(0,extentX-left);
+  const topRy=Math.max(0,extentY-top);
+  const bottomRy=Math.max(0,extentY-(CANVAS.height-bottom));
+  const path=new Path();
+  path.move(new Point(left+rx,top));
+  path.addLine(new Point(right-rx,top));
+  appendContourArc(path,right-rx,top+topRy,rx,topRy,-Math.PI/2,0);
+  path.addLine(new Point(right,bottom-bottomRy));
+  appendContourArc(path,right-rx,bottom-bottomRy,rx,bottomRy,0,Math.PI/2);
+  path.addLine(new Point(left+rx,bottom));
+  appendContourArc(path,left+rx,bottom-bottomRy,rx,bottomRy,Math.PI/2,Math.PI);
+  path.addLine(new Point(left,top+topRy));
+  appendContourArc(path,left+rx,top+topRy,rx,topRy,Math.PI,Math.PI*1.5);
+  path.closeSubpath();
+  return path.commands;
+}
+
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
@@ -4854,16 +4880,13 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   };
   const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, bottom, true);
   const firstWeeklyOp=ctx.ops.length;
-  const savedFill=ctx.state.fill;
+  const weekendContour=mediumWeekendContour();
   for(let index=0;index<count;index++){
     const tint=weekendBandTint(new Date(days[index]));
     if(!tint)continue;
-    const left=index===0?0:xAt(days[index]);
-    const right=index===count-1?CANVAS.width:xAt(days[index+1]);
-    ctx.setFillColor(tint);
-    ctx.fillRect(new Rect(left,0,right-left,bottom));
+    const left=xAt(days[index]),right=xAt(days[index+1]);
+    ctx.op('weekendBand',{rect:new Rect(left,top,right-left,bottom-top),path:weekendContour,color:tint});
   }
-  ctx.setFillColor(savedFill);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
