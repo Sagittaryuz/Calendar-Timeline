@@ -525,14 +525,9 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     }
     ctx.stroke();
   }
-  if(agenda)replayMediumAgenda(ctx,agenda,tint);
+  const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
-    const avoid=[
-      ...(agenda?.events??[]).map(e=>({x:e.left-2,y:e.y-5,width:e.right-e.left+4,height:10})),
-      ...(agenda?.reminders??[]).map(e=>({x:e.x-6,y:e.y-6,width:e.count>1?23:12,height:12})),
-      ...(agenda?.birthdays??[]).map(e=>({x:e.x-6,y:e.y-6,width:e.count>1?20:12,height:12})),
-    ];
-    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,avoid);
+    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,agendaBounds,rect);
   }
   ctx.restore();
 }
@@ -602,7 +597,7 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   ctx.restore();
 }
 
-function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[]){
+function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[],weekBounds){
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
@@ -616,12 +611,13 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
     if(obstacles.length){
       const base=top;
       const score=(px,py)=>coveredArea(px-width/2,py,width,height,obstacles)*20+Math.hypot(px-x,(py-base)*2);
-      const weekly=size===19,maxY=weekly?8:24,maxX=weekly?20:96;
+      const maxY=weekBounds?36:24,maxX=weekBounds?44:96;
       for(let dy=0;dy<=maxY;dy+=4)for(let shift=-maxX;shift<=maxX;shift+=4){
         const px=clampX(x+shift),py=base+(maximum?dy:-dy);
+        if(weekBounds&&(py<weekBounds.y||py+height>weekBounds.y+weekBounds.height))continue;
         if(score(px,py)<score(cx,top)){cx=px;top=py;}
       }
-      if(!weekly&&Math.hypot(cx-x,top-base)>28){
+      if(!weekBounds&&Math.hypot(cx-x,top-base)>28){
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,maximum?top:top+height);
         ctx.strokeStyle=color;ctx.globalAlpha*=.7;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha/=.7;
       }
@@ -631,38 +627,61 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   }
 }
 
-function replayMediumAgenda(ctx,{events,reminders,birthdays=[]},tint){
-  for(const {left,right,y,color,overlap} of events){
-    const top=y-2.4,height=4.8;
-    ctx.beginPath();rainbowRoundedPath(ctx,left,top,right-left,height,Math.min(2.65,(right-left)/2));
-    ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.lineWidth=1.45;ctx.stroke();
-    ctx.fillStyle=tint(color);ctx.fill();
-    if(overlap){ctx.fillStyle='rgba(255,255,255,0.23)';ctx.fill();}
+function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeight,markerSize},tint){
+  const bounds=[];
+  for(const {left,right,y,colors} of [...events,...allDayEvents]){
+    const top=y-barHeight/2,width=right-left;
+    ctx.save();
+    ctx.beginPath();
+    rainbowRoundedPath(ctx,left,top,width,barHeight,Math.min(3,width/2));
+    ctx.clip();
+    const stripeHeight=barHeight/colors.length;
+    for(const [index,color] of colors.entries()){
+      ctx.fillStyle=tint(color);
+      ctx.fillRect(left,top+index*stripeHeight,width,stripeHeight);
+      if(index>0 && stripeHeight>=2){
+        ctx.fillStyle=tint('rgba(23,27,33,0.66)');
+        ctx.fillRect(left,top+index*stripeHeight,width,.85);
+      }
+    }
+    ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.lineWidth=Math.min(1.65,width*.6);ctx.stroke();
+    ctx.restore();
+    bounds.push({x:left,y:top,width,height:barHeight});
   }
-  ctx.font=canvasFont(new Font('AvenirNext-DemiBold',12));
+  ctx.font=canvasFont(new Font('AvenirNext-DemiBold',markerSize*1.4));
   ctx.textAlign='left';ctx.textBaseline='alphabetic';
-  const color=tint('#A2D785');
-  for(const {x,y,count,untimed,right} of reminders){
-    ctx.setLineDash?.(untimed?[1.35,1.35]:[]);
-    ctx.beginPath();ctx.arc(x,y,3.2,0,Math.PI*2);
-    ctx.strokeStyle=tint('rgba(23,27,33,0.93)');ctx.lineWidth=3.7;ctx.stroke();
-    ctx.strokeStyle=color;ctx.lineWidth=1.65;ctx.stroke();
-    ctx.setLineDash?.([]);
-    if(count<=1)continue;
-    const text=String(count),ink=ctx.measureText(text),goal=8.05;
-    const rise=ink.actualBoundingBoxAscent??7,drop=ink.actualBoundingBoxDescent??1;
-    const scale=goal/(rise+drop||8);
-    const inset=ink.actualBoundingBoxLeft??0;
-    const width=(inset+(ink.actualBoundingBoxRight??ink.width))*scale;
-    const next=x+6.15,left=next+width<=right?next:x-6.15-width;
-    ctx.save();ctx.translate(left+inset*scale,y);ctx.scale(scale,scale);
-    ctx.fillStyle=color;ctx.fillText(text,0,(rise-drop)/2);ctx.restore();
+  const radius=markerSize/2, strokeWidth=markerSize*.19;
+  for(const [markers,ink,ring] of [[reminders,'#B6EE96',true],[birthdays,'#EAA9E0',false]]){
+    const color=tint(ink);
+    for(const {x,y,count,untimed,left} of markers){
+      ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+      ctx.fillStyle=!ring?color:tint(untimed?'rgba(23,27,33,0.93)':'#41643B');ctx.fill();
+      if(ring){
+        ctx.setLineDash?.(untimed?[2,1.25]:[]);
+        ctx.beginPath();ctx.arc(x,y,radius-strokeWidth/2,0,Math.PI*2);
+        ctx.strokeStyle=color;ctx.lineWidth=strokeWidth;ctx.stroke();
+        ctx.setLineDash?.([]);
+      }
+      if(ring||count>1){
+        const text=String(count),metrics=ctx.measureText(text);
+        const rise=metrics.actualBoundingBoxAscent??markerSize,drop=metrics.actualBoundingBoxDescent??0;
+        const inkRight=metrics.actualBoundingBoxRight??metrics.width;
+        const inkWidth=(metrics.actualBoundingBoxLeft??0)+inkRight;
+        const scaleY=markerSize/(rise+drop||markerSize);
+        const right=x-radius-markerSize*.5;
+        const scaleX=Math.min(scaleY,(right-left)/(inkWidth||markerSize));
+        ctx.save();
+        ctx.translate(right,y);ctx.scale(scaleX,scaleY);
+        ctx.lineJoin='round';ctx.lineWidth=1.5;
+        ctx.strokeStyle=tint('rgba(23,27,33,0.92)');
+        ctx.strokeText(text,-inkRight,(rise-drop)/2);
+        ctx.fillStyle=color;ctx.fillText(text,-inkRight,(rise-drop)/2);
+        ctx.restore();
+      }
+      bounds.push({x:left,y:y-radius,width:x+radius-left,height:markerSize});
+    }
   }
-  for(const {x,y,count} of birthdays){
-    ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);
-    ctx.fillStyle=tint('#EAA9E0');ctx.fill();
-    if(count>1){ctx.font=canvasFont(new Font('AvenirNext-DemiBold',10));ctx.fillText(String(count),x+6,y+3);}
-  }
+  return bounds;
 }
 
 function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim}){

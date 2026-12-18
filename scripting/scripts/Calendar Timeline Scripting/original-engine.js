@@ -887,23 +887,16 @@ async function loadLiveWindow() {
       };
     }
 
-    const countEventMap = new Map(), birthdayEventMap = new Map();
-    const collectCountEvent = (event) => {
+    const countEventMap = new Map(), fullDayAgendaMap = new Map();
+    const collectCountEvent = (event, occursToday) => {
       if (!includeCalendar(event.calendar)) return;
 
-      const eventStart = event.startDate
-        ? new Date(event.startDate)
-        : null;
-      let eventEnd = event.endDate
-        ? new Date(event.endDate)
-        : null;
-      const isAllDay = calendarEventIsAllDay(
-        event,
-        eventStart,
-        eventEnd
-      );
-
-      if (!eventStart || !eventEnd) return;
+      const interval = calendarEventDisplayInterval(event, occursToday, addDays(todayStart, 1));
+      if (!interval) return;
+      const {start: eventStart, isAllDay} = interval;
+      const eventEnd = mediumForecastLayout && isAllDay && +interval.end===+eventStart
+        ? addDays(startOfDay(eventStart),1)
+        : interval.end;
 
       if (
         !Number.isFinite(eventStart.getTime()) ||
@@ -915,27 +908,24 @@ async function loadLiveWindow() {
         return;
       }
 
-      if(isBirthdayCalendarEvent(event)){
-        birthdayEventMap.set(calendarEventOccurrenceKey(event),{
-          kind:'event',isBirthday:true,start:+eventStart,end:+eventEnd,
-          color:timelineChartSourceColor(safeCalendarColor(event.calendar, SETTINGS.fallbackEventColor))});
+      const key = calendarEventOccurrenceKey(event);
+      const isBirthday = isBirthdayCalendarEvent(event);
+      const color = timelineChartSourceColor(safeCalendarColor(event.calendar, SETTINGS.fallbackEventColor));
+      // Preserve the existing header counts. The additional categories are for the weekly chart.
+      if(isBirthday || isAllDay){
+        if(mediumForecastLayout)fullDayAgendaMap.set(key,{
+          kind:'event',isBirthday,isAllDay,start:+eventStart,end:+eventEnd,color,
+        });
         return;
       }
-      // All-day events do not enter the event count.
-      if (isAllDay) return;
 
-      countEventMap.set(calendarEventOccurrenceKey(event), {
-        start: eventStart,
-        end: eventEnd,
-        isBirthday: isBirthdayCalendarEvent(event),
-        color: timelineChartSourceColor(safeCalendarColor(event.calendar, SETTINGS.fallbackEventColor)),
-      });
+      countEventMap.set(key, {start: eventStart,end: eventEnd,color});
     };
 
-    events.forEach(collectCountEvent);
+    events.forEach(event=>collectCountEvent(event,false));
     // A consulta específica de hoje também corrige recorrências e
     // substitui eventual duplicata da consulta por intervalo.
-    todayEvents.forEach(collectCountEvent);
+    todayEvents.forEach(event=>collectCountEvent(event,true));
 
     for (const event of countEventMap.values()) {
       for (
@@ -965,8 +955,8 @@ async function loadLiveWindow() {
     }
 
     const weekAgenda = mediumForecastLayout ? [
-      ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color,isBirthday:event.isBirthday})),
-      ...birthdayEventMap.values(),
+      ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color})),
+      ...[...fullDayAgendaMap.entries()].filter(([key])=>!countEventMap.has(key)).map(([,event])=>event),
       ...displayReminders.flatMap(reminder=>{
         const day=normalizedReminderDayStart(reminder);
         if (!day || day<titleScheduleStart || day>=titleScheduleEnd) return [];
@@ -1203,9 +1193,14 @@ function recoverLocalSchedule(live, attemptAt) {
     if (!cached) continue;
     if (mediumForecastLayout) {
       const savedAgenda=cached.weekAgenda??mediumAgendaFromItems(cached.items);
+      // Older snapshots omitted ordinary all-day events from the weekly data.
+      const legacyAllDay=cached.weekAgenda&&kind==='event'&&!savedAgenda.some(item=>item.isAllDay&&!item.isBirthday)
+        ? mediumAgendaFromItems(cached.items).filter(item=>item.kind==='event'&&item.isAllDay&&!item.isBirthday)
+        : [];
       live.weekAgenda=[
         ...(live.weekAgenda??[]).filter(item=>item.kind!==kind),
         ...savedAgenda.filter(item=>item.kind===kind),
+        ...legacyAllDay,
       ];
     }
     const key = item => `${item.identifier ?? item.title}::${+item.start}::${+item.end}`;
@@ -5079,10 +5074,9 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
 function mediumAgendaFromItems(items) {
   return items.flatMap(item=>{
     const start=+new Date(item.start);
-    if(item.kind==='event'&&item.isBirthday)
-      return [{kind:'event',isBirthday:true,start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
-    if (item.kind==='event' && !item.isAllDay && !item.isBirthday) {
-      return [{kind:'event',start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
+    if (item.kind==='event') {
+      return [{kind:'event',isBirthday:!!item.isBirthday,isAllDay:!!item.isAllDay,
+        start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
     }
     if (item.kind==='reminder' && !item.isOverdue) {
       return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay}];
@@ -5091,23 +5085,51 @@ function mediumAgendaFromItems(items) {
   });
 }
 
+function fitMediumWeekMarkers(groups, left, right, y, size, gap, showSingleCount) {
+  const widthOf=count=>size*(1+(count>1||showSingleCount ? .55+.9*String(count).length : 0));
+  let occupied=groups.reduce((width,group)=>width+widthOf(group.count)+gap,-gap);
+  while(groups.length>1 && occupied>right-left){
+    const last=groups.pop(), preceding=groups.at(-1);
+    occupied-=widthOf(last.count)+widthOf(preceding.count)+gap;
+    preceding.count+=last.count;
+    preceding.untimed=preceding.untimed&&last.untimed;
+    occupied+=widthOf(preceding.count);
+  }
+  let cursor=left;
+  return groups.map(group=>{
+    const width=widthOf(group.count);
+    const edge=Math.max(cursor,Math.min(right-occupied,group.x+size/2-width));
+    cursor=edge+width+gap;
+    occupied-=width+gap;
+    return {...group,x:edge+width-size/2,y,left:edge};
+  });
+}
+
 function mediumWeekAgenda(days,xAt,top,bottom) {
   const source=loadResult.weekAgenda ?? mediumAgendaFromItems(loadResult.items??[]);
-  const center=(top+bottom)/2, gap=scaleVertical(7);
-  const eventsY=center-gap*2, remindersY=center, birthdaysY=center+gap*2, events=[], reminders=[], birthdays=[];
+  const center=(top+bottom)/2, rowGap=scaleVertical(18), markerSize=scaleVertical(12);
+  const eventsY=center-rowGap*1.5, remindersY=center-rowGap*.5;
+  const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;
+  const events=[], reminders=[], allDayEvents=[], birthdays=[];
+  const gap=scaleVertical(5), inset=scaleVertical(3);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end=days[index+1], left=xAt(start), right=xAt(end);
-    const slots=source.filter(item=>item.start<end&&item.end>start&&item.kind==='event'&&!item.isBirthday);
-    const birthdayCount=source.filter(item=>item.start<end&&item.end>start&&item.kind==='event'&&item.isBirthday).length;
-    if(birthdayCount)birthdays.push({x:(left+right)/2,y:birthdaysY,count:birthdayCount});
+    const dayEvents=source.filter(item=>item.kind==='event'&&item.start<end&&item.end>start)
+      .sort((a,b)=>a.start-b.start||a.end-b.end);
+    const slots=dayEvents.filter(item=>!item.isBirthday&&!item.isAllDay);
     const times=[...new Set(slots.flatMap(item=>[Math.max(start,item.start),Math.min(end,item.end)]))].sort((a,b)=>a-b);
     for (let i=1;i<times.length;i++) {
       const active=slots.filter(item=>item.start<times[i]&&item.end>times[i-1]);
       if (!active.length) continue;
-      const a=Math.max(left+1.5,xAt(times[i-1])), b=Math.min(right-1.5,xAt(times[i]));
-      const color=active.slice(1).reduce((previous,item,index)=>
-        interpolateHexColor(previous,item.color,1/(index+2)),active[0].color);
-      if (b>a) events.push({left:a,right:b,y:eventsY,color,overlap:active.length>1});
+      const a=xAt(times[i-1]), b=xAt(times[i]);
+      if (b>a) events.push({left:a,right:b,y:eventsY,colors:active.map(item=>item.color)});
+    }
+    const allDay=dayEvents.filter(item=>item.isAllDay&&!item.isBirthday);
+    const slotWidth=(right-left-2*inset)/Math.max(1,allDay.length);
+    const slotInset=Math.min(gap/3,slotWidth*.2);
+    for(const [i,item] of allDay.entries()){
+      allDayEvents.push({left:left+inset+i*slotWidth+slotInset,
+        right:left+inset+(i+1)*slotWidth-slotInset,y:allDayY,colors:[item.color]});
     }
     const groups=new Map();
     for (const item of source) {
@@ -5115,13 +5137,19 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
       const key=item.untimed?'untimed':item.start;
       groups.set(key,(groups.get(key)??0)+1);
     }
-    for (const [key,count] of groups) {
-      const untimed=key==='untimed';
-      const x=untimed?right-7:Math.max(left+5,Math.min(right-(groups.has('untimed')?17:5),xAt(key)));
-      reminders.push({x,y:remindersY,count,untimed,right});
-    }
+    const timed=[...groups.keys()].filter(key=>key!=='untimed').sort((a,b)=>a-b)
+      .map(time=>({x:xAt(time),count:groups.get(time),untimed:false}));
+    if(groups.has('untimed'))timed.push({x:right-inset-markerSize/2,count:groups.get('untimed'),untimed:true});
+    reminders.push(...fitMediumWeekMarkers(timed,left+inset,right-inset,remindersY,markerSize,gap,true));
+
+    const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
+    const birthdayGroups=Array.from({length:birthdayCount},(_,i)=>({
+      x:(left+right)/2+(i-(birthdayCount-1)/2)*(markerSize+gap),count:1,
+    }));
+    birthdays.push(...fitMediumWeekMarkers(birthdayGroups,left+inset,right-inset,birthdaysY,markerSize,gap,false));
   }
-  return {events,reminders,birthdays,center,eventsY,remindersY,birthdaysY};
+  return {events,reminders,allDayEvents,birthdays,center,eventsY,remindersY,allDayY,birthdaysY,
+    markerSize,barHeight:scaleVertical(10)};
 }
 
 function drawMediumTimelineWeather(ctx,foreground,items) {

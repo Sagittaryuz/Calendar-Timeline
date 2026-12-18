@@ -443,14 +443,64 @@ async function main() {
     assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
+    assert(weekly.agenda.allDayEvents.length>0 && weekly.agenda.allDayEvents.every(item=>item.y===weekly.agenda.allDayY));
     assert(weekly.agenda.birthdays.length>0 && weekly.agenda.birthdays.every(item=>item.y===weekly.agenda.birthdaysY),
-      'Birthdays appear on their own third row');
-    assert(weekly.agenda.eventsY<weekly.agenda.remindersY&&weekly.agenda.remindersY<weekly.agenda.birthdaysY);
+      'Birthdays appear on their own fourth row');
+    assert(weekly.agenda.eventsY<weekly.agenda.remindersY&&weekly.agenda.remindersY<weekly.agenda.allDayY&&
+      weekly.agenda.allDayY<weekly.agenda.birthdaysY);
     assert(number(ops,8).glow && number(ops,8).color.hex!=='E5EBF3','Daytime hours use thermal color');
     assert(!number(ops,0).glow,'Midnight keeps its standard style');
     assert(weekly.agenda.reminders.some(item=>item.count===9));
     assert(weekly.agenda.reminders.some(item=>item.untimed));
-    assert(weekly.agenda.events.some(item=>item.overlap));
+    assert(weekly.agenda.events.some(item=>item.colors.length>1));
+    const extraReminders=Array.from({length:3},(_,i)=>event('three-'+i,'Lembrete em outro horário',
+      at(17,16),at(18),'#89C971',{kind:'reminder'}));
+    const late=event('short-event','Evento de cinco minutos',at(17,0),at(17,0,5),'#2969E3');
+    const later=event('same-time','Evento simultâneo',at(17,14),at(17,16),'#DC5691');
+    const showcase=await run(at(17,15,6),forecast,[...crowdedItems,...extraReminders,late,later]);
+    const showcaseWeek=weather(flatten(showcase.image),true);
+    const agenda=showcaseWeek.agenda;
+    const dayWidth=showcaseWeek.rect.width/7;
+    const dayLeft=showcaseWeek.rect.x+dayWidth*4, dayRight=dayLeft+dayWidth;
+    const {markerSize}=agenda;
+    const inDay=agenda.reminders.filter(item=>item.x>=dayLeft&&item.x<dayRight);
+    assert.deepEqual(inDay.map(item=>item.count),[9,1,3],'Individual time groups remain visible when they fit');
+    assert(inDay.every((item,i)=>item.left>=dayLeft&&item.x+markerSize/2<dayRight&&
+      (!i||inDay[i-1].x+markerSize/2<item.left)));
+    assert(agenda.events.some(item=>Math.abs(item.left-dayLeft)<1e-7&&item.colors.includes('#2969E3')),
+      'Short events at midnight stay in their own day');
+    assert(agenda.events.some(item=>item.colors.includes('#DC5691')&&item.colors.length>1),
+      'Concurrent event colors remain distinct within one row');
+    const reminderLayer={...showcaseWeek,weekMask:undefined,curve:[],cloudBands:[],bars:[],lineMarks:[],
+      agenda:{...agenda,events:[],reminders:[inDay[0]],allDayEvents:[],birthdays:[]}};
+    const reminderCanvas=paint({...showcase.image,ops:[reminderLayer]}).getContext('2d');
+    const {x:markerX,y:markerY,left:markerLeft}=inDay[0];
+    const lowY=Math.floor(markerY-markerSize/2)-1, highY=Math.ceil(markerY+markerSize/2)+1;
+    const greenBounds=(from,to)=>{
+      const left=Math.floor(from),w=Math.ceil(to)-left;
+      const pixels=reminderCanvas.getImageData(left,lowY,w,highY-lowY).data;
+      const rows=[];
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i+3]>=230&&Math.abs(pixels[i]-182)<=2&&Math.abs(pixels[i+1]-238)<=2&&Math.abs(pixels[i+2]-150)<=2)
+          rows.push(Math.floor(i/4/w)+lowY);
+      }
+      return [Math.min(...rows),Math.max(...rows)];
+    };
+    const [textTop,textBottom]=greenBounds(markerLeft,markerX-markerSize*.83);
+    const [dotTop,dotBottom]=greenBounds(markerX-markerSize*.49,markerX+markerSize*.49);
+    assert(Math.abs((textTop+textBottom)-(dotTop+dotBottom))<=2,'The number and dot are centered at the same height');
+    assert(Math.abs((textBottom-textTop)-(dotBottom-dotTop))<=2,'The number ink and dot have comparable height');
+    const {texts:showcaseLabels}=paintLabels([showcaseWeek]);
+    const maximum=showcaseLabels.find(label=>label.text==='29°');
+    assert(maximum&&inDay.every(mark=>maximum.right<=mark.left||maximum.left>=mark.x+markerSize/2||
+      maximum.bottom<=mark.y-markerSize/2||maximum.top>=mark.y+markerSize/2),
+      'The weekly temperature label clears the reminder groups');
+    if(width===364&&out){
+      const enlarged=paint(showcase.image), native=canvas.createCanvas(width,height);
+      native.getContext('2d').drawImage(enlarged,0,0,width,height);
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-quatro-linhas-3x.png'),enlarged.toBuffer('image/png'));
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-quatro-linhas-364x170.png'),native.toBuffer('image/png'));
+    }
     assert.equal(model.image.ops[1].image.native,background);
     const ruler=ops.filter(op=>op.type==='hourRulerNumber');
     assert.deepEqual(ruler.map(op=>Number(op.text)),[16,18,20,22,0,2,4,6,8,10,12,14]);
@@ -493,7 +543,8 @@ async function main() {
     assert.equal(weekly.weekMask,frame.path);
     const splitX=Math.round(frame.rect.x),splitY=Math.round(weekly.agenda.eventsY);
     const crossing={...weekly,curve:[],bars:[],lineMarks:[],
-      agenda:{events:[{left:splitX-20,right:splitX+20,y:splitY,color:'#FF3344'}],reminders:[]}};
+      agenda:{...weekly.agenda,events:[{left:splitX-20,right:splitX+20,y:splitY,colors:['#FF3344']}],
+        reminders:[],allDayEvents:[],birthdays:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
     assert(grayPixel[3]>=225&&grayPixel[3]<255&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible and slightly muted');
@@ -545,11 +596,15 @@ async function main() {
 
   const calendar={identifier:'agenda-test',title:'Agenda de teste',color:{hex:'#72A6E3'}};
   const olderEvent={identifier:'before-window',title:'Evento de terça',startDate:at(15,9),endDate:at(15,11),calendar};
+  const allDayEvent={identifier:'all-day-live',title:'Evento de dia inteiro',startDate:at(15),endDate:at(17),
+    isAllDay:true,calendar};
+  const allDayWithoutEnd={identifier:'all-day-without-end',title:'Outro evento de dia inteiro',
+    startDate:at(16),endDate:at(16),isAllDay:true,calendar};
   const birthday={identifier:'birthday-live',title:'Aniversário Maria',startDate:at(16),endDate:at(17),isAllDay:true,
     calendar:{...calendar,title:'Aniversários'}};
   const earlierReminder={identifier:'before-window-reminder',title:'Lembrete de terça',
     dueDate:at(15,16),dueDateIncludesTime:true,calendar};
-  const nativeHost={...host,CalendarEvent:{between:async()=>[olderEvent,birthday],today:async()=>[]},
+  const nativeHost={...host,CalendarEvent:{between:async()=>[olderEvent,birthday,allDayEvent,allDayEvent,allDayWithoutEnd],today:async()=>[]},
     Reminder:{incompleteDueBetween:async()=>[earlierReminder],incompleteDueToday:async()=>[],scheduled:async()=>[]}};
   const liveOptions=options(at(17,15,6),[],{
     displaySize:atSize(364,170),hourlyWeather:{hours:forecast,daily},
@@ -559,10 +614,25 @@ async function main() {
   const liveWeek=weather(flatten(live.image),true);
   assert.equal(live.panel.rows.length,0,'Items outside the rolling viewport stay out of the lower timeline');
   assert.equal(liveWeek.agenda.events.length,1,'The seven-day EventKit query feeds the weekly strips');
-  assert.equal(liveWeek.agenda.events[0].color,'#72A6E3');
+  assert.deepEqual(liveWeek.agenda.events[0].colors,['#72A6E3']);
   assert.equal(liveWeek.agenda.reminders.length,1,'An earlier reminder stays visible on its due day');
-  assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays from the native calendar appear in the third row');
+  assert.equal(liveWeek.agenda.allDayEvents.length,3,'All-day events cover their own dates and duplicate reads count once');
+  assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays from the native calendar appear in the fourth row');
   assert(liveWeek.agenda.events[0].right<liveWeek.agenda.reminders[0].x);
+
+  const overflow=Array.from({length:24},(_,i)=>event('overflow-'+i,'Lembrete',at(16,i),at(17),'#89C971',
+    {kind:'reminder'}));
+  const packed=await render(host,options(at(17,15,6),overflow,{
+    displaySize:atSize(329,155),hourlyWeather:{hours:forecast,daily},
+  }));
+  const packedWeek=weather(flatten(packed.image),true);
+  const packedMarks=packedWeek.agenda.reminders;
+  const packedDay=packedWeek.rect.x+3*packedWeek.rect.width/7;
+  assert(packedMarks.length>1&&packedMarks.length<overflow.length);
+  assert.equal(packedMarks.reduce((sum,mark)=>sum+mark.count,0),overflow.length,'Packing preserves every reminder in the count');
+  assert(packedMarks.every((mark,i)=>mark.left>=packedDay&&
+    mark.x+packedWeek.agenda.markerSize/2<=packedDay+packedWeek.rect.width/7&&
+    (!i||packedMarks[i-1].x+packedWeek.agenda.markerSize/2<mark.left)));
 
   const edges=await render(host,options(at(17,15,6),[],{
     displaySize:atSize(364,170),hourlyWeather:{daily:{},hours:[

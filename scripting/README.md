@@ -1,3 +1,7 @@
+## Scripting 0.3.243 — agenda semanal em quatro linhas
+
+Cada dia tem faixas para eventos com horário, lembretes, eventos de dia inteiro e aniversários. Eventos simultâneos compartilham a linha com suas cores. Os lembretes usam bolinhas maiores com a contagem à esquerda, alinhada pelo centro. Itens próximos são agrupados quando os marcadores já não cabem dentro do dia.
+
 ## Scripting 0.3.242 — divisória mais espessa e mais opaca
 
 O trecho da divisória que passa dentro da moldura móvel fica mais largo e passa a usar 58% de opacidade.
