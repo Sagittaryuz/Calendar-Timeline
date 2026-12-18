@@ -1,3 +1,7 @@
+## Scripting 0.3.224 — legibilidade da semana
+
+O brilho das horas foi suavizado. As linhas de eventos, lembretes e aniversários ganharam mais separação, e as temperaturas buscam espaço perto de seus pontos.
+
 ## Scripting 0.3.223 — agenda semanal e acabamento
 
 Os quadros incluem linhas para eventos, lembretes e aniversários. As divisórias são mais contrastantes, o fundo solar tem transições nas quatro bordas e as horas diurnas seguem a escala térmica.

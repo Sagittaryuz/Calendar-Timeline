@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.25";
+const WIDGET_BUILD_VERSION = "2026.12.18.01";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4988,7 +4988,7 @@ function mediumAgendaFromItems(items) {
 
 function mediumWeekAgenda(days,xAt,top,bottom) {
   const source=loadResult.weekAgenda ?? mediumAgendaFromItems(loadResult.items??[]);
-  const center=(top+bottom)/2, gap=scaleVertical(5.7);
+  const center=(top+bottom)/2, gap=scaleVertical(7);
   const eventsY=center-gap*2, remindersY=center, birthdaysY=center+gap*2, events=[], reminders=[], birthdays=[];
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end=days[index+1], left=xAt(start), right=xAt(end);

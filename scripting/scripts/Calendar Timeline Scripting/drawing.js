@@ -495,7 +495,14 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     ctx.stroke();
   }
   if(agenda)replayMediumAgenda(ctx,agenda,tint);
-  if(weekly)replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint);
+  if(weekly){
+    const avoid=[
+      ...(agenda?.events??[]).map(e=>({x:e.left-2,y:e.y-5,width:e.right-e.left+4,height:10})),
+      ...(agenda?.reminders??[]).map(e=>({x:e.x-6,y:e.y-6,width:e.count>1?23:12,height:12})),
+      ...(agenda?.birthdays??[]).map(e=>({x:e.x-6,y:e.y-6,width:e.count>1?20:12,height:12})),
+    ];
+    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,avoid);
+  }
   ctx.restore();
 }
 
@@ -568,11 +575,12 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
     if(obstacles.length){
       const base=top;
       const score=(px,py)=>coveredArea(px-width/2,py,width,height,obstacles)*20+Math.hypot(px-x,(py-base)*2);
-      for(let dy=0;dy<=24;dy+=4)for(let shift=-96;shift<=96;shift+=4){
+      const weekly=size===19,maxY=weekly?8:24,maxX=weekly?20:96;
+      for(let dy=0;dy<=maxY;dy+=4)for(let shift=-maxX;shift<=maxX;shift+=4){
         const px=clampX(x+shift),py=base+(maximum?dy:-dy);
         if(score(px,py)<score(cx,top)){cx=px;top=py;}
       }
-      if(Math.hypot(cx-x,top-base)>28){
+      if(!weekly&&Math.hypot(cx-x,top-base)>28){
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,maximum?top:top+height);
         ctx.strokeStyle=color;ctx.globalAlpha*=.7;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha/=.7;
       }
@@ -584,7 +592,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
 
 function replayMediumAgenda(ctx,{events,reminders,birthdays=[]},tint){
   for(const {left,right,y,color,overlap} of events){
-    const top=y-2.65,height=5.3;
+    const top=y-2.4,height=4.8;
     ctx.beginPath();rainbowRoundedPath(ctx,left,top,right-left,height,Math.min(2.65,(right-left)/2));
     ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.lineWidth=1.45;ctx.stroke();
     ctx.fillStyle=tint(color);ctx.fill();
@@ -861,7 +869,7 @@ function replayTimelineNumber(ctx, op) {
   const top = rect.y + strokeWidth / 2;
   ctx.save();
   if(op.type==='hourRulerNumber'){
-    ctx.shadowColor=op.glow?color.css():'rgba(0,0,0,0.55)';ctx.shadowBlur=op.glow?3:1.5;ctx.shadowOffsetY=op.glow?0:1;
+    ctx.shadowColor=op.glow?color.css():'rgba(0,0,0,0.55)';ctx.shadowBlur=op.glow?1:1.5;ctx.shadowOffsetY=op.glow?0:1;
   }
   ctx.strokeStyle = color.css();
   ctx.lineWidth = strokeWidth;
