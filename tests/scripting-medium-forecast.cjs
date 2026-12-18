@@ -114,7 +114,9 @@ async function main() {
     const t=new Date(hour.timestamp),limits=daily['2026-12-'+t.getDate()];
     const phase=(1+Math.sin((t.getHours()-8)*Math.PI/12))/2;
     const temperature=limits ? limits.minimum+(limits.maximum-limits.minimum)*phase : hour.temperature;
-    return {...hour,temperature,rainStartTimestamp:start,rainChance:chance,headerRainChance:chance,rainMM:chance*.02};
+    const dryClouds=t.getHours()>=7&&t.getHours()<=12 ? 35*Math.sin((t.getHours()-6)*Math.PI/8) : 0;
+    const cloudiness=Math.max(dryClouds,chance>10?Math.min(100,chance+16):0);
+    return {...hour,temperature,rainStartTimestamp:start,rainChance:chance,headerRainChance:chance,rainMM:chance*.02,cloudiness};
   });
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
@@ -201,6 +203,33 @@ async function main() {
       assert(weekend.header.some(card=>card.date==='2026-12-20'));
     }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
+    for(const graph of [weekly,timeline]){
+      assert(graph.cloudBands.length>0);
+      assert(graph.cloudBands.every(band=>band.y===graph.rect.y&&band.height>0&&band.height<9));
+    }
+    const clouds=ops.find(op=>op.type==='mediumTimelineClouds');
+    const firstRain=ops.find(op=>op.type==='mediumTimelineRain');
+    assert(ops.indexOf(clouds)<ops.indexOf(firstRain),'White clouds stay behind the blue rain bars');
+    const controlled=forecast.map(hour=>{
+      const time=hour.timestamp;
+      const cloudiness=time===+at(17,16)?0:time===+at(17,17)?20:time===+at(17,18)?80:null;
+      return {...hour,cloudiness,rainMM:0};
+    });
+    const dry=flatten((await run(at(17,16),controlled,[])).image);
+    for(const isWeekly of [true,false]){
+      const graph=weather(dry,isWeekly),step=graph.rect.width/(isWeekly?7*144:144);
+      const xOf=n=>graph.rect.x+step*(isWeekly?4*144+16*6+n:n);
+      const atTick=n=>graph.cloudBands.find(band=>band.left<xOf(n+.5)&&band.right>xOf(n+.5));
+      assert(!atTick(0),'Clear sky has no white mark at the 16:00 tick');
+      assert(atTick(1)&&atTick(6)&&atTick(12),'Cloud coverage appears on ten-minute ticks even when rain is absent');
+      assert(atTick(12).height>atTick(6).height&&atTick(12).alpha>atTick(6).alpha);
+      assert(!atTick(18)&&graph.bars.length===0,'Missing coverage does not add a cloud mark');
+      assert(graph.cloudBands.every(band=>band.right<=xOf(18)+1e-6));
+      assert(graph.cloudBands.every(band=>[band.left,band.right].every(x=>{
+        const grid=(x-graph.rect.x)/step;
+        return Math.abs(grid-Math.round(grid))<1e-6;
+      })));
+    }
     const current=ops.find(op=>op.type==='mediumCurrentTemperature');
     assert.equal(current.value,'29°');
     assert.equal(current.y,timeline.curve[0].y);
@@ -315,7 +344,7 @@ async function main() {
     assert.equal(tintedCorners.getImageData(w-insideLeft-1,insideTop,1,1).data[3],0);
     assert(tintedCorners.getImageData(120,insideTop,1,1).data[3]>0);
     assert(tintedCorners.getImageData(w-121,insideTop,1,1).data[3]>0);
-    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],lineMarks:[]}]).ctx;
+    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],cloudBands:[],lineMarks:[]}]).ctx;
     for(const y of [weekly.rect.y,bottom]){
       const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;
       assert(pixels.every(channel=>channel===0),'The weather panel does not draw horizontal guides');

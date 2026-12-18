@@ -135,6 +135,12 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     }
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.obstacles);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
+    else if(op.type==='mediumTimelineClouds'){
+      ctx.save();
+      ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
+      replayMediumCloudBands(ctx,op.bands);
+      ctx.restore();
+    }
     else if(op.type==='mediumTimelineRain'){
       ctx.save();
       ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
@@ -462,7 +468,10 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   ctx.save();
   ctx.beginPath();ctx.rect(rect.x,rect.y-22,rect.width,rect.height+30);ctx.clip();
   const bend=weekly&&tint===originalColor?lensBend(op):null;
-  if(weekly)replayMediumRainBars(ctx,bars,tint,bend);
+  if(weekly){
+    replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
+    replayMediumRainBars(ctx,bars,tint,bend);
+  }
   if(curve.length>1){
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
     const gradient=adaptive?timelineStroke(ctx,op):ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);
@@ -495,6 +504,16 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,avoid);
   }
   ctx.restore();
+}
+
+function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
+  for(const {left,right,y,height,alpha} of bands){
+    const x0=bend?bend(left,y).x:left;
+    const x1=bend?bend(right,y).x:right;
+    if(x1<=x0)continue;
+    ctx.fillStyle=tint('rgba(255,255,255,'+alpha+')');
+    ctx.fillRect(x0,y,x1-x0,height);
+  }
 }
 
 function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null,obstacles){

@@ -1,3 +1,7 @@
+## Scripting 0.3.235 — nebulosidade nos quadros e na timeline
+
+Faixas brancas discretas acompanham a base da precipitação em intervalos de dez minutos. A espessura e a opacidade indicam a cobertura de nuvens. Céu aberto e dados ausentes deixam a faixa vazia.
+
 ## Scripting 0.3.234 — rótulos dos dias em branco
 
 Os sete rótulos dos quadros usam o mesmo branco. Sábado e domingo continuam reconhecíveis pelos fundos coloridos.

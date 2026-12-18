@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.11";
+const WIDGET_BUILD_VERSION = "2026.12.18.12";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -1891,6 +1891,7 @@ async function loadMetNorwayWeather(location) {
   const hours = [];
   for (let index = 0; index < series.length; index++) {
     const entry = series[index];
+    const nextEntry = series[index + 1];
     const start = parseWeatherTimestamp(entry.time);
     const precipitation = finiteWeatherNumber(
       entry.data?.next_1_hours?.details?.precipitation_amount
@@ -1898,7 +1899,7 @@ async function loadMetNorwayWeather(location) {
     // next_1_hours cobre [time, time+1h]; as demais APIs usam o fim.
     if (!Number.isFinite(start) || precipitation === null) continue;
     const temperature = finiteWeatherNumber(
-      series[index + 1]?.data?.instant?.details?.air_temperature
+      nextEntry?.data?.instant?.details?.air_temperature
     ) ?? finiteWeatherNumber(entry.data?.instant?.details?.air_temperature);
     if (temperature === null) continue;
     hours.push({
@@ -1909,9 +1910,10 @@ async function loadMetNorwayWeather(location) {
       rainChance: null,
       rainRate: 0,
       symbol: "",
-      cloudiness: finiteWeatherNumber(
-        entry.data?.instant?.details?.cloud_area_fraction
-      ),
+      // Use the same instant as timestamp; rain still spans the preceding hour.
+      cloudiness: parseWeatherTimestamp(nextEntry?.time)===start+WEATHER_HOUR_MS
+        ? finiteWeatherNumber(nextEntry?.data?.instant?.details?.cloud_area_fraction)
+        : null,
     });
   }
   return { hours, daily: {} };
@@ -4923,6 +4925,45 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   }
 }
 
+function mediumCloudBands(hours, days, from, to, xAt, top, maxHeight) {
+  const coverageByTime=new Map();
+  for(const record of hours){
+    const time=finiteWeatherNumber(record?.timestamp);
+    const coverage=finiteWeatherNumber(record?.cloudiness);
+    if(time!==null)coverageByTime.set(time,coverage===null?null:Math.max(0,Math.min(100,coverage)));
+  }
+  const samples=[...coverageByTime].sort(([a],[b])=>a-b);
+  if(!samples.length)return [];
+  const step=WEATHER_HOUR_MS/6;
+  const bands=[];
+  let cursor=-1;
+  for(let day=0;day<days.length-1;day++){
+    const start=days[day],end=Math.min(to,days[day+1]);
+    let previous=null;
+    for(let tick=start+Math.floor(Math.max(0,from-start)/step)*step;tick<end;tick+=step){
+      while(samples[cursor+1]?.[0]<=tick)cursor++;
+      const [time,coverage]=samples[cursor]??[];
+      if(coverage==null||tick-time>=WEATHER_HOUR_MS)continue;
+      const [nextTime,nextCoverage]=samples[cursor+1]??[];
+      const value=nextCoverage!=null&&nextTime-time<=WEATHER_HOUR_MS
+        ? coverage+(nextCoverage-coverage)*(tick-time)/(nextTime-time) : coverage;
+      if(value<=0)continue;
+      // A thin band spans the ten-minute slot. Quantizing the visual levels
+      // lets adjacent slots share a rectangle and avoids hairline seams.
+      const level=Math.max(1,Math.round(value/10));
+      const left=xAt(Math.max(from,tick)),right=xAt(Math.min(end,tick+step));
+      if(previous?.level===level&&previous.right===left){
+        previous.right=right;
+      }else{
+        const density=level/10;
+        previous={left,right,y:top,height:maxHeight*(.18+.82*density),alpha:.14+.56*density,level};
+        bands.push(previous);
+      }
+    }
+  }
+  return bands;
+}
+
 function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const samples = orderedWeatherSamples(hourlyWeather?.hours);
   const inRange = samples.filter(sample=>sample.timestamp>=days[0] && sample.timestamp<=days.at(-1));
@@ -4968,6 +5009,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const bars = [];
   const daylight = [];
   const hours = hourlyWeather?.hours ?? [];
+  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,top,scaleVertical(weekly?5:7));
   const marksForRange = (points,left,right)=>{
     if (!points.length) return [];
     const minimum = points.reduce((a,b)=>a.temperature<=b.temperature?a:b);
@@ -5025,7 +5067,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
       }
     }
   }
-  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,lineMarks,daylight,temperatureScale:{low,high,bottom:curveBottom}};
+  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,bottom:curveBottom}};
 }
 
 function mediumAgendaFromItems(items) {
@@ -5088,6 +5130,7 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
     CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
   const obstacles=mediumWeatherObstacles(foreground,items);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight,obstacles});
+  if(graph.cloudBands.length)ctx.op('mediumTimelineClouds',{rect:graph.rect,bands:graph.cloudBands});
   if (graph.bars.length) ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars,obstacles});
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
   if (graph.lineMarks.length) {
