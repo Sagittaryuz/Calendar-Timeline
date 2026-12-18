@@ -323,6 +323,12 @@ async function main() {
     assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
     assert.equal(dividers.length,6);
     assert(dividers.every(({rect})=>rect.y===top&&Math.abs(rect.y+rect.height-bottom)<1e-7));
+    assert(dividers.every(({rect,state},index)=>rect.width===2.8&&state.fill.alpha===.55&&
+      Math.abs(centerX({rect})-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
+    const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
+    assert(midnightRule&&midnightRule.rect.width>dividers[0].rect.width);
+    assert(Math.abs(midnightRule.rect.x+midnightRule.rect.width/2+model.hourLegend.x-midnight)<1e-7);
+    assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
     assert.equal(lens(model).rect.y,top);
     assert(Math.abs(lens(model).rect.y+lens(model).rect.height-bottom)<1e-7);
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));

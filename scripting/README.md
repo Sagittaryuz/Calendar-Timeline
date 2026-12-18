@@ -1,3 +1,7 @@
+## Scripting 0.3.233 — divisórias de dia mais visíveis
+
+As divisórias dos quadros ficaram mais grossas e opacas. A linha da meia-noite na timeline tem mais contraste e permanece alinhada ao zero da régua.
+
 ## Scripting 0.3.232 — fundos dentro das margens
 
 Os fundos de sábado e domingo respeitam as margens do widget. Os cantos superiores seguem a curva do contorno.

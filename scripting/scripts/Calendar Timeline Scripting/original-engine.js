@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.09";
+const WIDGET_BUILD_VERSION = "2026.12.18.10";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4891,8 +4891,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
   for (const x of dividers) {
-    ctx.setFillColor(new Color("#C8C8C8", .30));
-    ctx.fillRect(new Rect(x, top, 1.4, bottom-top));
+    ctx.setFillColor(new Color("#C8C8C8", .55));
+    ctx.fillRect(new Rect(x-1.4, top, 2.8, bottom-top));
   }
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
   for (const time of days.slice(0,-1)) {
@@ -9908,14 +9908,14 @@ function timelineDayBoundaryBand() {
 }
 
 function drawTimelineDayBoundariesOnTop(ctx) {
-  const width = weekdayDividerWidth();
+  const width = mediumForecastLayout ? scaleVertical(3.5) : weekdayDividerWidth();
   const band = timelineDayBoundaryBand();
   if (!(band.length > 0)) return;
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
-    ctx.setFillColor(weekdayDividerColor());
+    ctx.setFillColor(mediumForecastLayout ? new Color("#FFFFFF", .66) : weekdayDividerColor());
     ctx.fillRect(new Rect(x - width / 2,band.top,width,band.length));
   }
 }
