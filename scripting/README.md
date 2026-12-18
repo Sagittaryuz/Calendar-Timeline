@@ -1,3 +1,7 @@
+## Scripting 0.3.231 — fundos alinhados ao contorno
+
+Os fundos de sábado e domingo acompanham as curvas externas do widget, preservando a divisão reta entre as datas.
+
 ## Scripting 0.3.230 — cápsula atrás da moldura
 
 A borda da moldura passa por cima da cápsula vermelha quando as duas se cruzam.

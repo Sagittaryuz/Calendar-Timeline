@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.07";
+const WIDGET_BUILD_VERSION = "2026.12.18.08";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3949,12 +3949,13 @@ async function renderWidget(items, loadError) {
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
-  const lower = new DrawContext();
+  let lower = new DrawContext();
   lower.size = contentCtx.size;
   lower.opaque = false;
   lower.respectScreenScale = false;
-  if (backdrop) lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  else {
+  if (backdrop) {
+    if(!mediumForecastLayout)lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  } else {
     drawIOSDarkGradient(lower);
     drawCurrentDaySpecialBackground(lower);
     drawTimelineFallbackTints(lower);
@@ -3962,8 +3963,17 @@ async function renderWidget(items, loadError) {
   if (SETTINGS.showSolarGlow && !mediumForecastLayout) {
     drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
   }
-  drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
+  if(mediumForecastLayout && lowerClip){
+    if(!backdrop){
+      contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
+      lower=new DrawContext();
+      lower.size=contentCtx.size;
+      lower.opaque=false;
+      lower.respectScreenScale=false;
+    }
+    drawWeekendChartBands(contentCtx);
+  }else if(!mediumForecastLayout)drawWeekendChartBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower,timeline.foreground,items);
@@ -4478,7 +4488,11 @@ function weekendBandTint(day) {
 }
 
 function drawWeekendChartBands(ctx) {
-  const top = timelineChartTop(), height = timelineChartBottom() - top;
+  // On 4×2, the widget's outer contour clips the color at the footer
+  // and corners. The charts retain their own layout and clip.
+  const top=mediumForecastLayout?timelineGlassGeometry().top:CANVAS.timelineTop+timelineChartTop();
+  const bottom=mediumForecastLayout?CANVAS.height:CANVAS.timelineTop+timelineChartBottom();
+  const height=bottom-top;
   if (height <= 0) return;
   const saved = ctx.state.fill;
   // Keep fractional midnight boundaries out of the solar bitmap's pixel rounding.
@@ -4486,11 +4500,12 @@ function drawWeekendChartBands(ctx) {
   for (let day = startOfDay(windowStart); day < windowEnd; day = addDays(day, 1)) {
     const tint=weekendBandTint(day);
     if(!tint)continue;
-    const left = Math.max(0, timeToX(day));
-    const right = Math.min(timelineWidth(), timeToX(addDays(day, 1)));
+    const end=addDays(day,1);
+    const left=mediumForecastLayout&&day<=windowStart?0:CANVAS.plotLeft+Math.max(0,timeToX(day));
+    const right=mediumForecastLayout&&end>=windowEnd?CANVAS.width:CANVAS.plotLeft+Math.min(timelineWidth(),timeToX(end));
     if (right <= left) continue;
     ctx.setFillColor(tint);
-    ctx.fillRect(new Rect(CANVAS.plotLeft + left, CANVAS.timelineTop + top, right - left, height));
+    ctx.fillRect(new Rect(left,top,right-left,height));
   }
   ctx.setFillColor(saved);
 }
@@ -4843,9 +4858,10 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   for(let index=0;index<count;index++){
     const tint=weekendBandTint(new Date(days[index]));
     if(!tint)continue;
-    const left=xAt(days[index]),right=xAt(days[index+1]);
+    const left=index===0?0:xAt(days[index]);
+    const right=index===count-1?CANVAS.width:xAt(days[index+1]);
     ctx.setFillColor(tint);
-    ctx.fillRect(new Rect(left,top,right-left,bottom-top));
+    ctx.fillRect(new Rect(left,0,right-left,bottom));
   }
   ctx.setFillColor(savedFill);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
