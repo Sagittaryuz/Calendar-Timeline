@@ -312,18 +312,20 @@ function grayscale(css){
 }
 
 const originalColor=color=>color;
+const mutedColor=color=>color;
 
 function replayMaskedWeek(ctx,op,width,height){
   // The clockwise lens and the counterclockwise canvas form complementary clips.
-  for(const tint of [grayscale,originalColor]){
+  for(const tint of [mutedColor,originalColor]){
     if(tint===originalColor&&!op.weekMask.length)continue;
     ctx.save();
     ctx.beginPath();
-    if(tint===grayscale){
+    if(tint===mutedColor){
       ctx.moveTo(0,0);ctx.lineTo(0,height);ctx.lineTo(width,height);ctx.lineTo(width,0);ctx.closePath();
     }
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
+    if(tint===mutedColor)ctx.globalAlpha*=.55;
     if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
     else replayWeekdayCapsule(ctx,op,tint);
@@ -342,7 +344,7 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,fill
     ctx.stroke();
   }
   ctx.font=canvasFont(font);
-  const ink=tint===grayscale&&!filled?new Color('FFFFFF',color.alpha).css():color.css();
+  const ink=tint(color.css());
   centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
   ctx.restore();
 }
@@ -400,17 +402,30 @@ function weatherSpace(x,y,obstacles){
   return t*t*(3-2*t);
 }
 
-function timelineStroke(ctx,{rect,curve,obstacles}){
+const thermalColors=[[0,[141,223,255]],[15,[166,219,255]],[20,[228,245,255]],
+  [24,[255,216,128]],[28,[255,172,53]],[30,[255,133,24]],
+  [35,[244,81,41]],[40,[216,56,39]]];
+function thermalColor(value){
+  const v=Math.max(thermalColors[0][0],Math.min(thermalColors.at(-1)[0],value));
+  const index=Math.max(1,thermalColors.findIndex(stop=>stop[0]>=v));
+  const a=thermalColors[index-1],b=thermalColors[index],t=(v-a[0])/(b[0]-a[0]);
+  return 'rgb('+a[1].map((c,i)=>Math.round(c+(b[1][i]-c)*t)).join(',')+')';
+}
+function temperatureForY(y,rect,scale){
+  return scale.high-(y-rect.y)/(scale.bottom-rect.y||1)*(scale.high-scale.low);
+}
+function timelineStroke(ctx,{rect,curve,temperatureScale}){
   const gradient=ctx.createLinearGradient(rect.x,0,rect.x+rect.width,0);
-  const palette=[[255,217,142],[255,241,230],[208,226,255],[150,227,255]];
+  let previousX=-Infinity;
   for(let i=0;i<curve.length;i++){
     const b=curve[i],a=curve[i-1]??b;
+    if(i<curve.length-1&&!b.move&&b.x-previousX<3)continue;
+    previousX=b.x;
     const steps=b.move?1:Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/7));
     for(let j=1;j<=steps;j++){
       const x=a.x+(b.x-a.x)*j/steps,y=a.y+(b.y-a.y)*j/steps;
-      const heat=Math.max(0,Math.min(3,(y-rect.y)*3/rect.height)),k=Math.min(2,Math.floor(heat));
-      const rgb=palette[k].map((v,c)=>Math.round(v+(palette[k+1][c]-v)*(heat-k)));
-      gradient.addColorStop(Math.max(0,Math.min(1,(x-rect.x)/rect.width)),'rgb('+rgb.join(',')+')');
+      gradient.addColorStop(Math.max(0,Math.min(1,(x-rect.x)/rect.width)),
+        thermalColor(temperatureForY(y,rect,temperatureScale)));
     }
   }
   return gradient;
@@ -455,10 +470,10 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
     const gradient=adaptive?timelineStroke(ctx,op):ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);
     if(!adaptive&&gradient?.addColorStop){
-      gradient.addColorStop(0,tint('#FFD094'));
-      gradient.addColorStop(.42,tint('#F1DDCD'));
-      gradient.addColorStop(.71,tint('#BCCDF4'));
-      gradient.addColorStop(1,tint('#9FDFFF'));
+      for(let i=0;i<=40;i++){
+        const y=rect.y+rect.height*i/40;
+        gradient.addColorStop(i/40,tint(thermalColor(temperatureForY(y,rect,op.temperatureScale))));
+      }
     }
     ctx.beginPath();
     for(const {x,y,move} of curve){
@@ -545,13 +560,16 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
     let cx=clampX(x);
     let top=maximum?y+gap:y-gap-height;
     if(obstacles.length){
-      const score=px=>coveredArea(px-width/2,top,width,height,obstacles)+Math.abs(px-x);
-      for(const shift of [-8,8,-16,16,-24,24]){
-        const px=clampX(x+shift);
-        if(score(px)<score(cx))cx=px;
+      const base=top;
+      const score=(px,py)=>coveredArea(px-width/2,py,width,height,obstacles)*20+Math.hypot(px-x,(py-base)*2);
+      for(let dy=0;dy<=24;dy+=4)for(let shift=-96;shift<=96;shift+=4){
+        const px=clampX(x+shift),py=base+(maximum?dy:-dy);
+        if(score(px,py)<score(cx,top)){cx=px;top=py;}
       }
-      const extra=maximum?4:-4;
-      if(coveredArea(cx-width/2,top+extra,width,height,obstacles)<coveredArea(cx-width/2,top,width,height,obstacles))top+=extra;
+      if(Math.hypot(cx-x,top-base)>28){
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,maximum?top:top+height);
+        ctx.strokeStyle=color;ctx.globalAlpha*=.7;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha/=.7;
+      }
     }
     drawMediumTemperaturePoint(ctx,x,y,color);
     centerCanvasInk(ctx,value,cx,top+height/2,color,true);

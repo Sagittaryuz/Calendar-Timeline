@@ -1,3 +1,7 @@
+## Scripting 0.3.221 — cores da semana e temperaturas
+
+Fora da moldura, os quadros preservam as cores com intensidade reduzida. As temperaturas da timeline buscam espaço perto de seus pontos, com uma ligação discreta quando necessário. A curva usa interpolação visual minuto a minuto entre previsões horárias e uma escala cromática fixa em graus Celsius.
+
 ## Scripting 0.3.220 — curva e fundo solar contínuos
 
 A curva da timeline mantém a cor sólida junto à agenda. O fundo solar mantém intensidade uniforme na vertical e transições suaves nas laterais. A refração da moldura permanece.

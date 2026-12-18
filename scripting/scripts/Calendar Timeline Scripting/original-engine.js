@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.22";
+const WIDGET_BUILD_VERSION = "2026.12.17.23";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4880,10 +4880,24 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
     if (value) display.push(value);
   }
   display.sort((a,b)=>a.timestamp-b.timestamp);
-  const curve = display.map((sample,index)=>({
-    x:xAt(sample.timestamp), y:yAt(sample.temperature),
-    move:index===0 || sample.timestamp-display[index-1].timestamp>2*WEATHER_HOUR_MS,
-  }));
+  const slope=(a,b)=>a&&b&&b.timestamp-a.timestamp<=2*WEATHER_HOUR_MS
+    ?(b.temperature-a.temperature)/(b.timestamp-a.timestamp):null;
+  const tangent=(a,b)=>a===null?b??0:b===null?a:a*b<=0?0:2*a*b/(a+b);
+  const curve = [];
+  for(let i=0;i<display.length;i++){
+    const sample=display[i],prev=display[i-1],span=prev?sample.timestamp-prev.timestamp:0;
+    if(prev&&span<=2*WEATHER_HOUR_MS){
+      const d=slope(prev,sample),m0=tangent(slope(display[i-2],prev),d),
+        m1=tangent(d,slope(sample,display[i+1]));
+      for(let time=prev.timestamp+60000;time<sample.timestamp;time+=60000){
+        const t=(time-prev.timestamp)/span,t2=t*t,t3=t2*t;
+        const temperature=(2*t3-3*t2+1)*prev.temperature+(t3-2*t2+t)*span*m0+
+          (-2*t3+3*t2)*sample.temperature+(t3-t2)*span*m1;
+        curve.push({x:xAt(time),y:yAt(temperature),move:false});
+      }
+    }
+    curve.push({x:xAt(sample.timestamp),y:yAt(sample.temperature),move:!prev||span>2*WEATHER_HOUR_MS});
+  }
   const bars = [];
   const daylight = [];
   const rainGuides = [];
@@ -4947,7 +4961,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
       }
     }
   }
-  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,rainGuides,lineMarks,daylight};
+  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,rainGuides,lineMarks,daylight,temperatureScale:{low,high,bottom:curveBottom}};
 }
 
 function mediumAgendaFromItems(items) {
