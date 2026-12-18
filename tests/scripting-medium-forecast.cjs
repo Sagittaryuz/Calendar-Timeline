@@ -355,7 +355,24 @@ async function main() {
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
     assert.deepEqual(upperColor,[141,223,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
-    assert.deepEqual([...rainPixels],upperColor,'Both panels use the same hourly rain color');
+    assert.deepEqual([...rainPixels].slice(0,3),upperColor.slice(0,3),'Both panels use the same hourly rain RGB');
+    assert(rainPixels[3]>125&&rainPixels[3]<190,'Rain recedes beneath a card');
+    const freeRain=paintLabels([{...rainLayer,obstacles:[]}]).ctx.getImageData(rainX,rainY,1,1).data;
+    assert.deepEqual([...freeRain],upperColor,'Open space keeps full rain color and opacity');
+    assert.equal(weekly.lensRect,frame.rect);
+    const renderWeather=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
+      .getImageData(0,0,bitmap.width,bitmap.height).data;
+    const bent=renderWeather(weekly),straight=renderWeather({...weekly,lensRect:null});
+    let changed=0;
+    for(let i=0;i<bent.length;i+=4){
+      if(bent[i]===straight[i]&&bent[i+1]===straight[i+1]&&bent[i+2]===straight[i+2]&&bent[i+3]===straight[i+3])continue;
+      const x=i/4%bitmap.width,y=Math.floor(i/4/bitmap.width);
+      assert(x>=frame.rect.x-1&&x<=frame.rect.x+frame.rect.width+1&&y>=weekly.rect.y-3&&y<=bottom+1);
+      changed++;
+    }
+    assert(changed>10,'Refraction changes the weather inside the lens');
+    const occupied=renderWeather(timeline),free=renderWeather({...timeline,obstacles:[]});
+    assert(occupied.some((v,i)=>i%4===3&&free[i]>v+10),'The curve recedes near agenda entries');
     assert.notDeepEqual(renderedColor(rainX,rainY),upperColor,'The card covers the rain at the intersection');
     if(out){
       const native=canvas.createCanvas(width,height);

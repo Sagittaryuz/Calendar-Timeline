@@ -1,3 +1,7 @@
+## Scripting 0.3.219 — contraste adaptativo e refração no 4×2
+
+A curva, as barras de chuva e o fundo solar perdem intensidade perto da agenda. A moldura móvel refrata a curva e as barras na borda interna sem deslocar os textos, os horários ou os dados da previsão.
+
 ## Scripting 0.3.218 — janela de 24 horas e leitura do 4×2
 
 No sábado, a semana começa na segunda para incluir o domingo seguinte. A moldura mantém as 24 horas. A cor da chuva indica a probabilidade e a altura representa o volume horário. Cada grupo de seis traços de dez minutos usa a mesma previsão horária.

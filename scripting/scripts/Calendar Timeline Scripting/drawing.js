@@ -127,12 +127,12 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
-    else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands);
+    else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.obstacles);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineRain'){
       ctx.save();
       ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
-      replayMediumRainBars(ctx,op.bars);
+      replayMediumRainBars(ctx,op.bars,originalColor,null,op.obstacles);
       ctx.restore();
     }
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
@@ -371,7 +371,7 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
   ctx.fillText(text,x,y+offset);
 }
 
-function replayMediumDaylight(ctx,bands,tint=originalColor){
+function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
   ctx.save();
   const clear=tint('rgba(250,196,63,0)'),sun=tint('rgba(250,196,63,0.13)');
   for(const {left,right,dawn,dusk,top,bottom} of bands){
@@ -385,8 +385,71 @@ function replayMediumDaylight(ctx,bands,tint=originalColor){
     }
     ctx.fillStyle=gradient?.addColorStop?gradient:sun;
     ctx.fillRect(left,top,right-left,bottom-top);
+    if(obstacles.length&&gradient?.addColorStop){
+      ctx.save();
+      ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+      // Follow the same lateral solar fade, leaving the night background alone.
+      const shade=ctx.createLinearGradient(dawn,0,dusk,0);
+      for(const t of [0,.09,.91,1])shade.addColorStop(t,t===0||t===1?'rgba(18,18,19,0)':'rgba(18,18,19,0.054)');
+      ctx.fillStyle=shade;
+      for(const r of obstacles){
+        if(r.x>right+18||r.x+r.width<left-18)continue;
+        for(const pad of [1,3,5,7,9,11,14,18]){
+          ctx.beginPath();rainbowRoundedPath(ctx,r.x-pad,r.y-pad,r.width+2*pad,r.height+2*pad,pad+1);ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
   }
   ctx.restore();
+}
+
+// Distance from the actual card or reminder ink, with a soft 16-unit transition.
+function weatherSpace(x,y,obstacles){
+  let distance=16;
+  for(const r of obstacles){
+    const dx=Math.max(0,r.x-x,x-r.x-r.width),dy=Math.max(0,r.y-y,y-r.y-r.height);
+    distance=Math.min(distance,Math.hypot(dx,dy));
+  }
+  const t=distance/16;
+  return t*t*(3-2*t);
+}
+
+function timelineStroke(ctx,{rect,curve,obstacles}){
+  const gradient=ctx.createLinearGradient(rect.x,0,rect.x+rect.width,0);
+  const palette=[[255,217,142],[255,241,230],[208,226,255],[150,227,255]];
+  for(let i=0;i<curve.length;i++){
+    const b=curve[i],a=curve[i-1]??b;
+    const steps=b.move?1:Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/7));
+    for(let j=1;j<=steps;j++){
+      const x=a.x+(b.x-a.x)*j/steps,y=a.y+(b.y-a.y)*j/steps;
+      const heat=Math.max(0,Math.min(3,(y-rect.y)*3/rect.height)),k=Math.min(2,Math.floor(heat));
+      const rgb=palette[k].map((v,c)=>Math.round(v+(palette[k+1][c]-v)*(heat-k)));
+      const alpha=.17+.83*weatherSpace(x,y,obstacles);
+      gradient.addColorStop(Math.max(0,Math.min(1,(x-rect.x)/rect.width)),'rgba('+rgb.join(',')+','+alpha+')');
+    }
+  }
+  return gradient;
+}
+
+// Bend only the weather geometry inside the moving contour. The path already
+// accounts for the compressed corners at both ends of the week.
+function lensBend({lensRect:r,weekMask}){
+  if(!r||!weekMask?.length)return null;
+  const points=weekMask.filter(([m])=>m==='moveTo'||m==='lineTo');
+  return (x,y)=>{
+    if(x<r.x||x>r.x+r.width||y<r.y||y>r.y+r.height)return {x,y};
+    let best=13,dx=0,dy=0;
+    for(let i=0;i<points.length;i++){
+      const [,ax,ay]=points[i],[,bx,by]=points[(i+1)%points.length];
+      const u=bx-ax,v=by-ay;
+      const t=Math.min(1,Math.max(0,((x-ax)*u+(y-ay)*v)/(u*u+v*v||1)));
+      const sx=ax+t*u-x,sy=ay+t*v-y,d=Math.hypot(sx,sy);
+      if(d<best){best=d;dx=sx;dy=sy;}
+    }
+    const scale=best>0?3.7*Math.sin(Math.PI*best/13)*(1-best/13)/best:0;
+    return {x:x+dx*scale,y:y+dy*scale};
+  };
 }
 
 function replayMediumWeather(ctx,op,tint=originalColor){
@@ -402,32 +465,46 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   for(const guide of rainGuides){
     ctx.beginPath();ctx.moveTo(guide.left,guide.y);ctx.lineTo(guide.right,guide.y);ctx.stroke();
   }
-  if(weekly)replayMediumRainBars(ctx,bars,tint);
+  const bend=weekly&&tint===originalColor?lensBend(op):null;
+  if(weekly)replayMediumRainBars(ctx,bars,tint,bend);
   if(curve.length>1){
-    const gradient=ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);
-    if(gradient?.addColorStop){
+    const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
+    const gradient=adaptive?timelineStroke(ctx,op):ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);
+    if(!adaptive&&gradient?.addColorStop){
       gradient.addColorStop(0,tint('#FFD094'));
       gradient.addColorStop(.42,tint('#F1DDCD'));
       gradient.addColorStop(.71,tint('#BCCDF4'));
       gradient.addColorStop(1,tint('#9FDFFF'));
     }
     ctx.beginPath();
-    for(const {x,y,move} of curve)ctx[move?'moveTo':'lineTo'](x,y);
+    for(const {x,y,move} of curve){
+      const p=bend?bend(x,y):{x,y};
+      ctx[move?'moveTo':'lineTo'](p.x,p.y);
+    }
     ctx.lineCap='round';ctx.lineJoin='round';
     ctx.lineWidth=4.1;ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.stroke();
-    ctx.lineWidth=2.5;ctx.strokeStyle=gradient?.addColorStop?gradient:tint('#D2E4F8');ctx.stroke();
+    ctx.lineWidth=2.5;ctx.strokeStyle=gradient?.addColorStop?gradient:tint('#D2E4F8');
+    if(adaptive){
+      ctx.shadowColor='rgba(160,206,255,0.38)';ctx.shadowBlur=5;
+    }
+    ctx.stroke();
   }
   if(agenda)replayMediumAgenda(ctx,agenda,tint);
   if(weekly)replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint);
   ctx.restore();
 }
 
-function replayMediumRainBars(ctx,bars,tint=originalColor){
+function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null,obstacles){
   for(const {x,y,width,height,color} of bars){
     if(width<=0||height<=0)continue;
+    const left=bend?bend(x+width/2,y).x-width/2:x;
+    if(obstacles){
+      const space=weatherSpace(x+width/2,y+height/2,obstacles);
+      ctx.globalAlpha=.54+.46*space;
+    }
     ctx.fillStyle=tint(color);
     ctx.beginPath();
-    rainbowRoundedPath(ctx,x,y,width,height,Math.min(1,width/2,height/2));
+    rainbowRoundedPath(ctx,left,y,width,height,Math.min(1,width/2,height/2));
     ctx.fill();
   }
 }
@@ -556,6 +633,12 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
     ctx.fillRect(x,y,width,height);
     ctx.lineWidth=2.8;
     ctx.stroke();
+    // The inner reflection stays below the weekday titles.
+    ctx.beginPath();ctx.rect(x,y+37,width,height-37);ctx.clip();
+    trace();
+    for(const [size,alpha] of [[23,.012],[19,.02],[15,.03],[11,.04],[8,.05],[5,.06],[2.8,.28]]){
+      ctx.strokeStyle='rgba(225,240,255,'+alpha+')';ctx.lineWidth=size;ctx.stroke();
+    }
     ctx.restore();
     return;
   }
