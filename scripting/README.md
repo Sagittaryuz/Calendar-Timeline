@@ -1,3 +1,7 @@
+## Scripting 0.3.245 — histórico na agenda semanal
+
+Os quadros semanais incluem os eventos que já passaram e os lembretes concluídos. Os lembretes ficam na data agendada ou, quando não têm agendamento, no dia da conclusão. A leitura adicional é local, e as ocorrências repetidas entram na contagem uma vez.
+
 ## Scripting 0.3.244 — barras mais finas na agenda semanal
 
 As barras de eventos com horário e de dia inteiro têm 55% menos altura nos quadros semanais. As cores continuam visíveis nos horários sobrepostos.

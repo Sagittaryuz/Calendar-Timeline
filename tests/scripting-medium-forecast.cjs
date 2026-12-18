@@ -617,21 +617,56 @@ async function main() {
     calendar:{...calendar,title:'Aniversários'}};
   const earlierReminder={identifier:'before-window-reminder',title:'Lembrete de terça',
     dueDate:at(15,16),dueDateIncludesTime:true,calendar};
+  const completedSameHour={...earlierReminder,identifier:'completed-at-hour',isCompleted:true,completionDate:at(12,12)};
+  const completedUndated={identifier:'completed-undated',calendar,isCompleted:true,completionDate:at(16,9)};
+  const completedDateOnly={identifier:'completed-date-only',calendar,isCompleted:true,
+    dueDate:new Date('2026-12-16T00:00:00Z'),dueDateIncludesTime:false,completionDate:at(17,12)};
+  const completedToday={identifier:'completed-today',calendar,isCompleted:true,dueDate:at(17,19),dueDateIncludesTime:true,
+    completionDate:at(17,12)};
+  let history=[completedSameHour,completedSameHour,{...earlierReminder,isCompleted:true,completionDate:at(15,17)},
+    completedUndated,completedDateOnly,completedToday,
+    {...completedSameHour,identifier:'before-week',dueDate:at(12,18),completionDate:at(15,18)},
+    {identifier:'undated-without-completion',calendar,isCompleted:true}];
+  let historyFails=false, localID=0;
+  const localFiles=new Map();
+  const localFS={documentsDirectory:()=>'/cache',joinPath:(dir,name)=>dir+'/'+name,
+    fileExists:file=>localFiles.has(file),readString:file=>localFiles.get(file),
+    writeString:(file,value)=>localFiles.set(file,value),remove:file=>localFiles.delete(file),
+    move:(from,to)=>{localFiles.set(to,localFiles.get(from));localFiles.delete(from);}};
   const nativeHost={...host,CalendarEvent:{between:async()=>[olderEvent,birthday,allDayEvent,allDayEvent,allDayWithoutEnd],today:async()=>[]},
-    Reminder:{incompleteDueBetween:async()=>[earlierReminder],incompleteDueToday:async()=>[],scheduled:async()=>[]}};
+    FileManager:{local:()=>localFS},
+    Reminder:{incompleteDueBetween:async()=>[earlierReminder],incompleteDueToday:async()=>[],scheduled:async()=>[],
+      completed:async()=>{if(historyFails)throw Error('Histórico temporariamente indisponível');return history;}}};
   const liveOptions=options(at(17,15,6),[],{
     displaySize:atSize(364,170),hourlyWeather:{hours:forecast,daily},
   });
   delete liveOptions.loadResult;
-  const live=await render(nativeHost,liveOptions);
+  const readLive=async()=>{
+    const prior=globalThis.UUID;
+    globalThis.UUID={string:()=>String(++localID)};
+    try{return await render(nativeHost,liveOptions);}
+    finally{globalThis.UUID=prior;}
+  };
+  const live=await readLive();
   const liveWeek=weather(flatten(live.image),true);
-  assert.equal(live.panel.rows.length,0,'Items outside the rolling viewport stay out of the lower timeline');
-  assert.equal(liveWeek.agenda.events.length,1,'The seven-day EventKit query feeds the weekly strips');
+  assert.equal(live.panel.rows.length,0,'Historical reminders stay out of the lower timeline even when their due time is ahead');
+  assert.equal(liveWeek.agenda.events.length,1,'Past events still appear in the weekly chart');
   assert.deepEqual(liveWeek.agenda.events[0].colors,['#72A6E3']);
-  assert.equal(liveWeek.agenda.reminders.length,1,'An earlier reminder stays visible on its due day');
+  assert.deepEqual(liveWeek.agenda.reminders.map(item=>[item.count,item.untimed]),[[2,false],[1,false],[1,true],[1,false]],
+    'Past completions appear on their scheduled day or completion day, and duplicate occurrences count once');
+  const dayWidth=liveWeek.rect.width/7;
+  assert.deepEqual(liveWeek.agenda.reminders.map(item=>Math.floor((item.x-liveWeek.rect.x)/dayWidth)),[2,3,3,4]);
   assert.equal(liveWeek.agenda.allDayEvents.length,3,'All-day events cover their own dates and duplicate reads count once');
   assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays from the native calendar appear in the fourth row');
   assert(liveWeek.agenda.events[0].right<liveWeek.agenda.reminders[0].x);
+  if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-historico-semanal-3x.png'),paint(live.image).toBuffer('image/png'));
+  historyFails=true;
+  const cachedHistory=weather(flatten((await readLive()).image),true).agenda.reminders;
+  assert.deepEqual(cachedHistory,liveWeek.agenda.reminders,'A failed history read keeps the previous local copy');
+  historyFails=false;
+  history=[];
+  const clearedHistory=weather(flatten((await readLive()).image),true).agenda.reminders;
+  assert.deepEqual(clearedHistory.map(item=>item.count),[1],'A successful empty read replaces the cached completed history');
 
   const overflow=Array.from({length:24},(_,i)=>event('overflow-'+i,'Lembrete',at(16,i),at(17),'#89C971',
     {kind:'reminder'}));

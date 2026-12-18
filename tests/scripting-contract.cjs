@@ -13,7 +13,8 @@ let encodedBitmap;
 const globals={
   Safari:{openURL:async url=>{assert.equal(url,'calshow://');opens++;return true}},
   CalendarEvent:{getAll:async()=>{if(denied)throw Error('Permissão negada');return [{identifier:'event',title:'Teste',startDate:dueDate,endDate:new Date(+dueDate+3600000),isAllDay:false,calendar}]}},
-  Reminder:{getIncompletes:async()=>[{identifier:'reminder',title:'Tarefa',dueDateComponents:{date:dueDate,hour:9,minute:30},calendar,isCompleted:false,priority:5}]},
+  Reminder:{getIncompletes:async()=>[{identifier:'reminder',title:'Tarefa',dueDateComponents:{date:dueDate,hour:9,minute:30},calendar,isCompleted:false,priority:5}],
+    getCompleteds:async()=>[{identifier:'done',title:'Concluído',dueDateComponents:null,calendar,isCompleted:true,completionDate:dueDate}]},
   DateFormatter:class{},Keychain:{},Location:{},
   Data:{fromUint8Array:bytes=>{encodedBitmap=bytes;return {bytes}}},
   UIImage:{fromData:data=>({width:1,height:1,bytes:data.bytes})},
@@ -64,6 +65,9 @@ async function main(){
   assert.equal((await createHost(today).CalendarEvent.today())[0].calendar.color.hex,'ff0000','Native rgba must become valid Scriptable hex before chart/line creation');
   calendar.color='#0088FF';
   const reminders=await host.Reminder.incompleteDueToday();assert.equal(reminders[0].dueDate,+dueDate===+reminders[0].dueDate?dueDate:null);assert(reminders[0].dueDateIncludesTime);
+  const completed=await host.Reminder.completed();assert.equal(completed.length,1);
+  assert.equal(completed[0].dueDate,null);assert.equal(completed[0].completionDate,dueDate);
+  assert(completed[0].isCompleted);
   const files=host.FileManager.local();files.writeString('/safe','first');files.move('/safe','/next');assert.equal(files.readString('/next'),'first');assert(!files.fileExists('/safe'));
   denied=true;await assert.rejects(()=>createHost(today).CalendarEvent.today());
   await assert.rejects(()=>new host.Request('http://api.open-meteo.com').loadJSON());

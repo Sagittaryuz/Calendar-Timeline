@@ -663,6 +663,9 @@ async function loadLiveWindow() {
       SETTINGS.showOverdueReminders
         ? Reminder.scheduled()
         : Promise.resolve([]),
+      mediumForecastLayout && typeof Reminder.completed === "function"
+        ? Reminder.completed()
+        : Promise.resolve([]),
     ].map(boundedLocalRead));
     // Respostas inesperadas não equivalem a uma agenda vazia válida.
     for (let index = 0; index < queryResults.length; index++) {
@@ -681,6 +684,7 @@ async function loadLiveWindow() {
       todayEventsResult,
       todayRemindersResult,
       scheduledRemindersResult,
+      completedRemindersResult,
     ] = queryResults;
     const events = queryArray(eventsResult);
     const reminders = queryArray(remindersResult);
@@ -954,16 +958,29 @@ async function loadLiveWindow() {
       }
     }
 
+    const projectWeekReminder = (reminder) => {
+      if(!includeCalendar(reminder.calendar))return [];
+      const due = reminder.dueDate;
+      const completedAt = reminder.completionDate;
+      const occurrence = due && Number.isFinite(+due) ? reminder
+        : completedAt && Number.isFinite(+completedAt)
+          ? {...reminder,dueDate:new Date(completedAt),dueDateIncludesTime:true}
+          : null;
+      const day=normalizedReminderDayStart(occurrence);
+      if(!day||day<titleScheduleStart||day>=titleScheduleEnd)return [];
+      const untimed=!occurrence.dueDateIncludesTime;
+      return [{kind:'reminder',start:+(untimed?day:occurrence.dueDate),untimed,
+        occurrenceKey:reminderOccurrenceKey(occurrence)}];
+    };
     const weekAgenda = mediumForecastLayout ? [
       ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color})),
       ...[...fullDayAgendaMap.entries()].filter(([key])=>!countEventMap.has(key)).map(([,event])=>event),
-      ...displayReminders.flatMap(reminder=>{
-        const day=normalizedReminderDayStart(reminder);
-        if (!day || day<titleScheduleStart || day>=titleScheduleEnd) return [];
-        const untimed=!reminder.dueDateIncludesTime;
-        return [{kind:'reminder',start:+(untimed?day:reminder.dueDate),untimed}];
-      }),
+      ...displayReminders.flatMap(projectWeekReminder),
     ] : undefined;
+    const weekCompletedReminders=mediumForecastLayout&&completedRemindersResult.status==='fulfilled'
+      ? [...new Map(queryArray(completedRemindersResult).filter(reminder=>reminder.isCompleted===true)
+        .flatMap(projectWeekReminder).map(item=>[item.occurrenceKey,item])).values()]
+      : undefined;
     const reminderItems = displayReminders
       .filter((reminder) => {
         const dayStart = normalizedReminderDayStart(reminder);
@@ -1063,7 +1080,7 @@ async function loadLiveWindow() {
 
     return {
       items: [...eventItems, ...reminderItems, ...overdueReminderItems],
-      scheduleCountsByDay, weekAgenda,
+      scheduleCountsByDay, weekAgenda, weekCompletedReminders,
       todayEventCount: todayEvents.length,
       todayReminderCount: todayReminders.length,
       todayBusyMinutes: todayScheduleSummary.busyMinutes,
@@ -1123,6 +1140,9 @@ function validScheduleSnapshot(snapshot) {
     (snapshot.weekAgenda === undefined || (Array.isArray(snapshot.weekAgenda) &&
       snapshot.weekAgenda.every(item=>Number.isFinite(item?.start) &&
         (item.kind==='reminder' || (item.kind==='event' && item.end>item.start && /^#[0-9a-f]{6}$/i.test(item.color)))))) &&
+    (snapshot.weekCompletedReminders === undefined || (Array.isArray(snapshot.weekCompletedReminders) &&
+      snapshot.weekCompletedReminders.every(item=>item?.kind==='reminder'&&Number.isFinite(item.start)&&
+        typeof item.occurrenceKey==='string'))) &&
     snapshot.scheduleCountsByDay && typeof snapshot.scheduleCountsByDay === "object" &&
     Object.values(snapshot.scheduleCountsByDay).every(counts =>
       Number.isFinite(counts?.events) && counts.events >= 0 &&
@@ -1173,6 +1193,7 @@ function recoverLocalSchedule(live, attemptAt) {
   for (const kind of ["event", "reminder"]) {
     const path = fm?.joinPath(fm.documentsDirectory(), `Calendar-Timeline-${kind}-snapshot-v1.json`);
     const cached = fm ? readSafeSnapshot(fm, path, validScheduleSnapshot) : null;
+    if (kind==="reminder" && mediumForecastLayout) live.weekCompletedReminders ??= cached?.weekCompletedReminders;
     const freshItems = live.items.filter(item => item.kind === kind);
     const complete = live.sourceStatus?.[kind] === true && freshItems.every(item =>
       item.start instanceof Date && item.end instanceof Date &&
@@ -1182,6 +1203,7 @@ function recoverLocalSchedule(live, attemptAt) {
       const snapshot = {schemaVersion: 1, scope: scheduleSnapshotScope(), fetchedAt: attemptAt,
         items: freshItems, scheduleCountsByDay: live.scheduleCountsByDay,
         weekAgenda:live.weekAgenda?.filter(item=>item.kind===kind) ?? cached?.weekAgenda,
+        weekCompletedReminders:kind==="reminder" ? live.weekCompletedReminders ?? cached?.weekCompletedReminders : undefined,
         todayEventCount: live.todayEventCount, todayReminderCount: live.todayReminderCount,
         todayBusyMinutes: live.todayBusyMinutes, todayFreeMinutes: live.todayFreeMinutes,
         holidayDates: [...live.holidayDates]};
@@ -5106,7 +5128,10 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, showSingleCount
 }
 
 function mediumWeekAgenda(days,xAt,top,bottom) {
-  const source=loadResult.weekAgenda ?? mediumAgendaFromItems(loadResult.items??[]);
+  const completed=loadResult.weekCompletedReminders??[];
+  const completedKeys=new Set(completed.map(item=>item.occurrenceKey));
+  const scheduled=loadResult.weekAgenda??mediumAgendaFromItems(loadResult.items??[]);
+  const source=[...scheduled.filter(item=>!completedKeys.has(item.occurrenceKey)),...completed];
   const center=(top+bottom)/2, rowGap=scaleVertical(18), markerSize=scaleVertical(12);
   const eventsY=center-rowGap*1.5, remindersY=center-rowGap*.5;
   const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;

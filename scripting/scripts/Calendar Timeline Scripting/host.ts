@@ -48,7 +48,7 @@ function reminder(value:any){
   return {identifier:value.identifier,title:value.title,notes:value.notes,
     calendar:calendar(value.calendar),dueDate:c?.date??null,
     dueDateIncludesTime:c?.hour!=null&&c?.minute!=null,
-    isCompleted:value.isCompleted,priority:value.priority}
+    isCompleted:value.isCompleted,completionDate:value.completionDate,priority:value.priority}
 }
 function dayRange(now:Date){const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());const end=new Date(start);end.setDate(end.getDate()+1);return {start,end}}
 
@@ -112,7 +112,11 @@ export function createHost(now=new Date(),options:{background?:boolean}={}) {
     Reminder:{incompleteDueBetween:(a:Date,b:Date)=>memo('reminders:'+a.toISOString()+b.toISOString(),async()=>
       (await Reminder.getIncompletes({startDate:a,endDate:b})).map(reminder)),
       incompleteDueToday:()=>memo('today-reminders',async()=>(await Reminder.getIncompletes({startDate:today.start,endDate:today.end})).map(reminder)),
-      scheduled:()=>memo('pending-reminders',async()=>(await Reminder.getIncompletes()).map(reminder))},
+      scheduled:()=>memo('pending-reminders',async()=>(await Reminder.getIncompletes()).map(reminder)),
+      completed:()=>memo('completed-reminders',async()=>{
+        const items=typeof Reminder.getCompleteds==='function'?await Reminder.getCompleteds():await Reminder.getAll()
+        return items.filter(item=>item.isCompleted===true).map(reminder)
+      })},
     FileManager:{local:()=>files},Keychain,
     Location:{setAccuracyToThreeKilometers:()=>{},current:async()=>{
       await within(Location.setAccuracy('threeKilometers'),1000);const point=await within(Location.requestCurrent(),background?2000:5000);
