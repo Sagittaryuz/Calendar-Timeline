@@ -1,3 +1,7 @@
+## Scripting 0.3.242 — divisória mais espessa e mais opaca
+
+O trecho da divisória que passa dentro da moldura móvel fica mais largo e passa a usar 58% de opacidade.
+
 ## Scripting 0.3.241 — divisória destacada na moldura móvel
 
 As linhas de divisão entre dias ficam mais grossas na parte interna da moldura da semana.

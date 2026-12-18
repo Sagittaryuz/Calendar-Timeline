@@ -391,12 +391,16 @@ async function main() {
     const focusX=dividers.centers.find(x=>x>glass.rect.x+8&&x<glass.rect.x+glass.rect.width-8);
     assert(Number.isFinite(focusX),'Fixture crosses a day divider within the lens');
     const alphaAcross=(x,y)=>dividerCanvas.getImageData(Math.floor(x)-4,Math.floor(y),9,1).data
-      .filter((_,i)=>i%4===3).reduce((sum,value)=>sum+value,0);
+      .filter((_,i)=>i%4===3);
+    const totalAlpha=pixels=>pixels.reduce((sum,value)=>sum+value,0);
     const lensCenterY=glass.rect.y+glass.rect.height/2;
-    const thin=alphaAcross(focusX,glass.rect.y-3);
+    const thin=totalAlpha(alphaAcross(focusX,glass.rect.y-3));
+    const focused=alphaAcross(focusX,lensCenterY);
     assert(thin>0);
-    assert(alphaAcross(focusX,lensCenterY)>2*thin,'Only the portion inside the lens grows in width');
-    assert(Math.abs(alphaAcross(dividers.centers[0],lensCenterY)-thin)<=2,'The other day dividers stay thin');
+    assert(Math.max(...focused)>=145&&focused.filter(alpha=>alpha>=145).length>=4,
+      'The divider has a wider, more opaque core inside the lens');
+    assert(Math.abs(totalAlpha(alphaAcross(dividers.centers[0],lensCenterY))-thin)<=2,
+      'The other day dividers stay thin');
     const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
     assert(midnightRule&&midnightRule.rect.width>dividers.width);
     assert(Math.abs(midnightRule.rect.x+midnightRule.rect.width/2+model.hourLegend.x-midnight)<1e-7);

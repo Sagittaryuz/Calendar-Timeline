@@ -4893,7 +4893,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   drawTitleWindow(ctx, backdrop);
   ctx.op('mediumWeekDividers',{
     rect:new Rect(graph.rect.x,top+4,graph.rect.width,bottom-top-4),
-    centers:days.slice(1,-1).map(xAt),width:1.4,focusWidth:3.2,color:new Color("#B6C1D2", .19),
+    centers:days.slice(1,-1).map(xAt),width:1.4,focusWidth:5.2,
+    color:new Color("#B6C1D2", .19),focusColor:new Color("#B6C1D2", .58),
   });
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
   for (const time of days.slice(0,-1)) {
