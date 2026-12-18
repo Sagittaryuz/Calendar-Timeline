@@ -372,7 +372,11 @@ async function main() {
     }
     assert(changed>10,'Refraction changes the weather inside the lens');
     const occupied=renderWeather(timeline),free=renderWeather({...timeline,obstacles:[]});
-    assert(occupied.some((v,i)=>i%4===3&&free[i]>v+10),'The curve recedes near agenda entries');
+    assert.deepEqual(occupied,free,'The curve stays solid near agenda entries');
+    const daylight=allSun[1], renderDaylight=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
+      .getImageData(0,0,bitmap.width,bitmap.height).data;
+    assert.deepEqual(renderDaylight(daylight),renderDaylight({...daylight,obstacles:[]}),
+      'Solar background stays uniform near agenda entries');
     assert.notDeepEqual(renderedColor(rainX,rainY),upperColor,'The card covers the rain at the intersection');
     if(out){
       const native=canvas.createCanvas(width,height);

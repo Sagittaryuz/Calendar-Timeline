@@ -1,3 +1,7 @@
+## Scripting 0.3.220 — curva e fundo solar contínuos
+
+A curva da timeline mantém a cor sólida junto à agenda. O fundo solar mantém intensidade uniforme na vertical e transições suaves nas laterais. A refração da moldura permanece.
+
 ## Scripting 0.3.219 — contraste adaptativo e refração no 4×2
 
 A curva, as barras de chuva e o fundo solar perdem intensidade perto da agenda. A moldura móvel refrata a curva e as barras na borda interna sem deslocar os textos, os horários ou os dados da previsão.

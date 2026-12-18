@@ -385,21 +385,6 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
     }
     ctx.fillStyle=gradient?.addColorStop?gradient:sun;
     ctx.fillRect(left,top,right-left,bottom-top);
-    if(obstacles.length&&gradient?.addColorStop){
-      ctx.save();
-      ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
-      // Follow the same lateral solar fade, leaving the night background alone.
-      const shade=ctx.createLinearGradient(dawn,0,dusk,0);
-      for(const t of [0,.09,.91,1])shade.addColorStop(t,t===0||t===1?'rgba(18,18,19,0)':'rgba(18,18,19,0.054)');
-      ctx.fillStyle=shade;
-      for(const r of obstacles){
-        if(r.x>right+18||r.x+r.width<left-18)continue;
-        for(const pad of [1,3,5,7,9,11,14,18]){
-          ctx.beginPath();rainbowRoundedPath(ctx,r.x-pad,r.y-pad,r.width+2*pad,r.height+2*pad,pad+1);ctx.fill();
-        }
-      }
-      ctx.restore();
-    }
   }
   ctx.restore();
 }
@@ -425,8 +410,7 @@ function timelineStroke(ctx,{rect,curve,obstacles}){
       const x=a.x+(b.x-a.x)*j/steps,y=a.y+(b.y-a.y)*j/steps;
       const heat=Math.max(0,Math.min(3,(y-rect.y)*3/rect.height)),k=Math.min(2,Math.floor(heat));
       const rgb=palette[k].map((v,c)=>Math.round(v+(palette[k+1][c]-v)*(heat-k)));
-      const alpha=.17+.83*weatherSpace(x,y,obstacles);
-      gradient.addColorStop(Math.max(0,Math.min(1,(x-rect.x)/rect.width)),'rgba('+rgb.join(',')+','+alpha+')');
+      gradient.addColorStop(Math.max(0,Math.min(1,(x-rect.x)/rect.width)),'rgb('+rgb.join(',')+')');
     }
   }
   return gradient;
