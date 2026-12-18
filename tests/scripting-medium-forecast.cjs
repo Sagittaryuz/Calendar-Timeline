@@ -184,17 +184,26 @@ async function main() {
           assert.equal(bands.length,2);
           assert.equal(saturday.rect.x,panel.rect.x);
           assert(Math.abs(sunday.rect.x+sunday.rect.width-panel.rect.x-panel.rect.width)<1e-6);
-          const bottomMargin=8*weekend.image.size.height/height;
-          assert(Math.abs(saturday.rect.y+saturday.rect.height-(weekend.image.size.height-bottomMargin))<1e-6);
+          const rulerMarks=weekend.image.ops.filter(op=>op.type==='fillRect'&&
+            ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
+          assert(rulerMarks.length>0);
+          const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
+          assert(bands.every(({rect})=>Math.abs(rect.y+rect.height-rulerTop)<1e-6),
+            'Both weekend bands stop at the top of the hour ruler');
           assert(Math.abs(saturday.rect.x+saturday.rect.width-midnightAt(weekend))<1e-6);
           assert.equal(saturday.rect.x+saturday.rect.width,sunday.rect.x);
           const ctx=paint({...weekend.image,ops:bands}).getContext('2d');
           const {width:w,height:h}=weekend.image.size;
           assert.equal(ctx.getImageData(8,h-8,1,1).data[3],0);
           assert.equal(ctx.getImageData(w-9,h-8,1,1).data[3],0);
-          const insideBottom=Math.floor(h-bottomMargin)-2;
-          assert(ctx.getImageData(120,insideBottom,1,1).data[3]>0);
-          assert(ctx.getImageData(w-121,insideBottom,1,1).data[3]>0);
+          const insideBottom=Math.floor(rulerTop)-2;
+          const label=number(flatten(weekend.image),0);
+          assert(label.rect.y>rulerTop);
+          for(const x of [120,w-121]){
+            assert(ctx.getImageData(x,insideBottom,1,1).data[3]>0);
+            assert.equal(ctx.getImageData(x,Math.ceil(rulerTop),1,1).data[3],0);
+            assert.equal(ctx.getImageData(x,Math.floor(label.rect.y),1,1).data[3],0);
+          }
         }
         if(out&&width===364&&hour===19)fs.writeFileSync(path.join(out,'Calendar-Timeline-sabado-3x.png'),paint(weekend.image).toBuffer('image/png'));
       }

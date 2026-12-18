@@ -1,3 +1,7 @@
+## Scripting 0.3.238 — legenda de horas sobre o fundo compartilhado
+
+As faixas de sábado e domingo terminam antes da primeira linha de marcas da régua de horas. A régua e seus números ficam sobre o fundo original compartilhado.
+
 ## Scripting 0.3.237 — fundo compartilhado dos Anéis de Passos
 
 O widget 4×2 volta a exibir o fundo original compartilhado com os Anéis de Passos em toda a área, com o cabeçalho compacto e o acabamento da agenda mantidos.

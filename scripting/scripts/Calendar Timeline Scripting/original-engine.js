@@ -4492,7 +4492,7 @@ function weekendBandTint(day) {
 function drawWeekendChartBands(ctx) {
   const frame=mediumForecastLayout?timelineGlassGeometry():null;
   const top=frame?.top??CANVAS.timelineTop+timelineChartTop();
-  const bottom=frame?CANVAS.height-WIDGET_CONTENT_BOTTOM_MARGIN:CANVAS.timelineTop+timelineChartBottom();
+  const bottom=CANVAS.timelineTop+(frame?mediumHourTickTopY():timelineChartBottom());
   const height=bottom-top;
   if (height <= 0) return;
   const contour=frame?mediumWeekendContour():null;
