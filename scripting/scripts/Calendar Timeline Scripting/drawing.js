@@ -349,6 +349,11 @@ function replayMaskedWeek(ctx,op,width,height){
     ctx.clip();
     if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
+    else if(op.type==='mediumWeekDividers'){
+      const lineWidth=tint===originalColor?op.focusWidth:op.width;
+      ctx.fillStyle=op.color.css();
+      for(const x of op.centers)ctx.fillRect(x-lineWidth/2,op.rect.y,lineWidth,op.rect.height);
+    }
     ctx.restore();
   }
 }

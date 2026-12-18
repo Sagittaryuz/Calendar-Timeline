@@ -1,3 +1,7 @@
+## Scripting 0.3.241 — divisória destacada na moldura móvel
+
+As linhas de divisão entre dias ficam mais grossas na parte interna da moldura da semana.
+
 ## Scripting 0.3.240 — cores dos nomes de sábado e domingo
 
 Nos quadros da semana, a sigla DOM fica em vermelho e a sigla SÁB em azul. As datas mantêm a tinta clara. No fim de semana, a cápsula de hoje usa um vermelho mais escuro para destacar as duas cores do texto.

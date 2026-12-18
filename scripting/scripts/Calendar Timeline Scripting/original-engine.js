@@ -4891,11 +4891,10 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   }
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
-  const dividers = days.slice(1,-1).map(xAt);
-  for (const x of dividers) {
-    ctx.setFillColor(new Color("#B6C1D2", .19));
-    ctx.fillRect(new Rect(x-.7, top+4, 1.4, bottom-top-4));
-  }
+  ctx.op('mediumWeekDividers',{
+    rect:new Rect(graph.rect.x,top+4,graph.rect.width,bottom-top-4),
+    centers:days.slice(1,-1).map(xAt),width:1.4,focusWidth:3.2,color:new Color("#B6C1D2", .19),
+  });
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
@@ -4920,7 +4919,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
   }
   for(const op of weeklyOps){
-    if(op.type==='mediumDaylight'||op.type==='mediumWeather'){
+    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'){
       op.weekMask=frame?.path??[];
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
     }

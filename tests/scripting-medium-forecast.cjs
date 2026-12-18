@@ -351,7 +351,7 @@ async function main() {
     const capsule=capsules.find(op=>op.filled), glass=lens(model);
     assert(capsules.every(({rect})=>rect.y+rect.height<=glass.rect.y),
       'The weekday and date fit in one row above the moving lens');
-    const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='B6C1D2');
+    const dividers=model.image.ops.find(op=>op.type==='mediumWeekDividers');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
     const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y<bottom);
@@ -382,12 +382,23 @@ async function main() {
       assert(pixels.every(channel=>channel===0),'The weather panel does not draw horizontal guides');
     }
     assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
-    assert.equal(dividers.length,6);
-    assert(dividers.every(({rect})=>rect.y===top+4&&Math.abs(rect.y+rect.height-bottom)<1e-7));
-    assert(dividers.every(({rect,state},index)=>rect.width===1.4&&state.fill.alpha===.19&&
-      Math.abs(centerX({rect})-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
+    assert.equal(dividers.centers.length,6);
+    assert.equal(dividers.rect.y,top+4);
+    assert(Math.abs(dividers.rect.y+dividers.rect.height-bottom)<1e-7);
+    assert(dividers.centers.every((x,index)=>Math.abs(x-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
+    assert.equal(dividers.weekMask,glass.path);
+    const dividerCanvas=paint({...model.image,ops:[dividers]}).getContext('2d');
+    const focusX=dividers.centers.find(x=>x>glass.rect.x+8&&x<glass.rect.x+glass.rect.width-8);
+    assert(Number.isFinite(focusX),'Fixture crosses a day divider within the lens');
+    const alphaAcross=(x,y)=>dividerCanvas.getImageData(Math.floor(x)-4,Math.floor(y),9,1).data
+      .filter((_,i)=>i%4===3).reduce((sum,value)=>sum+value,0);
+    const lensCenterY=glass.rect.y+glass.rect.height/2;
+    const thin=alphaAcross(focusX,glass.rect.y-3);
+    assert(thin>0);
+    assert(alphaAcross(focusX,lensCenterY)>2*thin,'Only the portion inside the lens grows in width');
+    assert(Math.abs(alphaAcross(dividers.centers[0],lensCenterY)-thin)<=2,'The other day dividers stay thin');
     const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
-    assert(midnightRule&&midnightRule.rect.width>dividers[0].rect.width);
+    assert(midnightRule&&midnightRule.rect.width>dividers.width);
     assert(Math.abs(midnightRule.rect.x+midnightRule.rect.width/2+model.hourLegend.x-midnight)<1e-7);
     assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
     assert.equal(glass.rect.y,weekly.rect.y-5);
