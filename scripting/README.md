@@ -1,3 +1,7 @@
+## Scripting 0.3.228 — fundo escuro no dia atual
+
+O fundo escuro volta ao quadro e à timeline de hoje. A data de hoje continua em uma cápsula vermelha.
+
 ## Scripting 0.3.227 — área clara contínua e sombra nas bordas
 
 O quadro branco chega ao topo do widget. A timeline de hoje e a régua compartilham uma camada levemente translúcida com sombra nas quatro bordas. A curva e os horários ganham cores mais escuras sobre o branco.
