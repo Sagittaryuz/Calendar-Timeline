@@ -1,3 +1,7 @@
+## Scripting 0.3.226 — bordas e contraste do dia atual
+
+O destaque claro usa uma camada contínua, com sombras suaves nas bordas. As cores dos demais dias mantêm a intensidade e a camada clara chega aos limites do dia.
+
 ## Scripting 0.3.225 — destaque do dia atual
 
 O quadro e o trecho da timeline correspondentes a hoje recebem fundo claro translúcido com transições nas bordas. A cápsula de hoje é vermelha e os textos e a curva mantêm contraste.

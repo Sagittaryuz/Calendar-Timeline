@@ -185,6 +185,18 @@ async function main() {
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
     const highlights=ops.filter(op=>op.type==='todayHighlight');
     assert.equal(highlights.length,3,'Today has a week, timeline and ruler highlight');
+    for(const highlight of highlights){
+      assert(highlight.image?.native,'Highlight is a single native raster, avoiding scaled strip seams');
+      const img=highlight.image.native,pixels=img.getContext('2d');
+      const x=Math.floor(img.width/2),y=Math.floor(img.height/2);
+      const center=pixels.getImageData(x,y,1,1).data[3];
+      const border=pixels.getImageData(0,y,1,1).data[3];
+      assert(center>=210&&border>=130&&border<center,'White remains visible at shaded edges');
+      if(img.height>30)for(let dy=-10;dy<=10;dy++){
+        const alpha=pixels.getImageData(x,y+dy,1,1).data[3];
+        assert(Math.abs(alpha-center)<=1,'Center has no horizontal striping');
+      }
+    }
     const lowerHighlight=highlights.find(op=>op.rect.y===timeline.rect.y || op.rect.height>150);
     assert(lowerHighlight && Math.abs(lowerHighlight.rect.x+lowerHighlight.rect.width-midnightAt(model))<5,
       'Timeline highlight ends at today midnight');

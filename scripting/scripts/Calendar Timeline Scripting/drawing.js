@@ -68,6 +68,18 @@ export class DrawContext {
     this.rectRun=[];
   }
   op(type,data){this.flushRects();this.ops.push({type,...data,state:{...this.state}});}
+  drawTodayHighlight(rect){
+    if(!this.makeRaster){this.op('todayHighlight',{rect});return;}
+    const width=Math.max(1,Math.ceil(rect.width)),height=Math.max(1,Math.ceil(rect.height));
+    const pixels=new Uint8Array(width*height*4),edgeX=Math.min(width*.22,24),edgeY=Math.max(1,height*.12);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const t=Math.max(0,Math.min(1,(x+.5)/edgeX,(width-x-.5)/edgeX,(y+.5)/edgeY,(height-y-.5)/edgeY));
+      const smooth=t*t*(3-2*t),i=(y*width+x)*4;
+      pixels[i]=pixels[i+1]=pixels[i+2]=255;pixels[i+3]=Math.round(255*(.54+.30*smooth));
+    }
+    const image=this.makeRaster({pixels,width,height,x:0,y:0});
+    this.op('todayHighlight',{rect,image});
+  }
   fillRect(rect){
     if(!this.makeRaster){this.op('fillRect',{rect});return;}
     if(this.bitmap){this.bitmap.fill(rect,this.state.fill);return;}
@@ -127,7 +139,10 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
-    else if(op.type==='todayHighlight')replayTodayHighlight(ctx,r);
+    else if(op.type==='todayHighlight'){
+      if(op.image?.native)ctx.drawImage({image:op.image.native},r.x,r.y,r.width,r.height);
+      else replayTodayHighlight(ctx,r);
+    }
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.obstacles);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineRain'){
@@ -313,7 +328,7 @@ function grayscale(css){
 }
 
 const originalColor=color=>color;
-const mutedColor=color=>color;
+const mutedColor=color=>new Color(color,.9).css();
 
 function replayMaskedWeek(ctx,op,width,height){
   // The clockwise lens and the counterclockwise canvas form complementary clips.
@@ -326,7 +341,6 @@ function replayMaskedWeek(ctx,op,width,height){
     }
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
-    if(tint===mutedColor)ctx.globalAlpha*=.90;
     if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
     else replayWeekdayCapsule(ctx,op,tint);
@@ -396,24 +410,21 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
 
 function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
   ctx.save();
-  const clear=tint('rgba(250,196,63,0)'),sun=tint('rgba(250,196,63,0.13)');
   for(const {left,right,dawn,dusk,top,bottom} of bands){
     if(right<=left||bottom<=top)continue;
-    const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
-    if(gradient?.addColorStop){
-      gradient.addColorStop(0,clear);
-      gradient.addColorStop(.09,sun);
-      gradient.addColorStop(.91,sun);
-      gradient.addColorStop(1,clear);
+    const steps=32,strip=(bottom-top)/steps;
+    for(let i=0;i<steps;i++){
+      const t=(i+.5)/steps,a=.13*Math.min(1,t/.16,(1-t)/.16);
+      const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
+      const sun=tint('rgba(250,196,63,'+a+')'),clear=tint('rgba(250,196,63,0)');
+      if(gradient?.addColorStop){
+        gradient.addColorStop(0,clear);gradient.addColorStop(.09,sun);
+        gradient.addColorStop(.91,sun);gradient.addColorStop(1,clear);
+      }
+      ctx.fillStyle=gradient?.addColorStop?gradient:sun;
+      const y0=Math.round(top+i*strip),y1=Math.round(top+(i+1)*strip);
+      if(y1>y0)ctx.fillRect(left,y0,right-left,y1-y0);
     }
-    ctx.fillStyle=gradient?.addColorStop?gradient:sun;
-    const bands=120, strip=(bottom-top)/bands,alpha=ctx.globalAlpha;
-    for(let i=0;i<bands;i++){
-      const t=(i+.5)/bands;
-      ctx.globalAlpha=alpha*Math.min(1,t/.16,(1-t)/.16);
-      ctx.fillRect(left,top+i*strip,right-left,strip);
-    }
-    ctx.globalAlpha=alpha;
   }
   ctx.restore();
 }

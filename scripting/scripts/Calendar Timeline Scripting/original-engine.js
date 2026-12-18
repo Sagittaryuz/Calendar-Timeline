@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.02";
+const WIDGET_BUILD_VERSION = "2026.12.18.03";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3962,7 +3962,7 @@ async function renderWidget(items, loadError) {
   if(mediumForecastLayout){
     const left=Math.max(CANVAS.plotLeft,CANVAS.plotLeft+timeToX(startOfDay(now)));
     const right=Math.min(CANVAS.plotLeft+timelineWidth(),CANVAS.plotLeft+timeToX(addDays(startOfDay(now),1)));
-    if(right>left)lower.op('todayHighlight',{rect:new Rect(left,CANVAS.timelineTop,right-left,timelineHeight())});
+    if(right>left)lower.drawTodayHighlight(new Rect(left,CANVAS.timelineTop,right-left,timelineHeight()));
   }
   if (SETTINGS.showSolarGlow && !mediumForecastLayout) {
     drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
@@ -4008,7 +4008,7 @@ async function renderWidget(items, loadError) {
     const left=Math.max(CANVAS.plotLeft,CANVAS.plotLeft+timeToX(startOfDay(now)));
     const right=Math.min(CANVAS.plotLeft+timelineWidth(),CANVAS.plotLeft+timeToX(addDays(startOfDay(now),1)));
     const top=timelineGlassGeometry()?.bottom??CANVAS.height;
-    if(right>left&&top<CANVAS.height)contentCtx.op('todayHighlight',{rect:new Rect(left,top,right-left,CANVAS.height-top)});
+    if(right>left&&top<CANVAS.height)contentCtx.drawTodayHighlight(new Rect(left,top,right-left,CANVAS.height-top));
     drawMediumHourRuler(contentCtx);
   }
 
@@ -4844,7 +4844,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, bottom, true);
   const firstWeeklyOp=ctx.ops.length;
   const todayIndex=days.slice(0,-1).findIndex(day=>day===+todayStart);
-  if(todayIndex>=0)ctx.op('todayHighlight',{rect:new Rect(xAt(days[todayIndex]),top,step,bottom-top)});
+  if(todayIndex>=0)ctx.drawTodayHighlight(new Rect(xAt(days[todayIndex]),top,step,bottom-top));
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
