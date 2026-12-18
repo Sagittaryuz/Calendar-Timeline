@@ -183,6 +183,11 @@ async function main() {
       assert(weekend.header.some(card=>card.date==='2026-12-20'));
     }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
+    const highlights=ops.filter(op=>op.type==='todayHighlight');
+    assert.equal(highlights.length,3,'Today has a week, timeline and ruler highlight');
+    const lowerHighlight=highlights.find(op=>op.rect.y===timeline.rect.y || op.rect.height>150);
+    assert(lowerHighlight && Math.abs(lowerHighlight.rect.x+lowerHighlight.rect.width-midnightAt(model))<5,
+      'Timeline highlight ends at today midnight');
     const current=ops.find(op=>op.type==='mediumCurrentTemperature');
     assert.equal(current.value,'29°');
     assert.equal(current.y,timeline.curve[0].y);
@@ -295,13 +300,13 @@ async function main() {
           const fill=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.floor(rect.y+4),1,1).data;
           const rim=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.round(rect.y),1,1).data;
           assert.equal(rim[3]>0,title==='QUI 17');
-          assert.deepEqual([...fill],title==='QUI 17'?[255,255,255,255]:[0,0,0,0]);
+          assert.deepEqual([...fill],title==='QUI 17'?[242,29,49,255]:[0,0,0,0]);
         }
       }
     }
     const dateInk=title=>ops.find(op=>op.type==='weekdayCapsule'&&op.title===title);
     assert.equal(dateInk('QUI 17').color.alpha,1);
-    assert.equal(dateInk('QUI 17').color.hex,'11151C');
+    assert.equal(dateInk('QUI 17').color.hex,'FFFFFF');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     assert(dateInk('QUA 16').color.alpha<dateInk('SEX 18').color.alpha);
     assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
@@ -320,7 +325,7 @@ async function main() {
     assert.deepEqual(ruler.map(op=>Number(op.text)),[16,18,20,22,0,2,4,6,8,10,12,14]);
     assert(ruler.every(({rect})=>Math.abs((model.height-rect.y-rect.height)*height/model.height-8)<1e-9));
     const rulerMarks=model.image.ops.filter(op=>op.type==='fillRect'&&
-      ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
+      ['AFBBCD','F7F9FD','334155'].includes(op.state.fill.hex));
     assert(rulerMarks.length>20&&rulerMarks.every(op=>op.rect.y>400),'Only the bottom ruler is drawn');
     const next=await run(at(17,15,7));
     assert(lens(next).rect.x>lens(model).rect.x);

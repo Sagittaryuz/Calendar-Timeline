@@ -1,3 +1,7 @@
+## Scripting 0.3.225 — destaque do dia atual
+
+O quadro e o trecho da timeline correspondentes a hoje recebem fundo claro translúcido com transições nas bordas. A cápsula de hoje é vermelha e os textos e a curva mantêm contraste.
+
 ## Scripting 0.3.224 — legibilidade da semana
 
 O brilho das horas foi suavizado. As linhas de eventos, lembretes e aniversários ganharam mais separação, e as temperaturas buscam espaço perto de seus pontos.

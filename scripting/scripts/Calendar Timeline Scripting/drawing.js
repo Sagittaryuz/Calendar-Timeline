@@ -127,6 +127,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
+    else if(op.type==='todayHighlight')replayTodayHighlight(ctx,r);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.obstacles);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineRain'){
@@ -138,7 +139,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
     else if(op.type==='mediumTimelineTemperatures'){
       ctx.save();
-      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles);
+      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles,op.lightRegion);
       ctx.restore();
     }
     else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
@@ -338,14 +339,34 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,fill
   if(filled){
     ctx.beginPath();
     rainbowRoundedPath(ctx,x,y,width,height,height/2);
-    ctx.fillStyle='#FFFFFF';ctx.fill();
-    ctx.strokeStyle='#FFFFFF';
+    ctx.fillStyle='#F21D31';ctx.fill();
+    ctx.strokeStyle='#F21D31';
     ctx.lineWidth=strokeWidth;
     ctx.stroke();
   }
   ctx.font=canvasFont(font);
   const ink=tint(color.css());
   centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+  ctx.restore();
+}
+
+function replayTodayHighlight(ctx,{x,y,width,height}){
+  if(width<=0||height<=0)return;
+  ctx.save();
+  const fade=Math.min(width*.22,24);
+  const g=ctx.createLinearGradient(x,0,x+width,0);
+  g.addColorStop(0,'rgba(255,255,255,0)');
+  g.addColorStop(fade/width,'rgba(255,255,255,.84)');
+  g.addColorStop(1-fade/width,'rgba(255,255,255,.84)');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g;
+  const n=80,h=height/n,alpha=ctx.globalAlpha;
+  for(let i=0;i<n;i++){
+    const t=(i+.5)/n;
+    ctx.globalAlpha=alpha*Math.min(1,t/.12,(1-t)/.12);
+    const top=Math.round(y+i*h),bottom=Math.round(y+(i+1)*h);
+    if(bottom>top)ctx.fillRect(x,top,width,bottom-top);
+  }
   ctx.restore();
 }
 
@@ -501,7 +522,7 @@ function replayMediumWeather(ctx,op,tint=originalColor){
       ...(agenda?.reminders??[]).map(e=>({x:e.x-6,y:e.y-6,width:e.count>1?23:12,height:12})),
       ...(agenda?.birthdays??[]).map(e=>({x:e.x-6,y:e.y-6,width:e.count>1?20:12,height:12})),
     ];
-    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,avoid);
+    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,avoid,op.lightRegion);
   }
   ctx.restore();
 }
@@ -561,12 +582,13 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   ctx.restore();
 }
 
-function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[]){
+function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[],lightRegion=null){
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
   for(const {x,y,value,maximum,left,right} of lineMarks){
-    const color=tint(maximum?'#FFD094':'#9FDFFF');
+    const light=lightRegion&&x>=lightRegion.left+12&&x<lightRegion.right-12;
+    const color=tint(light?(maximum?'#8E3B00':'#145174'):(maximum?'#FFD094':'#9FDFFF'));
     const width=ctx.measureText(value).width+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
@@ -586,7 +608,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
       }
     }
     drawMediumTemperaturePoint(ctx,x,y,color);
-    centerCanvasInk(ctx,value,cx,top+height/2,color,true);
+    centerCanvasInk(ctx,value,cx,top+height/2,color,!light);
   }
 }
 
