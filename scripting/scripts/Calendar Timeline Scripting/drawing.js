@@ -325,7 +325,7 @@ function replayMaskedWeek(ctx,op,width,height){
     }
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
-    if(tint===mutedColor)ctx.globalAlpha*=.55;
+    if(tint===mutedColor)ctx.globalAlpha*=.90;
     if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
     else replayWeekdayCapsule(ctx,op,tint);

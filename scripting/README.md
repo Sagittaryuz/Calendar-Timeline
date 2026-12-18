@@ -1,3 +1,7 @@
+## Scripting 0.3.222 — nitidez dos quadros
+
+Os dias e gráficos fora da moldura ficam mais visíveis, preservando as cores e uma diferença discreta de intensidade.
+
 ## Scripting 0.3.221 — cores da semana e temperaturas
 
 Fora da moldura, os quadros preservam as cores com intensidade reduzida. As temperaturas da timeline buscam espaço perto de seus pontos, com uma ligação discreta quando necessário. A curva usa interpolação visual minuto a minuto entre previsões horárias e uma escala cromática fixa em graus Celsius.

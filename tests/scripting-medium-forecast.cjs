@@ -355,7 +355,7 @@ async function main() {
       agenda:{events:[{left:splitX-20,right:splitX+20,y:splitY,color:'#FF3344'}],reminders:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
-    assert(grayPixel[3]>100&&grayPixel[3]<200&&grayPixel[0]>grayPixel[1], 'Outside the lens color remains muted');
+    assert(grayPixel[3]>=225&&grayPixel[3]<255&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible and slightly muted');
     assert.deepEqual([...split.getImageData(splitX+8,splitY,1,1).data],[255,51,68,255]);
     const renderedColor=(x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data];
     const unmasked=paintLabels([weekly]).ctx;
