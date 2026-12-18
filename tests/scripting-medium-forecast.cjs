@@ -332,10 +332,11 @@ async function main() {
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='B6C1D2');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
-    const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y===top);
+    const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y<bottom);
     assert.deepEqual(weekendFills.map(op=>op.color.hex),['F7114E','38E7E4']);
     for(const [index,op] of weekendFills.entries()){
       assert.equal(op.color.alpha,.09);
+      assert.equal(op.rect.y,weekly.rect.y,'Weekend color starts at the weather graph');
       assert(Math.abs(op.rect.y+op.rect.height-bottom)<1e-7);
       const innerEdge=index===0?op.rect.x+op.rect.width:op.rect.x;
       assert(Math.abs(innerEdge-weekly.rect.x-(index===0?1:6)*weekly.rect.width/7)<1e-7);
@@ -346,12 +347,13 @@ async function main() {
     const w=model.image.size.width;
     assert.equal(tintedCorners.getImageData(8,8,1,1).data[3],0);
     assert.equal(tintedCorners.getImageData(w-9,8,1,1).data[3],0);
-    const insideTop=Math.ceil(top)+3,insideLeft=Math.ceil(weekly.rect.x)+2;
-    assert.equal(tintedCorners.getImageData(120,Math.floor(top)-1,1,1).data[3],0);
-    assert.equal(tintedCorners.getImageData(insideLeft,insideTop,1,1).data[3],0);
-    assert.equal(tintedCorners.getImageData(w-insideLeft-1,insideTop,1,1).data[3],0);
-    assert(tintedCorners.getImageData(120,insideTop,1,1).data[3]>0);
-    assert(tintedCorners.getImageData(w-121,insideTop,1,1).data[3]>0);
+    const insideTop=Math.ceil(weekly.rect.y)+3;
+    const headerY=Math.floor(capsules[0].rect.y+capsules[0].rect.height/2);
+    for(const x of [120,w-121]){
+      assert.equal(tintedCorners.getImageData(x,headerY,1,1).data[3],0);
+      assert.equal(tintedCorners.getImageData(x,Math.floor(weekly.rect.y)-1,1,1).data[3],0);
+      assert(tintedCorners.getImageData(x,insideTop,1,1).data[3]>0);
+    }
     const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],cloudBands:[],lineMarks:[]}]).ctx;
     for(const y of [weekly.rect.y,bottom]){
       const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;

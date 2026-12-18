@@ -1,3 +1,7 @@
+## Scripting 0.3.239 — início das faixas do fim de semana
+
+Nos quadros da semana, a cor de sábado e domingo começa na altura do gráfico, abaixo dos nomes dos dias.
+
 ## Scripting 0.3.238 — legenda de horas sobre o fundo compartilhado
 
 As faixas de sábado e domingo terminam antes da primeira linha de marcas da régua de horas. A régua e seus números ficam sobre o fundo original compartilhado.

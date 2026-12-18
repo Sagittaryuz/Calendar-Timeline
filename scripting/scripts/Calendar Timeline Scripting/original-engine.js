@@ -4887,7 +4887,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     const tint=weekendBandTint(new Date(days[index]));
     if(!tint)continue;
     const left=xAt(days[index]),right=xAt(days[index+1]);
-    ctx.op('weekendBand',{rect:new Rect(left,top,right-left,bottom-top),path:weekendContour,color:tint});
+    ctx.op('weekendBand',{rect:new Rect(left,graphTop,right-left,bottom-graphTop),path:weekendContour,color:tint});
   }
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
