@@ -249,7 +249,6 @@ async function main() {
     assert(rainCenters.every(x=>Math.abs((x-midnightAt(model))/tenMinutes-Math.round((x-midnightAt(model))/tenMinutes))<1e-7));
     for(const graph of [weekly,timeline]){
       assert(graph.bars.every(({y})=>y===graph.rect.y),'Rain bars share one baseline across all days in the panel');
-      assert(graph.rainGuides.every(({y})=>y===graph.rect.y));
     }
     assert(timeline.bars.every(bar=>bar.height>0 && bar.y>=timeline.rect.y && bar.y+bar.height<=timeline.rect.y+timeline.rect.height+1e-7));
     const allSun=ops.filter(op=>op.type==='mediumDaylight');
@@ -257,7 +256,7 @@ async function main() {
     assert.equal(allSun[0].bands.length,7);
     assert.equal(allSun[1].bands.length,2);
     assert(allSun.every(op=>op.bands.every(band=>band.dusk>band.dawn&&band.right>band.left&&band.bottom>band.top)));
-    assert(allSun[0].bands.every((band,i)=>band.top===weekly.rainGuides[i].y));
+    assert(allSun[0].bands.every(band=>band.top===weekly.rect.y));
     const midnight=midnightAt(model);
     assert(!allSun[1].bands.some(band=>band.left<midnight&&band.right>midnight));
     assert(ops.indexOf(allSun[1])<ops.indexOf(timeline));
@@ -274,6 +273,20 @@ async function main() {
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C8C8C8');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
+    const weekendFills=model.image.ops.filter(op=>op.type==='fillRect'&&
+      ['F7114E','38E7E4'].includes(op.state.fill.hex));
+    assert.deepEqual(weekendFills.map(op=>op.state.fill.hex),['F7114E','38E7E4']);
+    for(const [index,op] of weekendFills.entries()){
+      assert.equal(op.state.fill.alpha,.09);
+      assert.equal(op.rect.y,top);
+      assert(Math.abs(op.rect.y+op.rect.height-bottom)<1e-7);
+      assert(Math.abs(op.rect.x-weekly.rect.x-index*6*weekly.rect.width/7)<1e-7);
+    }
+    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],lineMarks:[]}]).ctx;
+    for(const y of [weekly.rect.y,bottom]){
+      const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;
+      assert(pixels.every(channel=>channel===0),'The weather panel does not draw horizontal guides');
+    }
     assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
     assert.equal(dividers.length,6);
     assert(dividers.every(({rect})=>rect.y===top&&Math.abs(rect.y+rect.height-bottom)<1e-7));
@@ -356,7 +369,7 @@ async function main() {
     const frame=lens(model);
     assert.equal(weekly.weekMask,frame.path);
     const splitX=Math.round(frame.rect.x),splitY=Math.round(weekly.agenda.eventsY);
-    const crossing={...weekly,curve:[],bars:[],lineMarks:[],rainGuides:[],
+    const crossing={...weekly,curve:[],bars:[],lineMarks:[],
       agenda:{events:[{left:splitX-20,right:splitX+20,y:splitY,color:'#FF3344'}],reminders:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;

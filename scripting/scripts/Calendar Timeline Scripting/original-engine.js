@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.05";
+const WIDGET_BUILD_VERSION = "2026.12.18.06";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4470,6 +4470,13 @@ function timelineBackgroundColorForDate(date, holidayDates = loadResult.holidayD
   return SETTINGS.nonTodayTimelineOverlayColor;
 }
 
+function weekendBandTint(day) {
+  const weekday=day.getDay();
+  if(weekday===0)return new Color(SUNDAY_COLOR,0.09);
+  if(weekday===6)return new Color(SATURDAY_COLOR,0.09);
+  return null;
+}
+
 function drawWeekendChartBands(ctx) {
   const top = timelineChartTop(), height = timelineChartBottom() - top;
   if (height <= 0) return;
@@ -4477,12 +4484,12 @@ function drawWeekendChartBands(ctx) {
   // Keep fractional midnight boundaries out of the solar bitmap's pixel rounding.
   ctx.flushRects?.();
   for (let day = startOfDay(windowStart); day < windowEnd; day = addDays(day, 1)) {
-    const weekday = day.getDay();
-    if (weekday !== 0 && weekday !== 6) continue;
+    const tint=weekendBandTint(day);
+    if(!tint)continue;
     const left = Math.max(0, timeToX(day));
     const right = Math.min(timelineWidth(), timeToX(addDays(day, 1)));
     if (right <= left) continue;
-    ctx.setFillColor(new Color(weekday === 0 ? SUNDAY_COLOR : SATURDAY_COLOR, 0.09));
+    ctx.setFillColor(tint);
     ctx.fillRect(new Rect(CANVAS.plotLeft + left, CANVAS.timelineTop + top, right - left, height));
   }
   ctx.setFillColor(saved);
@@ -4832,6 +4839,15 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   };
   const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, bottom, true);
   const firstWeeklyOp=ctx.ops.length;
+  const savedFill=ctx.state.fill;
+  for(let index=0;index<count;index++){
+    const tint=weekendBandTint(new Date(days[index]));
+    if(!tint)continue;
+    const left=xAt(days[index]),right=xAt(days[index+1]);
+    ctx.setFillColor(tint);
+    ctx.fillRect(new Rect(left,top,right-left,bottom-top));
+  }
+  ctx.setFillColor(savedFill);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
@@ -4907,7 +4923,6 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   }
   const bars = [];
   const daylight = [];
-  const rainGuides = [];
   const hours = hourlyWeather?.hours ?? [];
   const marksForRange = (points,left,right)=>{
     if (!points.length) return [];
@@ -4923,8 +4938,6 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const rainHeight = (bottom-top) * (weekly ? .31 : .26);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
-    const leftEdge=Math.max(from,start),rightEdge=Math.min(to,end);
-    if (leftEdge<rightEdge) rainGuides.push({left:xAt(leftEdge),right:xAt(rightEdge),y:top});
     const date = new Date(start);
     const sunrise = solarTimeForDate(date,true), sunset = solarTimeForDate(date,false);
     if (sunrise && sunset) {
@@ -4968,7 +4981,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
       }
     }
   }
-  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,rainGuides,lineMarks,daylight,temperatureScale:{low,high,bottom:curveBottom}};
+  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,lineMarks,daylight,temperatureScale:{low,high,bottom:curveBottom}};
 }
 
 function mediumAgendaFromItems(items) {

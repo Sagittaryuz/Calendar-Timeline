@@ -454,18 +454,9 @@ function lensBend({lensRect:r,weekMask}){
 }
 
 function replayMediumWeather(ctx,op,tint=originalColor){
-  const {rect,bars,curve,agenda,lineMarks,weekly,rainGuides}=op;
+  const {rect,bars,curve,agenda,lineMarks,weekly}=op;
   ctx.save();
   ctx.beginPath();ctx.rect(rect.x,rect.y-22,rect.width,rect.height+30);ctx.clip();
-  if(weekly){
-    ctx.fillStyle=tint('rgba(97,116,125,0.32)');
-    ctx.fillRect(rect.x,rect.y+rect.height,rect.width,1);
-  }
-  ctx.strokeStyle=tint('rgba(99,127,139,0.32)');
-  ctx.lineWidth=1;
-  for(const guide of rainGuides){
-    ctx.beginPath();ctx.moveTo(guide.left,guide.y);ctx.lineTo(guide.right,guide.y);ctx.stroke();
-  }
   const bend=weekly&&tint===originalColor?lensBend(op):null;
   if(weekly)replayMediumRainBars(ctx,bars,tint,bend);
   if(curve.length>1){

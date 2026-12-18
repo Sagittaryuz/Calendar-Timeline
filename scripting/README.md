@@ -1,3 +1,7 @@
+## Scripting 0.3.229 — fundo de fim de semana nos quadros
+
+Os quadros de sábado e domingo usam os mesmos tons da timeline. As linhas horizontais abaixo dos nomes e na base da faixa solar foram removidas.
+
 ## Scripting 0.3.228 — fundo escuro no dia atual
 
 O fundo escuro volta ao quadro e à timeline de hoje. A data de hoje continua em uma cápsula vermelha.
