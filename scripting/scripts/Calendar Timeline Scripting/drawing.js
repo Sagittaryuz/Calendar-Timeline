@@ -353,16 +353,32 @@ function replayMaskedWeek(ctx,op,width,height){
   }
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekdayColor,strokeWidth}){
   ctx.save();
   ctx.font=canvasFont(font);
+  const titleWidth=ctx.measureText(title).width;
   if(filled){
-    const capsuleWidth=Math.min(width,ctx.measureText(title).width+22);
+    const capsuleWidth=Math.min(width,titleWidth+22);
     ctx.beginPath();
     rainbowRoundedPath(ctx,x+(width-capsuleWidth)/2,y,capsuleWidth,height,height/2);
-    ctx.fillStyle='#DA3445';ctx.fill();
+    ctx.fillStyle=weekdayColor?'#52202C':'#DA3445';ctx.fill();
+    if(weekdayColor){
+      ctx.strokeStyle='#DA3445';ctx.lineWidth=strokeWidth;ctx.stroke();
+    }
   }
-  centerCanvasInk(ctx,title,x+width/2,y+height/2,filled?'#FFFFFF':'#E4E9F0');
+  const dateColor=filled?'#FFFFFF':'#E4E9F0';
+  let ink=dateColor;
+  if(weekdayColor){
+    const day=title.slice(0,title.indexOf(' '));
+    const split=x+(width-titleWidth)/2+(ctx.measureText(day).width+ctx.measureText(' ').width/2);
+    const gradient=ctx.createLinearGradient?.(split-.5,0,split+.5,0);
+    if(gradient){
+      gradient.addColorStop(0,weekdayColor);
+      gradient.addColorStop(1,dateColor);
+      ink=gradient;
+    }
+  }
+  centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
   ctx.restore();
 }
 

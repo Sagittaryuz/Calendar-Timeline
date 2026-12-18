@@ -4904,9 +4904,11 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     const today = +date === +todayStart;
     const title = fields.headline.replace(/^SAB /u, "SÁB ");
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
+    const weekday = date.getDay();
+    const weekdayColor = weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
     ctx.op('weekdayCapsule',{
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
-      title,font,color:Color.white(),filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
+      title,font,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
     });
   }
   const weeklyOps=ctx.ops.slice(firstWeeklyOp);

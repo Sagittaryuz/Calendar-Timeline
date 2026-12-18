@@ -165,6 +165,22 @@ async function main() {
       assert(Math.abs((left+right)/2-mark.x)<105,text+' stays by the correct time on the curve');
     }
   }
+  function assertWeekendLabelColor(op,ctx){
+    const {rect,title,filled}=op;
+    const isSunday=title.startsWith('DOM ');
+    const expected=isSunday?[255,105,115]:[113,186,255];
+    const date=filled?[255,255,255]:[228,233,240];
+    const pixels=ctx.getImageData(Math.floor(rect.x),Math.floor(rect.y),
+      Math.ceil(rect.width),Math.ceil(rect.height)).data;
+    const contains=rgb=>{
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i+3]>=250&&rgb.every((channel,j)=>Math.abs(pixels[i+j]-channel)<=2))return true;
+      }
+      return false;
+    };
+    assert(contains(expected),title+' paints its weekday name in the weekend color');
+    assert(contains(date),title+' keeps the date light');
+  }
   for (const [width,height] of [[329,155],[364,170],[402,186]]) {
     const run = (date,readings=forecast,entries=crowdedItems)=>render(host,options(date,entries,{
       displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},
@@ -175,7 +191,13 @@ async function main() {
     for(const [day,hour,minute] of [[19,0,0],[19,12,0],[19,19,49],[19,23,50],[20,0,0]]){
       const weekend=await run(at(day,hour,minute),extended,[...crowdedItems,
         event('sun','Visita de domingo',at(20,8),at(20,12),'#72A6E3')]);
-      const panel=weather(flatten(weekend.image),true);
+      const weekendOps=flatten(weekend.image);
+      const panel=weather(weekendOps,true);
+      if(hour===0){
+        const today=weekendOps.find(op=>op.type==='weekdayCapsule'&&op.filled);
+        assert(today.title.startsWith(day===19?'SÁB ':'DOM '));
+        assertWeekendLabelColor(today,paintLabels([today],true).ctx);
+      }
       if(day===19){
         assert.equal(panel.curve.length,10081);
         if(hour===19){
@@ -374,16 +396,18 @@ async function main() {
     for(const nativeMode of [false,true]){
       const {texts,ctx}=paintLabels(capsules,nativeMode);
       assert.equal(texts.length,7);
-      for (const [{text,color,left,right,top,bottom},{title,rect,filled}] of texts.map((ink,i)=>[ink,capsules[i]])) {
+      for (const [{text,color,left,right,top,bottom},{title,rect,filled,weekdayColor}] of texts.map((ink,i)=>[ink,capsules[i]])) {
         assert.equal(text,title);
-        assert.equal(color.toUpperCase(),filled?'#FFFFFF':'#E4E9F0');
+        if(!weekdayColor)assert.equal(color.toUpperCase(),filled?'#FFFFFF':'#E4E9F0');
         assert(left>rect.x && right<rect.x+rect.width);
         assert(top>=rect.y+1 && bottom<=rect.y+rect.height-1,
           title+' fits inside its capsule with '+(nativeMode?'Scripting-like':'Canvas')+' metrics');
         assert(Math.abs((top+bottom)/2-(rect.y+rect.height/2))<6,title+' is vertically centered');
       }
       if(nativeMode){
-        for (const {title,rect} of capsules) {
+        for (const op of capsules) {
+          const {title,rect}=op;
+          if(/^(?:DOM|SÁB) /u.test(title))assertWeekendLabelColor(op,ctx);
           const fill=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.floor(rect.y+4),1,1).data;
           assert.deepEqual([...fill],title==='QUI 17'?[218,52,69,255]:[0,0,0,0]);
         }
