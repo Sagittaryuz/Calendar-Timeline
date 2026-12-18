@@ -92,9 +92,9 @@ export class DrawContext {
     if(ink.overflowRight)this.setTextAlignedLeft();else this.setTextAlignedCenter();
     this.op('text',{text,rect,point:new Point(rect.x+(ink.overflowRight?0:rect.width/2),rect.y+rect.height/2),ink});
   }
-  drawBirthdayTitle(text,rect,font,surfaceRightX=rect.x+rect.width,collisionLimitX){
+  drawBirthdayTitle(text,rect,font,surfaceRightX=rect.x+rect.width,collisionLimitX,color='#334155'){
     this.op('birthdayTitle',{text,rect,point:new Point(rect.x,rect.y+rect.height/2),font,
-      ink:{color:'#334155',overflowRight:true,surfaceRightX,collisionLimitX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
+      ink:{color,overflowRight:true,surfaceRightX,collisionLimitX,outsideColor:'#F1F4F8',overflowOutline:'#11151C'}});
   }
   drawTranslucentChart(rect,radius,bands,satin=false){this.op('translucentChart',{rect,radius,bands,satin});}
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
@@ -123,6 +123,25 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       fill=stroke=lineWidth=undefined;
     }
     if(op.weekMask)replayMaskedWeek(ctx,op,width,height);
+    else if(op.type==='graphiteSurface'){
+      ctx.save();
+      const gradient=ctx.createLinearGradient?.(0,r.y,0,r.y+r.height);
+      gradient?.addColorStop(0,'#21252C');
+      gradient?.addColorStop(1,'#12151B');
+      ctx.fillStyle=gradient??'#191D23';
+      ctx.fillRect(r.x,r.y,r.width,r.height);
+      ctx.restore();
+    }
+    else if(op.type==='mediumBirthdaySurface'){
+      ctx.save();ctx.beginPath();
+      rainbowRoundedPath(ctx,r.x,r.y,r.width,r.height,Math.min(11,r.width/2,r.height/2));
+      const gradient=ctx.createLinearGradient?.(0,r.y,0,r.y+r.height);
+      gradient?.addColorStop(0,'#4B414F');
+      gradient?.addColorStop(1,'#342D3D');
+      ctx.fillStyle=gradient??'#403648';ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,0.13)';ctx.lineWidth=1;ctx.stroke();
+      ctx.restore();
+    }
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
@@ -343,18 +362,16 @@ function replayMaskedWeek(ctx,op,width,height){
   }
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,filled,strokeWidth}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled}){
   ctx.save();
-  if(filled){
-    ctx.beginPath();
-    rainbowRoundedPath(ctx,x,y,width,height,height/2);
-    ctx.fillStyle='#F21D31';ctx.fill();
-    ctx.strokeStyle='#F21D31';
-    ctx.lineWidth=strokeWidth;
-    ctx.stroke();
-  }
   ctx.font=canvasFont(font);
-  centerCanvasInk(ctx,title,x+width/2,y+height/2,color.css());
+  if(filled){
+    const capsuleWidth=Math.min(width,ctx.measureText(title).width+22);
+    ctx.beginPath();
+    rainbowRoundedPath(ctx,x+(width-capsuleWidth)/2,y,capsuleWidth,height,height/2);
+    ctx.fillStyle='#DA3445';ctx.fill();
+  }
+  centerCanvasInk(ctx,title,x+width/2,y+height/2,filled?'#FFFFFF':'#E4E9F0');
   ctx.restore();
 }
 
@@ -388,7 +405,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
     if(right<=left||bottom<=top)continue;
     const steps=32,strip=(bottom-top)/steps;
     for(let i=0;i<steps;i++){
-      const t=(i+.5)/steps,a=.13*Math.min(1,t/.16,(1-t)/.16);
+      const t=(i+.5)/steps,a=.091*Math.min(1,t/.16,(1-t)/.16);
       const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
       const sun=tint('rgba(250,196,63,'+a+')'),clear=tint('rgba(250,196,63,0)');
       if(gradient?.addColorStop){
@@ -414,8 +431,8 @@ function weatherSpace(x,y,obstacles){
   return t*t*(3-2*t);
 }
 
-const thermalColors=[[0,[141,223,255]],[15,[166,219,255]],[20,[228,245,255]],
-  [24,[255,216,128]],[28,[255,172,53]],[30,[255,133,24]],
+const thermalColors=[[0,[117,190,255]],[15,[140,206,252]],[21,[172,225,250]],
+  [23,[240,238,229]],[25,[255,212,128]],[28,[255,172,53]],[30,[255,133,24]],
   [35,[244,81,41]],[40,[216,56,39]]];
 function thermalColor(value){
   const v=Math.max(thermalColors[0][0],Math.min(thermalColors.at(-1)[0],value));
@@ -424,7 +441,8 @@ function thermalColor(value){
   return 'rgb('+a[1].map((c,i)=>Math.round(c+(b[1][i]-c)*t)).join(',')+')';
 }
 function temperatureForY(y,rect,scale){
-  return scale.high-(y-rect.y)/(scale.bottom-rect.y||1)*(scale.high-scale.low);
+  const top=scale.top??rect.y;
+  return scale.high-(y-top)/(scale.bottom-top||1)*(scale.high-scale.low);
 }
 function timelineStroke(ctx,{rect,curve,temperatureScale}){
   const gradient=ctx.createLinearGradient(rect.x,0,rect.x+rect.width,0);

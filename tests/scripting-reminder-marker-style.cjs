@@ -36,11 +36,18 @@ const hue=(op)=>op.state?.fill?.hex;
   const oldbar=a.samples.event.find(x=>x.type==='fillRect');
   const newbar=b.samples.event.find(x=>x.type===(w===715?'fillRect':'translucentChart'));
   assert(oldbar&&newbar);
-  if(w===715)assert.deepEqual(oldbar.rect,newbar.rect);
-  else assert.equal(newbar.bands[0].fill.alpha,.93);
-  const tint=w===715?hue(newbar):newbar.bands[0].fill.hex;
   const channel=(hex,i)=>parseInt(hex.slice(i*2,i*2+2),16);
-  for(let i=0;i<3;i++)assert(channel(tint,i)>channel(hue(oldbar),i),'event background strengthened toward its calendar color');
+  if(w===715){
+    assert.deepEqual(oldbar.rect,newbar.rect);
+    for(let i=0;i<3;i++)assert(channel(hue(newbar),i)>channel(hue(oldbar),i),'event background retains its calendar color');
+  }else{
+    const {hex,alpha}=newbar.bands[0].fill;
+    const accent=b.samples.event.find(op=>op.type==='fillRect'&&op.rect.width<newbar.rect.width/4);
+    assert.equal(alpha,.96);
+    assert(accent,'The tinted card retains the thin calendar accent');
+    assert(channel(hex,0)>channel(hex,2),'Calendar warmth remains in the graphite card');
+    assert(channel(hue(accent),0)>channel(hex,0),'The accent is brighter than the card');
+  }
   assert(b.samples.event.every(x=>!x.ink?.markerColor));
   const {rect}=title,native=createCanvas(1100,180).getContext('2d'),circles=[],texts=[],strokes=[],scales=[];
   let metrics;

@@ -133,7 +133,7 @@ async function main() {
     const fillText=ctx.fillText.bind(ctx);
     ctx.fillText=(text,x,y)=>{
       const ink=measureText(text);
-      texts.push({text,left:x-ink.width/2,right:x+ink.width/2,
+      texts.push({text,color:ctx.fillStyle,left:x-ink.width/2,right:x+ink.width/2,
         top:y-ink.actualBoundingBoxAscent,bottom:y+ink.actualBoundingBoxDescent});
       fillText(text,x,y);
     };
@@ -318,10 +318,9 @@ async function main() {
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
     const capsule=capsules.find(op=>op.filled), glass=lens(model);
-    assert(capsule.rect.x<glass.rect.x && capsule.rect.x+capsule.rect.width>glass.rect.x,
-      'Fixture exercises the lens crossing the current day capsule');
-    assert(ops.indexOf(capsule)<ops.indexOf(glass),'Lens is painted over the current day capsule');
-    const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C8C8C8');
+    assert(capsules.every(({rect})=>rect.y+rect.height<=glass.rect.y),
+      'The weekday and date fit in one row above the moving lens');
+    const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='B6C1D2');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
     const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y===top);
@@ -351,21 +350,22 @@ async function main() {
     }
     assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
     assert.equal(dividers.length,6);
-    assert(dividers.every(({rect})=>rect.y===top&&Math.abs(rect.y+rect.height-bottom)<1e-7));
-    assert(dividers.every(({rect,state},index)=>rect.width===2.8&&state.fill.alpha===.55&&
+    assert(dividers.every(({rect})=>rect.y===top+4&&Math.abs(rect.y+rect.height-bottom)<1e-7));
+    assert(dividers.every(({rect,state},index)=>rect.width===1.4&&state.fill.alpha===.19&&
       Math.abs(centerX({rect})-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
     const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
     assert(midnightRule&&midnightRule.rect.width>dividers[0].rect.width);
     assert(Math.abs(midnightRule.rect.x+midnightRule.rect.width/2+model.hourLegend.x-midnight)<1e-7);
     assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
-    assert.equal(lens(model).rect.y,top);
+    assert.equal(glass.rect.y,weekly.rect.y-5);
     assert(Math.abs(lens(model).rect.y+lens(model).rect.height-bottom)<1e-7);
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));
     for(const nativeMode of [false,true]){
       const {texts,ctx}=paintLabels(capsules,nativeMode);
       assert.equal(texts.length,7);
-      for (const [{text,left,right,top,bottom},{title,rect}] of texts.map((ink,i)=>[ink,capsules[i]])) {
+      for (const [{text,color,left,right,top,bottom},{title,rect,filled}] of texts.map((ink,i)=>[ink,capsules[i]])) {
         assert.equal(text,title);
+        assert.equal(color.toUpperCase(),filled?'#FFFFFF':'#E4E9F0');
         assert(left>rect.x && right<rect.x+rect.width);
         assert(top>=rect.y+1 && bottom<=rect.y+rect.height-1,
           title+' fits inside its capsule with '+(nativeMode?'Scripting-like':'Canvas')+' metrics');
@@ -374,15 +374,21 @@ async function main() {
       if(nativeMode){
         for (const {title,rect} of capsules) {
           const fill=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.floor(rect.y+4),1,1).data;
-          const rim=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.round(rect.y),1,1).data;
-          assert.equal(rim[3]>0,title==='QUI 17');
-          assert.deepEqual([...fill],title==='QUI 17'?[242,29,49,255]:[0,0,0,0]);
+          assert.deepEqual([...fill],title==='QUI 17'?[218,52,69,255]:[0,0,0,0]);
         }
       }
     }
-    assert(capsules.every(op=>op.color.hex==='FFFFFF'&&op.color.alpha===1&&!op.weekMask),
-      'All seven day labels use the same white ink across the lens');
+    assert(capsules.every(op=>!op.weekMask),'Weekday ink keeps its full contrast');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
+    const graphite=ops.find(op=>op.type==='graphiteSurface');
+    assert(graphite&&ops.indexOf(graphite)<ops.indexOf(weekly),'The graphite gradient is behind the week');
+    for(const graph of [weekly,timeline]){
+      assert(graph.temperatureScale.top>graph.rect.y,'The peak has space below the cloud and rain baseline');
+    }
+    assert(birthdays.every(op=>op.type==='mediumBirthdaySurface'));
+    assert.equal(birthdays[0].rect.y,birthdays[1].rect.y,'Both days reserve the same fifth row for birthdays');
+    assert(birthdays.every(({rect})=>rect.height*height/model.height>=15),
+      'The fifth row stays at least 15 pt high with a crowded agenda');
     assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));

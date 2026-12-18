@@ -205,8 +205,8 @@ const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 const ASSETS_VERTICAL_INSET_PT = 8;
 const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
-const MEDIUM_WEEK_THERMAL_TOP = 42;
-const MEDIUM_WEEK_THERMAL_HEIGHT = 101;
+const MEDIUM_WEEK_THERMAL_TOP = 40;
+const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -3949,6 +3949,7 @@ async function renderWidget(items, loadError) {
   contentCtx.setFillColor(Color.black());
   contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  if(mediumForecastLayout)contentCtx.op('graphiteSurface',{rect:new Rect(0,0,CANVAS.width,CANVAS.height)});
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
   let lower = new DrawContext();
@@ -4664,7 +4665,7 @@ function drawTitleWindow(ctx, backdrop) {
   const expand = Math.max(0, Math.min(2 * point, window.y - point,
     lowerTop - (window.y + window.height) - point));
   const week = mediumForecastLayout ? mediumWeekVerticalBounds(titleDayCardRect(0)) : null;
-  const y = week?.top ?? window.y - expand;
+  const y = week ? week.graphTop-5 : window.y-expand;
   const height = week ? week.bottom-y : window.height + 2 * expand;
   const end=x+width, right=Math.min(end,clipRight);
   if(right-x<.25 || height<=0)return;
@@ -4893,8 +4894,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
   for (const x of dividers) {
-    ctx.setFillColor(new Color("#C8C8C8", .55));
-    ctx.fillRect(new Rect(x-1.4, top, 2.8, bottom-top));
+    ctx.setFillColor(new Color("#B6C1D2", .19));
+    ctx.fillRect(new Rect(x-.7, top+4, 1.4, bottom-top-4));
   }
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
   for (const time of days.slice(0,-1)) {
@@ -4970,8 +4971,11 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const values = inRange.map(sample=>sample.temperature);
   const low = values.length ? Math.min(...values) : 0;
   const high = values.length ? Math.max(...values) : 0;
-  const curveBottom=weekly?bottom:bottom-5;
-  const yAt = value=>high>low ? top+(high-value)*(curveBottom-top)/(high-low) : (top+curveBottom)/2;
+  const curveTop=top+scaleVertical(weekly?13:22);
+  const curveBottom=bottom-scaleVertical(weekly?4:8);
+  const yAt = value=>high>low
+    ? curveTop+(high-value)*(curveBottom-curveTop)/(high-low)
+    : (curveTop+curveBottom)/2;
   const extrema = days.slice(0,-1).map((start,index)=>{
     const points = inRange.filter(point=>point.timestamp>=start && point.timestamp<days[index+1]);
     if (!points.length) return null;
@@ -5067,7 +5071,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
       }
     }
   }
-  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),curve,bars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,bottom:curveBottom}};
+  return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
+    curve,bars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom}};
 }
 
 function mediumAgendaFromItems(items) {
@@ -12499,13 +12504,9 @@ function drawTimelineOverflowBadgeSurface(ctx, item) {
   const rect = item.badgeRect;
   const birthday = item.category === "A";
   if (mediumForecastLayout) {
-    const radius=Math.min(scaleVertical(6),rect.height/3,rect.width/3);
-    if (birthday) {
-      ctx.drawRainbowFrame(rect,radius,Math.min(scaleVertical(3),radius/2),"birthday-overflow");
-    } else {
-      const fill=new Color(item.category==="L"?"#44C1AE":"#FF9692");
-      ctx.drawTranslucentChart(rect,radius,[{fill,count:1}],true);
-    }
+    const radius=Math.min(scaleVertical(10),rect.height/3,rect.width/3);
+    const fill=new Color(birthday?"#4D4056":item.category==="L"?"#305C60":"#68434C");
+    ctx.drawTranslucentChart(rect,radius,[{fill,count:1}],true);
     return;
   }
   if (birthday) {
@@ -12526,7 +12527,7 @@ function drawTimelineOverflowBadgeText(ctx, item) {
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
     Font.mediumSystemFont(item.fontSize),
-    {color:birthday ? "#334155" : "#11151C", singleLine:true});
+    {color:mediumForecastLayout?"#F7F8FB":birthday?"#334155":"#11151C", singleLine:true});
 }
 
 function visibleTimelineChartTitle(title) { return title.normalize("NFC"); }
@@ -12722,7 +12723,8 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
   const bounds = timelineVisibleContentBounds(y, height, 2);
   const dayEndX = timeToX(item.end);
   const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
-  const title = visibleTimelineChartTitle(birthdayChartTitle(item).toLocaleUpperCase("pt-BR"));
+  const name = birthdayChartTitle(item);
+  const title = visibleTimelineChartTitle(mediumForecastLayout ? name : name.toLocaleUpperCase("pt-BR"));
   const badgeLimit = mediumForecastLayout && Number.isFinite(item.overflowBadgeLeft)
     ? item.overflowBadgeLeft - timelineOverflowBadgeGap() : Infinity;
   for (const segment of timelineItemBarSegmentsForDisplay(item)) {
@@ -12731,15 +12733,23 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
     const width = right - left;
     if (width <= 0) continue;
     const rect = new Rect(left, y, width, height);
-    if (phase !== "content") ctx.drawRainbowFrame(rect, Math.min(scaleVertical(7), height / 2, width / 2),
-      Math.min(scaleVertical(3), width / 4), "birthday-chart");
+    if(phase!=="content"){
+      if(mediumForecastLayout)ctx.op('mediumBirthdaySurface',{rect,role:'birthday-chart'});
+      else ctx.drawRainbowFrame(rect,Math.min(scaleVertical(7),height/2,width/2),
+        Math.min(scaleVertical(3),width/4),"birthday-chart");
+    }
     if (phase === "frame") continue;
     const contentStart = left;
     const contentWidth = width;
     const cakeSize = Math.min(scaleVertical(37), height - scaleVertical(8), contentWidth - scaleVertical(12));
     const inset=Math.min(scaleVertical(6),contentWidth/8);
     let textLeft=contentStart+inset;
-    if(cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
+    if(mediumForecastLayout&&contentWidth>scaleVertical(43)){
+      const dot=scaleVertical(10),dotX=textLeft+scaleVertical(5);
+      ctx.setFillColor(new Color('#EF9EC8'));
+      ctx.fillEllipse(new Rect(dotX,y+(height-dot)/2,dot,dot));
+      textLeft=dotX+dot+scaleVertical(9);
+    }else if(!mediumForecastLayout&&cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
       const cake = new Rect(contentStart + inset, y + (height - cakeSize) / 2, cakeSize, cakeSize);
       ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
       ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);
@@ -12750,7 +12760,8 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
       const titleRect = new Rect(textLeft, y + scaleVertical(2), available, height - scaleVertical(4));
       const collision = timelineTitleCollisionLimit(titleObstacles, item, textLeft, titleRect.y, titleRect.height);
       const limit = Number.isFinite(badgeLimit) ? Math.min(badgeLimit, collision ?? Infinity) : collision;
-      ctx.drawBirthdayTitle(title, titleRect, font, right - Math.min(scaleVertical(3), width / 4), limit);
+      ctx.drawBirthdayTitle(title,titleRect,font,right-Math.min(scaleVertical(3),width/4),limit,
+        mediumForecastLayout?'#F3EFF7':undefined);
     }
   }
 }
@@ -12771,7 +12782,10 @@ function drawTimelineBar(ctx, rect, color, item) {
   const source=timelineChartSourceColor(color.hex);
   const running=item.isCurrentEvent||item.isStartingSoon;
   const surface=timelineChartSurface(source,running?0.56:0.49);
-  if (mediumForecastLayout) ctx.drawTranslucentChart(rect, radius * 1.25, [{fill:new Color(surface, .93),count:1}], true);
+  if (mediumForecastLayout) {
+    const tint=interpolateHexColor("#252936",source,running ? .42 : .30);
+    ctx.drawTranslucentChart(rect,radius*1.7,[{fill:new Color(tint,.96),count:1}],true);
+  }
   else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
   const accentWidth=Math.min(scaleVertical(3),rect.width*.32);

@@ -1,3 +1,7 @@
+## Scripting 0.3.236 — acabamento do widget 4×2
+
+Dia da semana e data na mesma linha, com cápsula vermelha no dia atual. O cabeçalho compacto dá mais altura às cinco faixas da agenda. O estilo inclui fundo grafite, cartões com acentos na cor do calendário e separação maior entre a curva térmica e a faixa de chuva e nuvens.
+
 ## Scripting 0.3.235 — nebulosidade nos quadros e na timeline
 
 Faixas brancas discretas acompanham a base da precipitação em intervalos de dez minutos. A espessura e a opacidade indicam a cobertura de nuvens. Céu aberto e dados ausentes deixam a faixa vazia.
