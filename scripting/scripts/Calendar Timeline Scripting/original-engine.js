@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.06";
+const WIDGET_BUILD_VERSION = "2026.12.18.07";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4870,8 +4870,15 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
       title,font,color,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
     });
   }
-  const frame=ctx.ops.slice(firstWeeklyOp).find(op=>op.type==='titleGlass');
-  for(const op of ctx.ops.slice(firstWeeklyOp)){
+  const weeklyOps=ctx.ops.slice(firstWeeklyOp);
+  const frame=weeklyOps.find(op=>op.type==='titleGlass');
+  const todayCapsule=weeklyOps.find(op=>op.type==='weekdayCapsule'&&op.filled);
+  if(frame&&todayCapsule){
+    // The lens rim crosses in front of the red capsule when they meet.
+    ctx.ops.splice(ctx.ops.indexOf(todayCapsule),1);
+    ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
+  }
+  for(const op of weeklyOps){
     if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='weekdayCapsule'){
       op.weekMask=frame?.path??[];
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;

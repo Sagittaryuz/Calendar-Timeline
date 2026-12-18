@@ -270,6 +270,10 @@ async function main() {
       'Timeline rain sits between daylight and the curve, behind the cards');
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
+    const capsule=capsules.find(op=>op.filled), glass=lens(model);
+    assert(capsule.rect.x<glass.rect.x && capsule.rect.x+capsule.rect.width>glass.rect.x,
+      'Fixture exercises the lens crossing the current day capsule');
+    assert(ops.indexOf(capsule)<ops.indexOf(glass),'Lens is painted over the current day capsule');
     const dividers=model.image.ops.filter(op=>op.type==='fillRect'&&op.state.fill.hex==='C8C8C8');
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;

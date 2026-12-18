@@ -1,3 +1,7 @@
+## Scripting 0.3.230 — cápsula atrás da moldura
+
+A borda da moldura passa por cima da cápsula vermelha quando as duas se cruzam.
+
 ## Scripting 0.3.229 — fundo de fim de semana nos quadros
 
 Os quadros de sábado e domingo usam os mesmos tons da timeline. As linhas horizontais abaixo dos nomes e na base da faixa solar foram removidas.
