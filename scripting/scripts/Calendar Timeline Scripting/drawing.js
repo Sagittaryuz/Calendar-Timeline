@@ -100,7 +100,7 @@ export class DrawContext {
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
-  drawHourRulerNumber(text,rect,color){this.op('hourRulerNumber',{text,rect,color});}
+  drawHourRulerNumber(text,rect,color,glow=false){this.op('hourRulerNumber',{text,rect,color,glow});}
   drawForecastTemperature(text,rect,color){this.op('forecastTemperature',{text,rect,color});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
   drawImageInRect(image,rect){this.flushRects();this.ops.push({type:'image',image,rect});}
@@ -386,7 +386,13 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
       gradient.addColorStop(1,clear);
     }
     ctx.fillStyle=gradient?.addColorStop?gradient:sun;
-    ctx.fillRect(left,top,right-left,bottom-top);
+    const bands=120, strip=(bottom-top)/bands,alpha=ctx.globalAlpha;
+    for(let i=0;i<bands;i++){
+      const t=(i+.5)/bands;
+      ctx.globalAlpha=alpha*Math.min(1,t/.16,(1-t)/.16);
+      ctx.fillRect(left,top+i*strip,right-left,strip);
+    }
+    ctx.globalAlpha=alpha;
   }
   ctx.restore();
 }
@@ -576,7 +582,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   }
 }
 
-function replayMediumAgenda(ctx,{events,reminders},tint){
+function replayMediumAgenda(ctx,{events,reminders,birthdays=[]},tint){
   for(const {left,right,y,color,overlap} of events){
     const top=y-2.65,height=5.3;
     ctx.beginPath();rainbowRoundedPath(ctx,left,top,right-left,height,Math.min(2.65,(right-left)/2));
@@ -602,6 +608,11 @@ function replayMediumAgenda(ctx,{events,reminders},tint){
     const next=x+6.15,left=next+width<=right?next:x-6.15-width;
     ctx.save();ctx.translate(left+inset*scale,y);ctx.scale(scale,scale);
     ctx.fillStyle=color;ctx.fillText(text,0,(rise-drop)/2);ctx.restore();
+  }
+  for(const {x,y,count} of birthdays){
+    ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);
+    ctx.fillStyle=tint('#EAA9E0');ctx.fill();
+    if(count>1){ctx.font=canvasFont(new Font('AvenirNext-DemiBold',10));ctx.fillText(String(count),x+6,y+3);}
   }
 }
 
@@ -850,7 +861,7 @@ function replayTimelineNumber(ctx, op) {
   const top = rect.y + strokeWidth / 2;
   ctx.save();
   if(op.type==='hourRulerNumber'){
-    ctx.shadowColor='rgba(0,0,0,0.55)';ctx.shadowBlur=1.5;ctx.shadowOffsetY=1;
+    ctx.shadowColor=op.glow?color.css():'rgba(0,0,0,0.55)';ctx.shadowBlur=op.glow?3:1.5;ctx.shadowOffsetY=op.glow?0:1;
   }
   ctx.strokeStyle = color.css();
   ctx.lineWidth = strokeWidth;

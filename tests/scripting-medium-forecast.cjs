@@ -304,9 +304,14 @@ async function main() {
     assert.equal(dateInk('QUI 17').color.hex,'11151C');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     assert(dateInk('QUA 16').color.alpha<dateInk('SEX 18').color.alpha);
-    assert.equal(weekly.agenda.eventsY+weekly.agenda.remindersY,2*weekly.agenda.center);
+    assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
+    assert(weekly.agenda.birthdays.length>0 && weekly.agenda.birthdays.every(item=>item.y===weekly.agenda.birthdaysY),
+      'Birthdays appear on their own third row');
+    assert(weekly.agenda.eventsY<weekly.agenda.remindersY&&weekly.agenda.remindersY<weekly.agenda.birthdaysY);
+    assert(number(ops,8).glow && number(ops,8).color.hex!=='E5EBF3','Daytime hours use thermal color');
+    assert(!number(ops,0).glow,'Midnight keeps its standard style');
     assert(weekly.agenda.reminders.some(item=>item.count===9));
     assert(weekly.agenda.reminders.some(item=>item.untimed));
     assert(weekly.agenda.events.some(item=>item.overlap));
@@ -404,9 +409,11 @@ async function main() {
 
   const calendar={identifier:'agenda-test',title:'Agenda de teste',color:{hex:'#72A6E3'}};
   const olderEvent={identifier:'before-window',title:'Evento de terça',startDate:at(15,9),endDate:at(15,11),calendar};
+  const birthday={identifier:'birthday-live',title:'Aniversário Maria',startDate:at(16),endDate:at(17),isAllDay:true,
+    calendar:{...calendar,title:'Aniversários'}};
   const earlierReminder={identifier:'before-window-reminder',title:'Lembrete de terça',
     dueDate:at(15,16),dueDateIncludesTime:true,calendar};
-  const nativeHost={...host,CalendarEvent:{between:async()=>[olderEvent],today:async()=>[]},
+  const nativeHost={...host,CalendarEvent:{between:async()=>[olderEvent,birthday],today:async()=>[]},
     Reminder:{incompleteDueBetween:async()=>[earlierReminder],incompleteDueToday:async()=>[],scheduled:async()=>[]}};
   const liveOptions=options(at(17,15,6),[],{
     displaySize:atSize(364,170),hourlyWeather:{hours:forecast,daily},
@@ -418,6 +425,7 @@ async function main() {
   assert.equal(liveWeek.agenda.events.length,1,'The seven-day EventKit query feeds the weekly strips');
   assert.equal(liveWeek.agenda.events[0].color,'#72A6E3');
   assert.equal(liveWeek.agenda.reminders.length,1,'An earlier reminder stays visible on its due day');
+  assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays from the native calendar appear in the third row');
   assert(liveWeek.agenda.events[0].right<liveWeek.agenda.reminders[0].x);
 
   const edges=await render(host,options(at(17,15,6),[],{

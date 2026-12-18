@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.17.24";
+const WIDGET_BUILD_VERSION = "2026.12.17.25";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -887,7 +887,7 @@ async function loadLiveWindow() {
       };
     }
 
-    const countEventMap = new Map();
+    const countEventMap = new Map(), birthdayEventMap = new Map();
     const collectCountEvent = (event) => {
       if (!includeCalendar(event.calendar)) return;
 
@@ -905,10 +905,6 @@ async function loadLiveWindow() {
 
       if (!eventStart || !eventEnd) return;
 
-      // Eventos de dia inteiro continuam disponíveis para a timeline,
-      // mas não entram no quantitativo "E:n" dos cartões.
-      if (isAllDay) return;
-
       if (
         !Number.isFinite(eventStart.getTime()) ||
         !Number.isFinite(eventEnd.getTime()) ||
@@ -919,9 +915,19 @@ async function loadLiveWindow() {
         return;
       }
 
+      if(isBirthdayCalendarEvent(event)){
+        birthdayEventMap.set(calendarEventOccurrenceKey(event),{
+          kind:'event',isBirthday:true,start:+eventStart,end:+eventEnd,
+          color:timelineChartSourceColor(safeCalendarColor(event.calendar, SETTINGS.fallbackEventColor))});
+        return;
+      }
+      // All-day events do not enter the event count.
+      if (isAllDay) return;
+
       countEventMap.set(calendarEventOccurrenceKey(event), {
         start: eventStart,
         end: eventEnd,
+        isBirthday: isBirthdayCalendarEvent(event),
         color: timelineChartSourceColor(safeCalendarColor(event.calendar, SETTINGS.fallbackEventColor)),
       });
     };
@@ -959,7 +965,8 @@ async function loadLiveWindow() {
     }
 
     const weekAgenda = mediumForecastLayout ? [
-      ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color})),
+      ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color,isBirthday:event.isBirthday})),
+      ...birthdayEventMap.values(),
       ...displayReminders.flatMap(reminder=>{
         const day=normalizedReminderDayStart(reminder);
         if (!day || day<titleScheduleStart || day>=titleScheduleEnd) return [];
@@ -4829,7 +4836,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
   for (const x of dividers) {
-    ctx.setFillColor(new Color("#C8C8C8", .115));
+    ctx.setFillColor(new Color("#C8C8C8", .30));
     ctx.fillRect(new Rect(x, top, 1.4, bottom-top));
   }
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
@@ -4967,6 +4974,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
 function mediumAgendaFromItems(items) {
   return items.flatMap(item=>{
     const start=+new Date(item.start);
+    if(item.kind==='event'&&item.isBirthday)
+      return [{kind:'event',isBirthday:true,start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
     if (item.kind==='event' && !item.isAllDay && !item.isBirthday) {
       return [{kind:'event',start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
     }
@@ -4980,10 +4989,12 @@ function mediumAgendaFromItems(items) {
 function mediumWeekAgenda(days,xAt,top,bottom) {
   const source=loadResult.weekAgenda ?? mediumAgendaFromItems(loadResult.items??[]);
   const center=(top+bottom)/2, gap=scaleVertical(5.7);
-  const eventsY=center-gap, remindersY=center+gap, events=[], reminders=[];
+  const eventsY=center-gap*2, remindersY=center, birthdaysY=center+gap*2, events=[], reminders=[], birthdays=[];
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end=days[index+1], left=xAt(start), right=xAt(end);
-    const slots=source.filter(item=>item.start<end&&item.end>start&&item.kind==='event');
+    const slots=source.filter(item=>item.start<end&&item.end>start&&item.kind==='event'&&!item.isBirthday);
+    const birthdayCount=source.filter(item=>item.start<end&&item.end>start&&item.kind==='event'&&item.isBirthday).length;
+    if(birthdayCount)birthdays.push({x:(left+right)/2,y:birthdaysY,count:birthdayCount});
     const times=[...new Set(slots.flatMap(item=>[Math.max(start,item.start),Math.min(end,item.end)]))].sort((a,b)=>a-b);
     for (let i=1;i<times.length;i++) {
       const active=slots.filter(item=>item.start<times[i]&&item.end>times[i-1]);
@@ -5005,7 +5016,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
       reminders.push({x,y:remindersY,count,untimed,right});
     }
   }
-  return {events,reminders,center,eventsY,remindersY};
+  return {events,reminders,birthdays,center,eventsY,remindersY,birthdaysY};
 }
 
 function drawMediumTimelineWeather(ctx,foreground,items) {
@@ -7687,7 +7698,11 @@ function drawMediumHourRuler(ctx) {
     }
     if (hour % hoursPerLabel !== 0) continue;
     const width = labelHeight * .82 * text.length;
-    labels.push({text, x: x - width / 2, width, color: hour === 0 ? color.midnight : major ? color.main : color.quiet});
+    const temperature=hour>=6&&hour<=18?temperatureAtTimestamp(hourlyWeather?.hours??[],+tick)?.temperature:null;
+    const thermal=Number.isFinite(temperature)?new Color(colorAtTemperature(temperature,[
+      [0,"#8DDFFF"],[15,"#A6DBFF"],[20,"#E4F5FF"],[24,"#FFD880"],
+      [28,"#FFAC35"],[30,"#FF8518"],[35,"#F45129"],[40,"#D83827"]])):null;
+    labels.push({text, x: x - width / 2, width, color: thermal??(hour === 0 ? color.midnight : major ? color.main : color.quiet),glow:!!thermal});
   }
   // Make room for the rounded ends in both directions, retaining the center
   // positions on the time axis and keeping the first and last labels visible.
@@ -7699,7 +7714,7 @@ function drawMediumHourRuler(ctx) {
   let leftEdge = safeLeft;
   for (const label of labels) {
     const x = Math.max(label.x, leftEdge);
-    ctx.drawHourRulerNumber(label.text, new Rect(x, labelTop, label.width, labelHeight), label.color);
+    ctx.drawHourRulerNumber(label.text, new Rect(x, labelTop, label.width, labelHeight), label.color,label.glow);
     leftEdge = x + label.width;
   }
 }
@@ -9812,7 +9827,7 @@ function isRollingTodayBoundary(tick) {
 
 function weekdayDividerWidth() { return scaleVertical(2.2); }
 function weekdayDividerInset() { return scaleVertical(13); }
-function weekdayDividerColor() { return new Color("#FFFFFF",0.26); }
+function weekdayDividerColor() { return new Color("#FFFFFF",0.43); }
 
 function timelineDayBoundaryBand() {
   if (mediumForecastLayout) {

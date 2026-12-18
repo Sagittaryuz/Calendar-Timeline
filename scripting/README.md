@@ -1,3 +1,7 @@
+## Scripting 0.3.223 — agenda semanal e acabamento
+
+Os quadros incluem linhas para eventos, lembretes e aniversários. As divisórias são mais contrastantes, o fundo solar tem transições nas quatro bordas e as horas diurnas seguem a escala térmica.
+
 ## Scripting 0.3.222 — nitidez dos quadros
 
 Os dias e gráficos fora da moldura ficam mais visíveis, preservando as cores e uma diferença discreta de intensidade.
