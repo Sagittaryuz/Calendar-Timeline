@@ -639,12 +639,13 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     for(const [index,color] of colors.entries()){
       ctx.fillStyle=tint(color);
       ctx.fillRect(left,top+index*stripeHeight,width,stripeHeight);
-      if(index>0 && stripeHeight>=2){
+      if(index>0 && color===colors[index-1] && stripeHeight>=1.5){
         ctx.fillStyle=tint('rgba(23,27,33,0.66)');
-        ctx.fillRect(left,top+index*stripeHeight,width,.85);
+        ctx.fillRect(left,top+index*stripeHeight,width,Math.min(.85,stripeHeight*.18));
       }
     }
-    ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.lineWidth=Math.min(1.65,width*.6);ctx.stroke();
+    ctx.strokeStyle=tint('rgba(23,27,33,0.88)');
+    ctx.lineWidth=Math.min(barHeight*.12,width*.6);ctx.stroke();
     ctx.restore();
     bounds.push({x:left,y:top,width,height:barHeight});
   }

@@ -441,6 +441,8 @@ async function main() {
     assert(birthdays.every(({rect})=>rect.height*height/model.height>=15),
       'The fifth row stays at least 15 pt high with a crowded agenda');
     assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
+    const weeklyBarPoints=weekly.agenda.barHeight*height/model.height;
+    assert(weeklyBarPoints>1.2&&weeklyBarPoints<1.75,'Weekly event bars remain thin at each display size');
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
     assert(weekly.agenda.allDayEvents.length>0 && weekly.agenda.allDayEvents.every(item=>item.y===weekly.agenda.allDayY));
@@ -469,8 +471,19 @@ async function main() {
       (!i||inDay[i-1].x+markerSize/2<item.left)));
     assert(agenda.events.some(item=>Math.abs(item.left-dayLeft)<1e-7&&item.colors.includes('#2969E3')),
       'Short events at midnight stay in their own day');
-    assert(agenda.events.some(item=>item.colors.includes('#DC5691')&&item.colors.length>1),
-      'Concurrent event colors remain distinct within one row');
+    const overlap=agenda.events.find(item=>item.colors.includes('#DC5691')&&item.colors.length===2);
+    assert(overlap,'Concurrent events share one row');
+    const overlapLayer={...showcaseWeek,weekMask:undefined,curve:[],cloudBands:[],bars:[],lineMarks:[],
+      agenda:{...agenda,events:[overlap],reminders:[],allDayEvents:[],birthdays:[]}};
+    const overlapCanvas=paint({...showcase.image,ops:[overlapLayer]}).getContext('2d');
+    const overlapPixels=overlapCanvas.getImageData(Math.floor((overlap.left+overlap.right)/2),
+      Math.floor(overlap.y-agenda.barHeight/2),1,Math.ceil(agenda.barHeight)+1).data;
+    for(const color of overlap.colors){
+      const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+      assert(Array.from({length:overlapPixels.length/4},(_,i)=>i*4).some(i=>
+        overlapPixels[i+3]>=140&&rgb.every((value,j)=>Math.abs(value-overlapPixels[i+j])<=20)),
+      'Each concurrent event keeps a distinct visible stripe: '+color+' '+JSON.stringify([...overlapPixels]));
+    }
     const reminderLayer={...showcaseWeek,weekMask:undefined,curve:[],cloudBands:[],bars:[],lineMarks:[],
       agenda:{...agenda,events:[],reminders:[inDay[0]],allDayEvents:[],birthdays:[]}};
     const reminderCanvas=paint({...showcase.image,ops:[reminderLayer]}).getContext('2d');

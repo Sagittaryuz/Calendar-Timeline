@@ -5149,7 +5149,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
     birthdays.push(...fitMediumWeekMarkers(birthdayGroups,left+inset,right-inset,birthdaysY,markerSize,gap,false));
   }
   return {events,reminders,allDayEvents,birthdays,center,eventsY,remindersY,allDayY,birthdaysY,
-    markerSize,barHeight:scaleVertical(10)};
+    markerSize,barHeight:scaleVertical(4.5)};
 }
 
 function drawMediumTimelineWeather(ctx,foreground,items) {

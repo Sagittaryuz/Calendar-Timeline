@@ -1,3 +1,7 @@
+## Scripting 0.3.244 — barras mais finas na agenda semanal
+
+As barras de eventos com horário e de dia inteiro têm 55% menos altura nos quadros semanais. As cores continuam visíveis nos horários sobrepostos.
+
 ## Scripting 0.3.243 — agenda semanal em quatro linhas
 
 Cada dia tem faixas para eventos com horário, lembretes, eventos de dia inteiro e aniversários. Eventos simultâneos compartilham a linha com suas cores. Os lembretes usam bolinhas maiores com a contagem à esquerda, alinhada pelo centro. Itens próximos são agrupados quando os marcadores já não cabem dentro do dia.
