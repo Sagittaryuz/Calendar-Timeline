@@ -184,22 +184,30 @@ async function main() {
     }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
     const highlights=ops.filter(op=>op.type==='todayHighlight');
-    assert.equal(highlights.length,3,'Today has a week, timeline and ruler highlight');
+    assert.equal(highlights.length,2,'Today uses a week highlight and one continuous timeline and ruler highlight');
     for(const highlight of highlights){
       assert(highlight.image?.native,'Highlight is a single native raster, avoiding scaled strip seams');
       const img=highlight.image.native,pixels=img.getContext('2d');
       const x=Math.floor(img.width/2),y=Math.floor(img.height/2);
-      const center=pixels.getImageData(x,y,1,1).data[3];
-      const border=pixels.getImageData(0,y,1,1).data[3];
-      assert(center>=210&&border>=130&&border<center,'White remains visible at shaded edges');
+      const sample=(sx,sy)=>pixels.getImageData(sx,sy,1,1).data;
+      const center=sample(x,y);
+      assert(center[3]>210&&center[3]<255,'White is slightly translucent');
+      for(const edge of [sample(0,y),sample(img.width-1,y),sample(x,0),sample(x,img.height-1)]){
+        assert.equal(edge[3],center[3]);
+        assert(edge[0]<center[0]-30,'All four edges have dark shading at the same opacity');
+      }
       if(img.height>30)for(let dy=-10;dy<=10;dy++){
-        const alpha=pixels.getImageData(x,y+dy,1,1).data[3];
-        assert(Math.abs(alpha-center)<=1,'Center has no horizontal striping');
+        assert.deepEqual(sample(x,y+dy),center,'Center has no horizontal striping');
       }
     }
-    const lowerHighlight=highlights.find(op=>op.rect.y===timeline.rect.y || op.rect.height>150);
+    const [weekHighlight,lowerHighlight]=highlights;
+    assert(weekHighlight.rect.y<6 && weekHighlight.rect.y<lens(model).rect.y,
+      'The current day reaches the top rim above its date capsule');
     assert(lowerHighlight && Math.abs(lowerHighlight.rect.x+lowerHighlight.rect.width-midnightAt(model))<5,
       'Timeline highlight ends at today midnight');
+    assert.equal(lowerHighlight.rect.y,timeline.rect.y,'Timeline highlight starts at the week divider');
+    assert(lowerHighlight.rect.y+lowerHighlight.rect.height>number(ops,20).rect.y+number(ops,20).rect.height,
+      'Timeline highlight continues through the ruler to the outer rim');
     const current=ops.find(op=>op.type==='mediumCurrentTemperature');
     assert.equal(current.value,'29°');
     assert.equal(current.y,timeline.curve[0].y);
@@ -412,7 +420,15 @@ async function main() {
       native.getContext('2d').drawImage(bitmap,0,0,width,height);
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),native.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),bitmap.toBuffer('image/png'));
-      if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-19h49-agenda-cheia-3x.png'),paint(evening.image).toBuffer('image/png'));
+      if(width===364){
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-19h49-agenda-cheia-3x.png'),paint(evening.image).toBuffer('image/png'));
+        const morning=await run(at(18,8,7),forecast,eveningAgenda);
+        const morningBitmap=paint(morning.image);
+        const morningNative=canvas.createCanvas(width,height);
+        morningNative.getContext('2d').drawImage(morningBitmap,0,0,width,height);
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-sexta-08h07.png'),morningNative.toBuffer('image/png'));
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-sexta-08h07-3x.png'),morningBitmap.toBuffer('image/png'));
+      }
     }
     console.log('PASS '+width+'×'+height+' pt: layered climate, week agenda, rolling hours, partial and missing data.');
   }

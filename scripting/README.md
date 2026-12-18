@@ -1,3 +1,7 @@
+## Scripting 0.3.227 — área clara contínua e sombra nas bordas
+
+O quadro branco chega ao topo do widget. A timeline de hoje e a régua compartilham uma camada levemente translúcida com sombra nas quatro bordas. A curva e os horários ganham cores mais escuras sobre o branco.
+
 ## Scripting 0.3.226 — bordas e contraste do dia atual
 
 O destaque claro usa uma camada contínua, com sombras suaves nas bordas. As cores dos demais dias mantêm a intensidade e a camada clara chega aos limites do dia.

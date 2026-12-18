@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.03";
+const WIDGET_BUILD_VERSION = "2026.12.18.04";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3949,26 +3949,33 @@ async function renderWidget(items, loadError) {
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
-  const lower = new DrawContext();
+  let lower = new DrawContext();
   lower.size = contentCtx.size;
   lower.opaque = false;
   lower.respectScreenScale = false;
-  if (backdrop) lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  else {
+  if (backdrop) {
+    if(!mediumForecastLayout)lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+  } else {
     drawIOSDarkGradient(lower);
     drawCurrentDaySpecialBackground(lower);
     drawTimelineFallbackTints(lower);
-  }
-  if(mediumForecastLayout){
-    const left=Math.max(CANVAS.plotLeft,CANVAS.plotLeft+timeToX(startOfDay(now)));
-    const right=Math.min(CANVAS.plotLeft+timelineWidth(),CANVAS.plotLeft+timeToX(addDays(startOfDay(now),1)));
-    if(right>left)lower.drawTodayHighlight(new Rect(left,CANVAS.timelineTop,right-left,timelineHeight()));
   }
   if (SETTINGS.showSolarGlow && !mediumForecastLayout) {
     drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
   }
   drawWeekendChartBands(lower);
   const lowerClip = timelineContentClip();
+  if(mediumForecastLayout && lowerClip){
+    contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
+    const geometry=timelineGlassGeometry();
+    const {left,right}=mediumTodayTimelineRegion();
+    const bottom=CANVAS.height-WIDGET_CONTOUR.strokeInset;
+    if(right>left)contentCtx.drawTodayHighlight(new Rect(left,geometry.top,right-left,bottom-geometry.top));
+    lower=new DrawContext();
+    lower.size=contentCtx.size;
+    lower.opaque=false;
+    lower.respectScreenScale=false;
+  }
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower,timeline.foreground,items);
@@ -4004,13 +4011,7 @@ async function renderWidget(items, loadError) {
     contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
   }
 
-  if (mediumForecastLayout) {
-    const left=Math.max(CANVAS.plotLeft,CANVAS.plotLeft+timeToX(startOfDay(now)));
-    const right=Math.min(CANVAS.plotLeft+timelineWidth(),CANVAS.plotLeft+timeToX(addDays(startOfDay(now),1)));
-    const top=timelineGlassGeometry()?.bottom??CANVAS.height;
-    if(right>left&&top<CANVAS.height)contentCtx.drawTodayHighlight(new Rect(left,top,right-left,CANVAS.height-top));
-    drawMediumHourRuler(contentCtx);
-  }
+  if (mediumForecastLayout) drawMediumHourRuler(contentCtx);
 
   // The change-of-day line keeps its geometry, but is composited last,
   // after labels, weather, event cards, reminder dots, hours and overflow.
@@ -4786,6 +4787,13 @@ function timelineContentClip() {
   return clip.commands;
 }
 
+function mediumTodayTimelineRegion() {
+  return {
+    left:Math.max(CANVAS.plotLeft,CANVAS.plotLeft+timeToX(startOfDay(now))),
+    right:Math.min(CANVAS.plotLeft+timelineWidth(),CANVAS.plotLeft+timeToX(addDays(startOfDay(now),1))),
+  };
+}
+
 function drawDatePanel(ctx, holidayDates, backdrop) {
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
@@ -4844,7 +4852,10 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
   const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, bottom, true);
   const firstWeeklyOp=ctx.ops.length;
   const todayIndex=days.slice(0,-1).findIndex(day=>day===+todayStart);
-  if(todayIndex>=0)ctx.drawTodayHighlight(new Rect(xAt(days[todayIndex]),top,step,bottom-top));
+  if(todayIndex>=0){
+    const highlightTop=WIDGET_CONTOUR.strokeInset;
+    ctx.drawTodayHighlight(new Rect(xAt(days[todayIndex]),highlightTop,step,bottom-highlightTop));
+  }
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
   const dividers = days.slice(1,-1).map(xAt);
@@ -5044,9 +5055,10 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
   const graph=mediumWeatherGraph(days,from,to,xAt,
     CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
   const obstacles=mediumWeatherObstacles(foreground,items);
+  const lightRegion=mediumTodayTimelineRegion();
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight,obstacles});
   if (graph.bars.length) ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars,obstacles});
-  ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
+  ctx.op('mediumWeather',{...graph,weekly:false,obstacles,lightRegion});
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();
     const left = Math.max(seam.left,graph.rect.x);
@@ -5057,11 +5069,10 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
       if(Number.isFinite(temperature)){
         ctx.op('mediumCurrentTemperature',{x:left+5,y:first.y,value:Math.round(temperature)+'°',
           showValue:!graph.lineMarks.some(mark=>Math.abs(mark.x-first.x)<40 && mark.value===Math.round(temperature)+'°'),
-          color:readingColor(temperature),bounds:graph.rect,obstacles});
+          color:readingColor(temperature),bounds:graph.rect,obstacles,lightRegion});
       }
     }
-    ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles,
-      lightRegion:{left:xAt(+startOfDay(now)),right:xAt(+addDays(startOfDay(now),1))}});
+    ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles,lightRegion});
   }
 }
 
@@ -7696,6 +7707,14 @@ function drawMediumHourRuler(ctx) {
     quiet: new Color("#C8D2E0"),
     midnight: Color.white(),
   };
+  const onLight=[
+    [0,"#1D516F"],[15,"#285974"],[20,"#466175"],[24,"#805100"],
+    [28,"#924900"],[30,"#983B00"],[35,"#962E19"],[40,"#7C2619"],
+  ];
+  const onDark=[
+    [0,"#8DDFFF"],[15,"#A6DBFF"],[20,"#E4F5FF"],[24,"#FFD880"],
+    [28,"#FFAC35"],[30,"#FF8518"],[35,"#F45129"],[40,"#D83827"],
+  ];
   const hoursPerLabel = weatherDisplayIntervalHours();
   const labels = [];
   for (const tick of hourTicks(1)) {
@@ -7715,10 +7734,8 @@ function drawMediumHourRuler(ctx) {
     if (hour % hoursPerLabel !== 0) continue;
     const width = labelHeight * .82 * text.length;
     const temperature=hour>=6&&hour<=18?temperatureAtTimestamp(hourlyWeather?.hours??[],+tick)?.temperature:null;
-    const thermal=Number.isFinite(temperature)?new Color(colorAtTemperature(temperature,[
-      [0,"#8DDFFF"],[15,"#A6DBFF"],[20,"#E4F5FF"],[24,"#FFD880"],
-      [28,"#FFAC35"],[30,"#FF8518"],[35,"#F45129"],[40,"#D83827"]])):null;
-    labels.push({text, x: x - width / 2, width, color: thermal??(hour === 0 ? color.midnight : isToday ? new Color('#273445') : major ? color.main : color.quiet),glow:!!thermal});
+    const thermal=Number.isFinite(temperature)?new Color(colorAtTemperature(temperature,isToday?onLight:onDark)):null;
+    labels.push({text, x: x - width / 2, width, color: thermal??(hour === 0 ? color.midnight : isToday ? new Color('#273445') : major ? color.main : color.quiet),glow:!!thermal&&!isToday});
   }
   // Make room for the rounded ends in both directions, retaining the center
   // positions on the time axis and keeping the first and last labels visible.
