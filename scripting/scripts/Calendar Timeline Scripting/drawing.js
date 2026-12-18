@@ -122,8 +122,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       // These painters have their own style changes; never assume their exit state.
       fill=stroke=lineWidth=undefined;
     }
-    if(op.weekMask&&op.type==='weekdayCapsule'&&op.filled)replayWeekdayCapsule(ctx,op);
-    else if(op.weekMask)replayMaskedWeek(ctx,op,width,height);
+    if(op.weekMask)replayMaskedWeek(ctx,op,width,height);
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
@@ -334,12 +333,11 @@ function replayMaskedWeek(ctx,op,width,height){
     ctx.clip();
     if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
-    else replayWeekdayCapsule(ctx,op,tint);
     ctx.restore();
   }
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,filled,strokeWidth},tint=originalColor){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,filled,strokeWidth}){
   ctx.save();
   if(filled){
     ctx.beginPath();
@@ -350,8 +348,7 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,color,fill
     ctx.stroke();
   }
   ctx.font=canvasFont(font);
-  const ink=tint(color.css());
-  centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+  centerCanvasInk(ctx,title,x+width/2,y+height/2,color.css());
   ctx.restore();
 }
 

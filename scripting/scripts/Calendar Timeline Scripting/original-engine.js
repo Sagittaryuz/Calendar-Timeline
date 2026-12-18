@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.10";
+const WIDGET_BUILD_VERSION = "2026.12.18.11";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4828,7 +4828,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
   if (mediumForecastLayout) {
-    drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, holidayDates, backdrop);
+    drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, backdrop);
     return;
   }
   // The shared widget backdrop continues behind the weekday cards.
@@ -4866,7 +4866,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
 }
 
 
-function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, backdrop) {
+function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   const week = weekHeaderStyle();
   const step = (week.weekFrameRight - week.weekFrameLeft) / count;
   const {capsuleTop,graphTop,top,bottom} = mediumWeekVerticalBounds(firstCard);
@@ -4902,11 +4902,9 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
     const today = +date === +todayStart;
     const title = fields.headline.replace(/^SAB /u, "SÁB ");
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
-    const dayColor = today ? Color.white() : titleWeekdayColor(date, holidayDates);
-    const color = date < todayStart ? new Color(dayColor.hex, .76) : dayColor;
     ctx.op('weekdayCapsule',{
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
-      title,font,color,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
+      title,font,color:Color.white(),filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
     });
   }
   const weeklyOps=ctx.ops.slice(firstWeeklyOp);
@@ -4918,7 +4916,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, holidayDates, b
     ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
   }
   for(const op of weeklyOps){
-    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='weekdayCapsule'){
+    if(op.type==='mediumDaylight'||op.type==='mediumWeather'){
       op.weekMask=frame?.path??[];
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
     }

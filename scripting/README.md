@@ -1,3 +1,7 @@
+## Scripting 0.3.234 — rótulos dos dias em branco
+
+Os sete rótulos dos quadros usam o mesmo branco. Sábado e domingo continuam reconhecíveis pelos fundos coloridos.
+
 ## Scripting 0.3.233 — divisórias de dia mais visíveis
 
 As divisórias dos quadros ficaram mais grossas e opacas. A linha da meia-noite na timeline tem mais contraste e permanece alinhada ao zero da régua.

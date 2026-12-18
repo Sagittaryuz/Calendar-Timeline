@@ -351,11 +351,9 @@ async function main() {
         }
       }
     }
-    const dateInk=title=>ops.find(op=>op.type==='weekdayCapsule'&&op.title===title);
-    assert.equal(dateInk('QUI 17').color.alpha,1);
-    assert.equal(dateInk('QUI 17').color.hex,'FFFFFF');
+    assert(capsules.every(op=>op.color.hex==='FFFFFF'&&op.color.alpha===1&&!op.weekMask),
+      'All seven day labels use the same white ink across the lens');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
-    assert(dateInk('QUA 16').color.alpha<dateInk('SEX 18').color.alpha);
     assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
