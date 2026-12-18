@@ -123,15 +123,6 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       fill=stroke=lineWidth=undefined;
     }
     if(op.weekMask)replayMaskedWeek(ctx,op,width,height);
-    else if(op.type==='graphiteSurface'){
-      ctx.save();
-      const gradient=ctx.createLinearGradient?.(0,r.y,0,r.y+r.height);
-      gradient?.addColorStop(0,'#21252C');
-      gradient?.addColorStop(1,'#12151B');
-      ctx.fillStyle=gradient??'#191D23';
-      ctx.fillRect(r.x,r.y,r.width,r.height);
-      ctx.restore();
-    }
     else if(op.type==='mediumBirthdaySurface'){
       ctx.save();ctx.beginPath();
       rainbowRoundedPath(ctx,r.x,r.y,r.width,r.height,Math.min(11,r.width/2,r.height/2));

@@ -3949,7 +3949,6 @@ async function renderWidget(items, loadError) {
   contentCtx.setFillColor(Color.black());
   contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  if(mediumForecastLayout)contentCtx.op('graphiteSurface',{rect:new Rect(0,0,CANVAS.width,CANVAS.height)});
   drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
   let lower = new DrawContext();

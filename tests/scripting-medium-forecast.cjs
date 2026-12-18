@@ -380,8 +380,9 @@ async function main() {
     }
     assert(capsules.every(op=>!op.weekMask),'Weekday ink keeps its full contrast');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
-    const graphite=ops.find(op=>op.type==='graphiteSurface');
-    assert(graphite&&ops.indexOf(graphite)<ops.indexOf(weekly),'The graphite gradient is behind the week');
+    const firstBand=model.image.ops.findIndex(op=>op.type==='weekendBand');
+    assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image'],
+      'Only the shared background is painted before the weekly content');
     for(const graph of [weekly,timeline]){
       assert(graph.temperatureScale.top>graph.rect.y,'The peak has space below the cloud and rain baseline');
     }

@@ -1,3 +1,7 @@
+## Scripting 0.3.237 — fundo compartilhado dos Anéis de Passos
+
+O widget 4×2 volta a exibir o fundo original compartilhado com os Anéis de Passos em toda a área, com o cabeçalho compacto e o acabamento da agenda mantidos.
+
 ## Scripting 0.3.236 — acabamento do widget 4×2
 
 Dia da semana e data na mesma linha, com cápsula vermelha no dia atual. O cabeçalho compacto dá mais altura às cinco faixas da agenda. O estilo inclui fundo grafite, cartões com acentos na cor do calendário e separação maior entre a curva térmica e a faixa de chuva e nuvens.
