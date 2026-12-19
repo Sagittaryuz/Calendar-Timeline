@@ -1,3 +1,7 @@
+## Scripting 0.3.252 — chuva acima da agenda
+
+No 4×2, a precipitação da timeline ocupa uma faixa própria acima dos cartões. As marcas continuam alinhadas à régua do tempo e preservam a cor e a altura relativas. A posição dos cartões não varia com a chuva.
+
 ## Scripting 0.3.251 — guia vertical mais visível
 
 Somente a espessura da guia vertical de eventos e lembretes foi aumentada, de 2,4 para 5,4 unidades do desenho. As cores, a opacidade e a posição continuam iguais.

@@ -154,7 +154,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumTimelineRain'){
       ctx.save();
       ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
-      replayMediumRainBars(ctx,op.bars,originalColor,null,op.obstacles);
+      replayMediumRainBars(ctx,op.bars);
       ctx.restore();
     }
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
@@ -433,17 +433,6 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
   ctx.restore();
 }
 
-// Distance from the actual card or reminder ink, with a soft 16-unit transition.
-function weatherSpace(x,y,obstacles){
-  let distance=16;
-  for(const r of obstacles){
-    const dx=Math.max(0,r.x-x,x-r.x-r.width),dy=Math.max(0,r.y-y,y-r.y-r.height);
-    distance=Math.min(distance,Math.hypot(dx,dy));
-  }
-  const t=distance/16;
-  return t*t*(3-2*t);
-}
-
 const thermalColors=[[0,[117,190,255]],[15,[140,206,252]],[21,[172,225,250]],
   [23,[240,238,229]],[25,[255,212,128]],[28,[255,172,53]],[30,[255,133,24]],
   [35,[244,81,41]],[40,[216,56,39]]];
@@ -542,14 +531,10 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
   }
 }
 
-function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null,obstacles){
+function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
   for(const {x,y,width,height,color} of bars){
     if(width<=0||height<=0)continue;
     const left=bend?bend(x+width/2,y).x-width/2:x;
-    if(obstacles){
-      const space=weatherSpace(x+width/2,y+height/2,obstacles);
-      ctx.globalAlpha=.54+.46*space;
-    }
     ctx.fillStyle=tint(color);
     ctx.beginPath();
     rainbowRoundedPath(ctx,left,y,width,height,Math.min(1,width/2,height/2));

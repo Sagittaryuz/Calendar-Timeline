@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.04";
+const WIDGET_BUILD_VERSION = "2026.12.19.05";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -208,6 +208,7 @@ const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
+const MEDIUM_TIMELINE_RAIN_HEIGHT = 25;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -5050,7 +5051,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
     : marksForRange(display,xAt(from),xAt(to));
-  const rainHeight = (bottom-top) * (weekly ? .31 : .26);
+  const rainHeight = weekly ? (bottom-top) * .31 : scaleVertical(MEDIUM_TIMELINE_RAIN_HEIGHT);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
     const date = new Date(start);
@@ -5197,7 +5198,7 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
   const obstacles=mediumWeatherObstacles(foreground,items);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight,obstacles});
   if(graph.cloudBands.length)ctx.op('mediumTimelineClouds',{rect:graph.rect,bands:graph.cloudBands});
-  if (graph.bars.length) ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars,obstacles});
+  if (graph.bars.length) ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars});
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();
@@ -7735,7 +7736,10 @@ function mediumHourTickTopY() {
 function timelineChartTop() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
-    if (seam) return seam.top - CANVAS.timelineTop + chartToHoursGap();
+    if (seam) {
+      // Keep an independent rain strip; refreshing precipitation must not move the rows.
+      return seam.top - CANVAS.timelineTop + scaleVertical(MEDIUM_TIMELINE_RAIN_HEIGHT) + chartToHoursGap();
+    }
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
   const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();
