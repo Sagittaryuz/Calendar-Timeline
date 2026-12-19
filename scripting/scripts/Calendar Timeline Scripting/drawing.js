@@ -389,17 +389,22 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
   ctx.restore();
 }
 
-function centerCanvasInk(ctx,text,x,y,color,shadow=false){
-  ctx.textAlign='center';
+function measureMiddleCanvasInk(ctx,text){
   ctx.textBaseline='middle';
-  const {actualBoundingBoxAscent:asc,actualBoundingBoxDescent:desc}=ctx.measureText(text);
+  const metrics=ctx.measureText(text);
+  const {actualBoundingBoxAscent:asc,actualBoundingBoxDescent:desc}=metrics;
   ctx.textBaseline='alphabetic';
   const baseline=ctx.measureText(text);
   ctx.textBaseline='middle';
   // Native Canvas can return the same ink metrics for both anchors.
   const relative=Number.isFinite(asc)&&Number.isFinite(desc)&&asc+desc>0&&
     (asc!==baseline.actualBoundingBoxAscent||desc!==baseline.actualBoundingBoxDescent);
-  const offset=relative?(asc-desc)/2:0;
+  return {metrics,offset:relative?(asc-desc)/2:0};
+}
+
+function centerCanvasInk(ctx,text,x,y,color,shadow=false){
+  ctx.textAlign='center';
+  const {offset}=measureMiddleCanvasInk(ctx,text);
   if(shadow){
     ctx.lineJoin='round';
     ctx.strokeStyle='rgba(0,0,0,0.32)';
@@ -635,7 +640,7 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     ctx.restore();
     bounds.push({x:left,y:top,width,height:barHeight});
   }
-  ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  ctx.textAlign='left';
   for(const [markers,ink,ring] of [[reminders,'#B6EE96',true],[birthdays,'#EAA9E0',false]]){
     for(const {x,y,count,untimed,left,size=markerSize,color:categoryColor} of markers){
       const color=tint(categoryColor??ink),radius=size/2,strokeWidth=size*.19;
@@ -649,7 +654,7 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
         ctx.setLineDash?.([]);
       }
       if(ring||count>1){
-        const text=String(count),metrics=ctx.measureText(text);
+        const text=String(count),{metrics,offset}=measureMiddleCanvasInk(ctx,text);
         const rise=metrics.actualBoundingBoxAscent??size,drop=metrics.actualBoundingBoxDescent??0;
         const inkRight=metrics.actualBoundingBoxRight??metrics.width;
         const inkWidth=(metrics.actualBoundingBoxLeft??0)+inkRight;
@@ -660,8 +665,8 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
         ctx.translate(right,y);ctx.scale(scaleX,scaleY);
         ctx.lineJoin='round';ctx.lineWidth=1.5;
         ctx.strokeStyle=tint('rgba(23,27,33,0.92)');
-        ctx.strokeText(text,-inkRight,(rise-drop)/2);
-        ctx.fillStyle=color;ctx.fillText(text,-inkRight,(rise-drop)/2);
+        ctx.strokeText(text,-inkRight,offset);
+        ctx.fillStyle=color;ctx.fillText(text,-inkRight,offset);
         ctx.restore();
       }
       bounds.push({x:left,y:y-radius,width:x+radius-left,height:size});

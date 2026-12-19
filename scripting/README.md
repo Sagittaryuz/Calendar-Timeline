@@ -1,3 +1,7 @@
+## Scripting 0.3.256 — alinhamento dos contadores semanais
+
+Nos quadros do 4×2, o contador fica à esquerda e centralizado na altura da bolinha correspondente.
+
 ## Scripting 0.3.255 — chuva sobre os cartões e cápsula de sábado
 
 Na timeline 4×2, os cartões voltam à altura anterior. As barras de chuva de dez em dez minutos passam à frente dos cartões. Quando sábado é o dia atual, a cápsula tem fundo azul levemente translúcido.
