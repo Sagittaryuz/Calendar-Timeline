@@ -1039,7 +1039,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     const start=rect.x+pad,stroke=Math.min(diameter*.25,Math.max(1,size*.12));
     if(start+diameter>=boundary){ctx.restore();return;}
     ctx.globalAlpha=1;ctx.strokeStyle=ink.markerColor;ctx.lineWidth=stroke;
-    ctx.beginPath();ctx.ellipse(start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
+    ctx.beginPath();ctx.ellipse(ink.markerCenterX??start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
     ctx.stroke();
     const textStart=start+diameter+(ink.markerGap??4),room=rightLimit-textStart-1;
     const shown=fitTimelineLabel(ctx,text,room,collision);

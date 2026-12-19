@@ -1,0 +1,68 @@
+const assert = require('node:assert/strict');
+const { fixture, compile, raw, flatten } = require('./scripting-rolling.cjs');
+
+process.env.TZ = 'America/Sao_Paulo';
+const render = compile(raw.replace('return {temporal:',
+  'return {timelineTop:CANVAS.timelineTop,temporal:'));
+const at = (day, hour = 0, minute = 0) => new Date(2026, 11, day, hour, minute);
+const item = (kind, identifier, start, end, extra = {}) => ({
+  kind, identifier, start, end, title: identifier, color: '#FF9500', isAllDay: false, ...extra,
+});
+const close = (a, b) => Math.abs(a - b) < 1e-6;
+const guides = model => flatten(model.image)
+  .filter(op => op.type === 'fillRect' && op.state.fill?.hex === 'D5DEEB' && op.state.fill.alpha === .24);
+const axis = (model, date) => (+date - model.windowStart) /
+  (model.windowEnd - model.windowStart) * model.hourLegend.width;
+const checkDates = (model, dates) => {
+  const lines = guides(model);
+  assert.equal(lines.length, dates.length, 'One guide per visible timed start, no fictional hours');
+  for (const date of dates) {
+    const line = lines.find(({rect}) => close(rect.x + rect.width / 2, axis(model, date)));
+    assert(line, 'Guide uses the exact minute on the hour axis: ' + date);
+    assert(line.rect.width <= 1.2 && line.rect.height > 0);
+    const base = model.timelineTop + line.rect.y + line.rect.height;
+    assert(Math.abs(base - model.hourLegend.y) < 30, 'Guide ends just above the hour ruler: '+JSON.stringify({base,h:model.height,legend:model.hourLegend,top:model.timelineTop}));
+  }
+  return lines;
+};
+
+async function main() {
+  const { host, options } = await fixture();
+  const start = at(17, 14, 15), due = at(17, 18, 45), next = at(18, 7);
+  const items = [
+    item('event', 'Reunião', start, at(17, 16)),
+    item('event', 'Vistoria', start, at(17, 15)),
+    item('reminder', 'Ligar', due, at(18)),
+    item('event', 'Amanhã', next, at(18, 8)),
+    item('reminder', 'Sem horário', at(17), at(18), {sourceIsAllDay:true}),
+    item('reminder', 'Vencido', at(17), at(18), {isOverdue:true}),
+    item('event', 'Dia inteiro', at(17), at(18), {isAllDay:true}),
+    item('event', 'Aniversário', at(18), at(19), {isAllDay:true,isBirthday:true}),
+    item('event', 'Começou antes', at(17, 11), at(17, 13)),
+  ];
+  for (const [family, size] of [['systemMedium',{width:329,height:155}],['systemMedium',{width:402,height:186}],['systemExtraLarge',{width:720,height:338}]]) {
+    const model = await render(host, options(at(17, 12), items, {displaySize:{family,...size}}));
+    const lines = checkDates(model, [start,due,next]);
+    const ops = flatten(model.image);
+    const marker = ops.find(op => op.ink?.markerColor && op.text.toLowerCase() === 'ligar');
+    assert(marker && close(marker.ink.markerCenterX, axis(model,due)), 'Reminder dot shares the same x as its guide');
+    const dueLine = lines.find(({rect}) => close(rect.x + rect.width / 2, marker.ink.markerCenterX));
+    assert(dueLine.rect.y > marker.point.y && dueLine.rect.y < marker.point.y + marker.rect.height / 2);
+    if (family === 'systemMedium') {
+      const x = model.hourLegend.x + axis(model,next);
+      const tick = ops.find(op => op.type === 'fillRect' && op.state.fill?.hex === 'AFBBCD' &&
+        close(op.rect.x + op.rect.width / 2,x));
+      const line = lines.find(({rect}) => close(rect.x + rect.width / 2, axis(model,next)));
+      assert(tick && close(line.rect.y+line.rect.height+model.timelineTop,tick.rect.y),
+        'A whole-hour guide joins its existing ruler tick');
+    }
+    assert(ops.indexOf(lines[0]) < ops.findIndex(op => op.type === 'translucentChart' || op.type === 'text' && op.text === 'REUNIÃO'),
+      'Guides paint before card content');
+  }
+  const shifted = await render(host, options(at(17, 13), items, {displaySize:{family:'systemMedium',width:364,height:170}}));
+  checkDates(shifted,[start,due,next]);
+  const empty = await render(host, options(at(17, 12), [], {displaySize:{family:'systemMedium',width:364,height:170}}));
+  assert.deepEqual(guides(empty), []);
+  console.log('Timed event/reminder guides: exact time, shared starts, untimed/overdue and clipped starts, rolling projection.');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

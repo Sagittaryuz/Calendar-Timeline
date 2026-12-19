@@ -1,3 +1,7 @@
+## Scripting 0.3.248 — guias dos horários
+
+Uma linha vertical fina e translúcida liga os cartões de eventos e os lembretes com horário à régua inferior, no minuto exato de início ou vencimento. Itens sem horário e inícios fora da janela não ganham guia.
+
 ## Scripting 0.3.247 — translucidez dos cartões de aniversário
 
 O preenchimento dos cartões de aniversário do 4×2 usa a mesma opacidade de 96% dos cartões de evento, permitindo que a curva térmica apareça por trás.

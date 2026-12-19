@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.18.12";
+const WIDGET_BUILD_VERSION = "2026.12.19.01";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4000,6 +4000,12 @@ async function renderWidget(items, loadError) {
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
+  if (timeline.hourGuides.size) {
+    const guides = new DrawContext();
+    guides.size = new Size(timelineRect.width, timelineRect.height);
+    drawTimelineHourGuides(guides, timeline.hourGuides);
+    lower.drawImageInRect(guides.getImage(), timelineRect);
+  }
   lower.drawImageInRect(timeline.base, timelineRect);
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
@@ -7824,6 +7830,10 @@ function bottomHourLegendTextHeight() {
   return Math.max(1,legendTextHeight()-HOUR_LEGEND_HEIGHT_REDUCTION);
 }
 
+function mediumHourTickHeight(hour) {
+  return hour === 0 ? MEDIUM_HOUR_TICK_HEIGHT : hour % 3 === 0 ? 8 : 4;
+}
+
 function drawMediumHourRuler(ctx) {
   // Paint on the full widget canvas so the numbers share the outer margins.
   const seam = timelineGlassGeometry();
@@ -7849,7 +7859,7 @@ function drawMediumHourRuler(ctx) {
     const projected = timelineLegendCenterX(tick);
     const x = CANVAS.plotLeft + (hour === 0 ? midnightLegendAxis(projected) : projected);
     const major = hour % 3 === 0;
-    const tickHeight = hour === 0 ? MEDIUM_HOUR_TICK_HEIGHT : major ? 8 : 4;
+    const tickHeight = mediumHourTickHeight(hour);
     const tickWidth = hour === 0 ? 2 : major ? 1.6 : 1.2;
     if (x - tickWidth / 2 >= left && x + tickWidth / 2 <= right) {
       const tickColor = hour === 0 ? "#F7F9FD" : "#AFBBCD";
@@ -9403,6 +9413,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   todayLabels.size=futureLabels.size;
   todayLabels.opaque=false;todayLabels.respectScreenScale=false;
   const titleGroups=[];
+  const hourGuides = new Map();
   const titleObstacles=loadError?[]:timelineTitleObstacles(items);
   const blurFuture=shouldBlurFutureTimeline();
   // Mantém a base visual separada da composição final. Isso impede que
@@ -9427,7 +9438,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       timelineItemsStartingTomorrow(items),
       "tomorrow",
       items,
-      blurFuture && !mediumForecastLayout ? baseCtx : futureLabels, null, titleObstacles
+      blurFuture && !mediumForecastLayout ? baseCtx : futureLabels, null, titleObstacles, hourGuides
     );
   }
 
@@ -9470,7 +9481,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       "today",
       items,
       todayLabels,
-      titleGroups, titleObstacles
+      titleGroups, titleObstacles, hourGuides
     );
   }
   const foreground = new DrawContext();
@@ -9508,7 +9519,7 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
   }
   if (!mediumForecastLayout) drawDayBoundaryMoonsOnTop(foreground, hourlyWeather);
   drawCurrentTimeMarker(foreground);
-  return {base: ctx.getImage(), foreground: foreground.getImage()};
+  return {base: ctx.getImage(), foreground: foreground.getImage(), hourGuides};
 }
 
 function timelineItemsStartingToday(items) {
@@ -9533,7 +9544,7 @@ function todayTimelineTitlePaintOrder(groups) {
   return [...groups].reverse().sort((a,b)=>b.item.start-a.item.start||b.item.gridRow-a.item.gridRow);
 }
 
-function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx, titleGroups = null, titleObstacles = []) {
+function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = items, labelCtx = ctx, titleGroups = null, titleObstacles = [], hourGuides) {
   const chartItems = items.filter(item => !item.isOverflow && !isBirthdayItem(item));
   if (arrivalGuideDay) {
     drawEventArrivalGuides(
@@ -9549,7 +9560,7 @@ function drawTimelineItemLayer(ctx, items, arrivalGuideDay = null, guideItems = 
     a.start - b.start);
   for (const item of ordered) {
     const rowHeight = timelineRowHeight(null, timelineRowCountForItem(item));
-    drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx,titleObstacles);
+    drawTimelineItem(ctx, item, chartTop + item.gridRow * rowHeight, rowHeight,labelCtx,titleObstacles,hourGuides);
     if(titleGroups)titleGroups.push({item,ops:labelCtx.ops.splice(0)});
   }
 }
@@ -12628,7 +12639,37 @@ function timelineTitleCollisionLimit(obstacles,item,x,y,height) {
   return limit;
 }
 
-function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacles = []) {
+// Record only an anchor that was actually drawn, using the same time
+// projection as the hour ruler. A clipped or date-only item has no guide.
+function recordTimelineHourGuide(guides, item, barY, barHeight, visibleLeft, visibleRight) {
+  if (!guides || item.isAllDay || item.sourceIsAllDay || item.isOverdue ||
+      !(item.start instanceof Date) || item.start < windowStart || item.start >= windowEnd) return;
+  if (visibleRight <= visibleLeft) return;
+  const x = timelineLegendCenterX(item.start);
+  const bounds = timelineVisibleContentBounds(barY, barHeight, 1);
+  if (!Number.isFinite(x) || x < bounds.left || x > bounds.right) return;
+  const y = barY + barHeight;
+  const previous = guides.get(x);
+  if (!previous || y < previous.y) guides.set(x, {y, start: item.start});
+}
+
+function drawTimelineHourGuides(ctx, guides) {
+  const frame = timelineGlassGeometry();
+  if (!frame) return;
+  const frameBottom = frame.bottom - CANVAS.timelineTop;
+  const width = 1.2;
+  ctx.setFillColor(new Color('#D5DEEB', .24));
+  for (const [x, {y, start}] of guides) {
+    const exactHour = start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0;
+    const yEnd = mediumForecastLayout
+      ? mediumHourTickTopY() + (exactHour ? MEDIUM_HOUR_TICK_HEIGHT - mediumHourTickHeight(start.getHours()) : 0)
+      : bottomHourLegendTopY();
+    const bottom = Math.min(frameBottom, yEnd);
+    if (bottom > y) ctx.fillRect(new Rect(x - width / 2, y, width, bottom - y));
+  }
+}
+
+function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacles = [], hourGuides) {
   const centerY = y + rowHeight / 2;
   const color = new Color(item.color);
   const barHeight = timelineBarHeight(item);
@@ -12655,13 +12696,22 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     if(limit-left<=fontSize*.72+2)return;
     const barRight=Math.min(limit,Math.max(...barSegments.map(b=>b.x+b.width)));
     const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
+    const scheduledX = timelineLegendCenterX(item.start);
+    const anchorMarker = hourGuides && !item.sourceIsAllDay && !item.isAllDay && !item.isOverdue &&
+      scheduledX - fontSize / 2 >= bounds.left && scheduledX + fontSize / 2 < limit;
     const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,
+      ...(anchorMarker ? {markerCenterX:scheduledX} : {}),
       overflowRight:true,overflowLimitX:limit,
       ...(mediumForecastLayout ? {characterLimit:30,titleShadow:true} : {}),
       collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
     labelCtx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
+    if (anchorMarker) {
+      // Start just inside the marker’s lower edge; its ring is painted above.
+      recordTimelineHourGuide(hourGuides, item, barY, centerY - barY + fontSize * .30, left, limit);
+    }
     const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
-    if(hitRight>left)recordTimelineChartRect(new Rect(left,barY,hitRight-left,barHeight),
+    const hitLeft = anchorMarker ? Math.min(left, scheduledX - fontSize / 2) : left;
+    if(hitRight>left)recordTimelineChartRect(new Rect(hitLeft,barY,hitRight-hitLeft,barHeight),
       mediumForecastLayout?Math.max(0,(barHeight-fontSize)/2):0);
     return;
   }
@@ -12702,6 +12752,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
       )
     )
   );
+  recordTimelineHourGuide(hourGuides, item, barY, barHeight, visibleLeft, visibleRight);
   const statusText = timelineItemStatus(item);
   const metadataText = eventMetadataText(item);
   const titleFontSize = timelineChartTitleFontSize(item);
