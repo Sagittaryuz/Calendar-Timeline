@@ -10,14 +10,14 @@ const item = (kind, identifier, start, end, extra = {}) => ({
 });
 const close = (a, b) => Math.abs(a - b) < 1e-6;
 const guides = model => flatten(model.image)
-  .filter(op => op.type === 'fillRect' && op.state.fill?.hex === 'D5DEEB' && op.state.fill.alpha === .24);
+  .filter(op => op.type === 'fillRect' && op.state.fill?.alpha === .24 && op.rect.width === 1.2);
 const axis = (model, date) => (+date - model.windowStart) /
   (model.windowEnd - model.windowStart) * model.hourLegend.width;
 const checkDates = (model, dates) => {
   const lines = guides(model);
-  assert.equal(lines.length, dates.length, 'One guide per visible timed start, no fictional hours');
+  assert.equal(lines.length, dates.length + 1, 'One colored segment per visible timed item, no fictional hours');
   for (const date of dates) {
-    const line = lines.find(({rect}) => close(rect.x + rect.width / 2, axis(model, date)));
+    const line = lines.filter(({rect}) => close(rect.x + rect.width / 2, axis(model, date))).at(-1);
     assert(line, 'Guide uses the exact minute on the hour axis: ' + date);
     assert(line.rect.width <= 1.2 && line.rect.height > 0);
     const base = model.timelineTop + line.rect.y + line.rect.height;
@@ -30,9 +30,9 @@ async function main() {
   const { host, options } = await fixture();
   const start = at(17, 14, 15), due = at(17, 18, 45), next = at(18, 7);
   const items = [
-    item('event', 'Reunião', start, at(17, 16)),
-    item('event', 'Vistoria', start, at(17, 15)),
-    item('reminder', 'Ligar', due, at(18)),
+    item('event', 'Reunião', start, at(17, 16), {color:'#E5435D'}),
+    item('event', 'Vistoria', start, at(17, 15), {color:'#4C8FEE'}),
+    item('reminder', 'Ligar', due, at(18), {color:'#63D78E'}),
     item('event', 'Amanhã', next, at(18, 8)),
     item('reminder', 'Sem horário', at(17), at(18), {sourceIsAllDay:true}),
     item('reminder', 'Vencido', at(17), at(18), {isOverdue:true}),
@@ -47,6 +47,18 @@ async function main() {
     const marker = ops.find(op => op.ink?.markerColor && op.text.toLowerCase() === 'ligar');
     assert(marker && close(marker.ink.markerCenterX, axis(model,due)), 'Reminder dot shares the same x as its guide');
     const dueLine = lines.find(({rect}) => close(rect.x + rect.width / 2, marker.ink.markerCenterX));
+    assert.equal('#' + dueLine.state.fill.hex, marker.ink.markerColor.toUpperCase(), 'Guide matches reminder marker');
+    const shared = lines.filter(({rect}) => close(rect.x + rect.width / 2, axis(model,start)));
+    assert.equal(shared.length, 2);
+    assert(close(shared[0].rect.y + shared[0].rect.height, shared[1].rect.y), 'Shared axis stays continuous without stacked opacity');
+    for (const segment of shared) {
+      const accent = ops.find(op => op.type === "fillRect" && op.rect.x > segment.rect.x &&
+        op.rect.x < segment.rect.x + 12 && op.rect.y < segment.rect.y &&
+        op.rect.y + op.rect.height > segment.rect.y - 13 &&
+        op.state.fill.alpha === 1 && op.state.fill.hex === segment.state.fill.hex);
+      if (family === 'systemMedium') assert(accent, 'Each segment matches its card accent');
+    }
+    assert.notEqual(shared[0].state.fill.hex, shared[1].state.fill.hex);
     assert(dueLine.rect.y > marker.point.y && dueLine.rect.y < marker.point.y + marker.rect.height / 2);
     if (family === 'systemMedium') {
       const x = model.hourLegend.x + axis(model,next);

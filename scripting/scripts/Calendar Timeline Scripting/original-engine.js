@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.01";
+const WIDGET_BUILD_VERSION = "2026.12.19.02";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -12641,7 +12641,7 @@ function timelineTitleCollisionLimit(obstacles,item,x,y,height) {
 
 // Record only an anchor that was actually drawn, using the same time
 // projection as the hour ruler. A clipped or date-only item has no guide.
-function recordTimelineHourGuide(guides, item, barY, barHeight, visibleLeft, visibleRight) {
+function recordTimelineHourGuide(guides, item, barY, barHeight, visibleLeft, visibleRight, color) {
   if (!guides || item.isAllDay || item.sourceIsAllDay || item.isOverdue ||
       !(item.start instanceof Date) || item.start < windowStart || item.start >= windowEnd) return;
   if (visibleRight <= visibleLeft) return;
@@ -12649,8 +12649,9 @@ function recordTimelineHourGuide(guides, item, barY, barHeight, visibleLeft, vis
   const bounds = timelineVisibleContentBounds(barY, barHeight, 1);
   if (!Number.isFinite(x) || x < bounds.left || x > bounds.right) return;
   const y = barY + barHeight;
-  const previous = guides.get(x);
-  if (!previous || y < previous.y) guides.set(x, {y, start: item.start});
+  const anchors = guides.get(x) ?? [];
+  if (!anchors.some(anchor => anchor.y === y)) anchors.push({y, start: item.start, color});
+  guides.set(x, anchors);
 }
 
 function drawTimelineHourGuides(ctx, guides) {
@@ -12658,14 +12659,21 @@ function drawTimelineHourGuides(ctx, guides) {
   if (!frame) return;
   const frameBottom = frame.bottom - CANVAS.timelineTop;
   const width = 1.2;
-  ctx.setFillColor(new Color('#D5DEEB', .24));
-  for (const [x, {y, start}] of guides) {
+  for (const [x, anchors] of guides) {
+    const {start} = anchors[0];
     const exactHour = start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0;
     const yEnd = mediumForecastLayout
       ? mediumHourTickTopY() + (exactHour ? MEDIUM_HOUR_TICK_HEIGHT - mediumHourTickHeight(start.getHours()) : 0)
       : bottomHourLegendTopY();
-    const bottom = Math.min(frameBottom, yEnd);
-    if (bottom > y) ctx.fillRect(new Rect(x - width / 2, y, width, bottom - y));
+    const end = Math.min(frameBottom, yEnd);
+    // Split shared minutes so each strip keeps its own color without stacking opacity.
+    anchors.sort((a,b) => a.y - b.y);
+    for (const [index, {y, color}] of anchors.entries()) {
+      const bottom = Math.min(end, anchors[index + 1]?.y ?? end);
+      if (bottom <= y) continue;
+      ctx.setFillColor(new Color(color, .24));
+      ctx.fillRect(new Rect(x - width / 2, y, width, bottom - y));
+    }
   }
 }
 
@@ -12707,7 +12715,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     labelCtx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
     if (anchorMarker) {
       // Start just inside the marker’s lower edge; its ring is painted above.
-      recordTimelineHourGuide(hourGuides, item, barY, centerY - barY + fontSize * .30, left, limit);
+      recordTimelineHourGuide(hourGuides, item, barY, centerY - barY + fontSize * .30, left, limit, ink.markerColor);
     }
     const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
     const hitLeft = anchorMarker ? Math.min(left, scheduledX - fontSize / 2) : left;
@@ -12752,7 +12760,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
       )
     )
   );
-  recordTimelineHourGuide(hourGuides, item, barY, barHeight, visibleLeft, visibleRight);
+  recordTimelineHourGuide(hourGuides, item, barY, barHeight, visibleLeft, visibleRight, timelineChartAccentColor(item.color));
   const statusText = timelineItemStatus(item);
   const metadataText = eventMetadataText(item);
   const titleFontSize = timelineChartTitleFontSize(item);
@@ -12882,6 +12890,10 @@ function recordTimelineChartRect(rect,textInset=0) {
     ...(textInset?{textInset}:{})});
 }
 
+function timelineChartAccentColor(color) {
+  return interpolateHexColor(timelineChartSourceColor(color), "#E3E9F0", 0.22);
+}
+
 function drawTimelineBar(ctx, rect, color, item) {
   if (!item.isOverflow) recordTimelineChartRect(rect);
   const radius = isCompactMode() ? scaleVertical(5) : scaleVertical(6);
@@ -12898,7 +12910,7 @@ function drawTimelineBar(ctx, rect, color, item) {
   const inset=Math.min(scaleVertical(3),rect.width*.12);
   const accentTop=Math.min(scaleVertical(5),rect.height*.22);
   if(accentWidth>0&&rect.height>2*accentTop){
-    ctx.setFillColor(new Color(interpolateHexColor(source,"#E3E9F0",0.22)));
+    ctx.setFillColor(new Color(timelineChartAccentColor(color.hex)));
     ctx.fillRect(new Rect(rect.x+inset,rect.y+accentTop,accentWidth,rect.height-2*accentTop));
   }
 }

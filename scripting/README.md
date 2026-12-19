@@ -1,3 +1,7 @@
+## Scripting 0.3.249 — linhas com a cor dos cartões
+
+As guias verticais usam a mesma cor do acento do evento ou do marcador do lembrete, mantendo a transparência e a espessura. Itens no mesmo minuto compartilham um eixo, sem sobrepor a tinta.
+
 ## Scripting 0.3.248 — guias dos horários
 
 Uma linha vertical fina e translúcida liga os cartões de eventos e os lembretes com horário à régua inferior, no minuto exato de início ou vencimento. Itens sem horário e inícios fora da janela não ganham guia.
