@@ -1,3 +1,7 @@
+## Scripting 0.3.247 — translucidez dos cartões de aniversário
+
+O preenchimento dos cartões de aniversário do 4×2 usa a mesma opacidade de 96% dos cartões de evento, permitindo que a curva térmica apareça por trás.
+
 ## Scripting 0.3.246 — agenda local no iPhone
 
 A ponte privada com o ChatGPT foi retirada da abertura do app, do widget, dos toques e dos Atalhos. Os quadros continuam consultando os lembretes localmente, inclusive os concluídos. O projeto legado Calendar Timeline Bridge foi desativado na versão 0.1.2.

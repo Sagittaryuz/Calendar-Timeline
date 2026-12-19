@@ -437,6 +437,24 @@ async function main() {
       assert(graph.temperatureScale.top>graph.rect.y,'The peak has space below the cloud and rain baseline');
     }
     assert(birthdays.every(op=>op.type==='mediumBirthdaySurface'));
+    const eventSurface=ops.find(op=>op.type==='translucentChart'&&op.satin&&op.bands[0].fill.alpha<1);
+    assert(eventSurface);
+    const birthdaySurface=birthdays[0];
+    const sampleRect=new d.Rect(100,100,120,40);
+    const cardCenterPixel=layers=>[...paint({size:model.image.size,ops:layers}).getContext('2d')
+      .getImageData(160,120,1,1).data];
+    const birthdayCard={...birthdaySurface,rect:sampleRect};
+    const eventCard={...eventSurface,rect:sampleRect};
+    const birthdayInk=cardCenterPixel([birthdayCard]),eventInk=cardCenterPixel([eventCard]);
+    assert(Math.abs(birthdayInk[3]-eventInk[3])<=1&&birthdayInk[3]<255,
+      'Birthday and event fills have the same actual opacity');
+    const dark=new d.DrawContext();
+    dark.setFillColor(d.Color.black());
+    dark.fillRect(sampleRect);
+    const backdrop=dark.getImage().ops;
+    const behind={...timeline,rect:sampleRect,curve:[{x:100,y:120,move:true},{x:220,y:120,move:false}]};
+    assert.notDeepEqual(cardCenterPixel([...backdrop,behind,birthdayCard]),cardCenterPixel([...backdrop,birthdayCard]),
+      'The thermal curve contributes visible color under the birthday fill');
     assert.equal(birthdays[0].rect.y,birthdays[1].rect.y,'Both days reserve the same fifth row for birthdays');
     assert(birthdays.every(({rect})=>rect.height*height/model.height>=15),
       'The fifth row stays at least 15 pt high with a crowded agenda');

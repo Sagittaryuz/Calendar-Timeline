@@ -127,9 +127,9 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.save();ctx.beginPath();
       rainbowRoundedPath(ctx,r.x,r.y,r.width,r.height,Math.min(11,r.width/2,r.height/2));
       const gradient=ctx.createLinearGradient?.(0,r.y,0,r.y+r.height);
-      gradient?.addColorStop(0,'#4B414F');
-      gradient?.addColorStop(1,'#342D3D');
-      ctx.fillStyle=gradient??'#403648';ctx.fill();
+      gradient?.addColorStop(0,new Color('#4B414F',op.opacity).css());
+      gradient?.addColorStop(1,new Color('#342D3D',op.opacity).css());
+      ctx.fillStyle=gradient??new Color('#403648',op.opacity).css();ctx.fill();
       ctx.strokeStyle='rgba(255,255,255,0.13)';ctx.lineWidth=1;ctx.stroke();
       ctx.restore();
     }

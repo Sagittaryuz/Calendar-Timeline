@@ -209,6 +209,7 @@ const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
+const MEDIUM_EVENT_CARD_OPACITY = .96;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const displayHeight = options.displaySize?.height;
 const mediumForecastLayout = options.displaySize?.family === 'systemMedium';
@@ -12788,7 +12789,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
     if (width <= 0) continue;
     const rect = new Rect(left, y, width, height);
     if(phase!=="content"){
-      if(mediumForecastLayout)ctx.op('mediumBirthdaySurface',{rect,role:'birthday-chart'});
+      if(mediumForecastLayout)ctx.op('mediumBirthdaySurface',{rect,role:'birthday-chart',opacity:MEDIUM_EVENT_CARD_OPACITY});
       else ctx.drawRainbowFrame(rect,Math.min(scaleVertical(7),height/2,width/2),
         Math.min(scaleVertical(3),width/4),"birthday-chart");
     }
@@ -12838,7 +12839,7 @@ function drawTimelineBar(ctx, rect, color, item) {
   const surface=timelineChartSurface(source,running?0.56:0.49);
   if (mediumForecastLayout) {
     const tint=interpolateHexColor("#252936",source,running ? .42 : .30);
-    ctx.drawTranslucentChart(rect,radius*1.7,[{fill:new Color(tint,.96),count:1}],true);
+    ctx.drawTranslucentChart(rect,radius*1.7,[{fill:new Color(tint,MEDIUM_EVENT_CARD_OPACITY),count:1}],true);
   }
   else fillRoundedRect(ctx,rect,radius,new Color(surface));
   // Keep the calendar identity in a narrow accent instead of coloring the whole row.
