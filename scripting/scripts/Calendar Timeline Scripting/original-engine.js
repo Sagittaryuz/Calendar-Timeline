@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.02";
+const WIDGET_BUILD_VERSION = "2026.12.19.03";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -12658,7 +12658,7 @@ function drawTimelineHourGuides(ctx, guides) {
   const frame = timelineGlassGeometry();
   if (!frame) return;
   const frameBottom = frame.bottom - CANVAS.timelineTop;
-  const width = 1.2;
+  const width = 2.4;
   for (const [x, anchors] of guides) {
     const {start} = anchors[0];
     const exactHour = start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0;

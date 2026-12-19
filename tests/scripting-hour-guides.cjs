@@ -10,7 +10,7 @@ const item = (kind, identifier, start, end, extra = {}) => ({
 });
 const close = (a, b) => Math.abs(a - b) < 1e-6;
 const guides = model => flatten(model.image)
-  .filter(op => op.type === 'fillRect' && op.state.fill?.alpha === .24 && op.rect.width === 1.2);
+  .filter(op => op.type === 'fillRect' && op.state.fill?.alpha === .24 && op.rect.width === 2.4);
 const axis = (model, date) => (+date - model.windowStart) /
   (model.windowEnd - model.windowStart) * model.hourLegend.width;
 const checkDates = (model, dates) => {
@@ -19,7 +19,7 @@ const checkDates = (model, dates) => {
   for (const date of dates) {
     const line = lines.filter(({rect}) => close(rect.x + rect.width / 2, axis(model, date))).at(-1);
     assert(line, 'Guide uses the exact minute on the hour axis: ' + date);
-    assert(line.rect.width <= 1.2 && line.rect.height > 0);
+    assert(line.rect.width === 2.4 && line.rect.height > 0);
     const base = model.timelineTop + line.rect.y + line.rect.height;
     assert(Math.abs(base - model.hourLegend.y) < 30, 'Guide ends just above the hour ruler: '+JSON.stringify({base,h:model.height,legend:model.hourLegend,top:model.timelineTop}));
   }

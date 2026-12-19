@@ -1,3 +1,7 @@
+## Scripting 0.3.250 — guias de horário mais grossas
+
+As linhas passam de 1,2 para 2,4 unidades do desenho. Cor, transparência e alinhamento à régua foram preservados.
+
 ## Scripting 0.3.249 — linhas com a cor dos cartões
 
 As guias verticais usam a mesma cor do acento do evento ou do marcador do lembrete, mantendo a transparência e a espessura. Itens no mesmo minuto compartilham um eixo, sem sobrepor a tinta.
