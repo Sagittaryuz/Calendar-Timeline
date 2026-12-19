@@ -1,3 +1,7 @@
+## Scripting 0.3.251 — guia vertical mais visível
+
+Somente a espessura da guia vertical de eventos e lembretes foi aumentada, de 2,4 para 5,4 unidades do desenho. As cores, a opacidade e a posição continuam iguais.
+
 ## Scripting 0.3.250 — guias de horário mais grossas
 
 As linhas passam de 1,2 para 2,4 unidades do desenho. Cor, transparência e alinhamento à régua foram preservados.
