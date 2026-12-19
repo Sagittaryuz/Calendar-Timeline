@@ -1,6 +1,5 @@
 import { Widget, Text } from 'scripting'
 import { loadModel } from './model'
-import { syncOnRefresh } from './bridge-auto'
 import { TimelineView } from './timeline-view'
 import { VERSION, failureDetails, resetCanvasDiagnostics } from './diagnostics'
 
@@ -14,7 +13,7 @@ async function main(){
     resetCanvasDiagnostics()
     try{Storage.set('widget-diagnostic',{version:VERSION,phase:'loading-model',at:Date.now()})}catch{}
     const {width,height}=Widget.displaySize
-    const [model]=await Promise.all([loadModel({background:true,displaySize:{width,height,family}}),syncOnRefresh('widget',6000)])
+    const model=await loadModel({background:true,displaySize:{width,height,family}})
     try{Storage.set('widget-diagnostic',{version:VERSION,phase:'present-requested',at:Date.now()})}catch{}
     Widget.present(<TimelineView model={model} width={width} height={height} extraLarge={family==='systemExtraLarge'}/>,
       {policy:'after',date:new Date((Math.floor(Date.now()/60000)+1)*60000)})

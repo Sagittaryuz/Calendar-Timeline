@@ -1,4 +1,10 @@
-# Estado atual: Scripting 0.2.12 / serviço 0.2.0
+# Ponte privada desativada
+
+O Calendar Timeline Scripting 0.3.246 usa a agenda local do iPhone. Atualize o projeto existente no Scripting. Se também tiver o projeto separado Calendar Timeline Bridge, a versão 0.1.2 desativa seu app e seu Atalho. Versões anteriores podem manter a integração até serem atualizadas.
+
+## Histórico da ponte privada
+
+### Scripting 0.2.12 / serviço 0.2.0
 
 A seção 0.2.12 ao final define o escopo atual de leitura real. As seções anteriores documentam o piloto e não descrevem os limites atuais de consulta.
 

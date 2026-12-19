@@ -1,3 +1,7 @@
+## Scripting 0.3.246 — agenda local no iPhone
+
+A ponte privada com o ChatGPT foi retirada da abertura do app, do widget, dos toques e dos Atalhos. Os quadros continuam consultando os lembretes localmente, inclusive os concluídos. O projeto legado Calendar Timeline Bridge foi desativado na versão 0.1.2.
+
 ## Scripting 0.3.245 — histórico na agenda semanal
 
 Os quadros semanais incluem os eventos que já passaram e os lembretes concluídos. Os lembretes ficam na data agendada ou, quando não têm agendamento, no dia da conclusão. A leitura adicional é local, e as ocorrências repetidas entram na contagem uma vez.

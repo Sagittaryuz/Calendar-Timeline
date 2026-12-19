@@ -2,9 +2,6 @@ import { Navigation, NavigationStack, ScrollView, VStack, Text, Script, Widget, 
 import { refreshFromWidget } from './widget-refresh'
 import { loadModel } from './model'
 import { VERSION, failureDetails } from './diagnostics'
-import { RemindersBridge } from './bridge-panel'
-import { ReminderInventory } from './reminder-inventory-panel'
-import { syncOnRefresh } from './bridge-auto'
 
 async function main(){
   try{
@@ -12,7 +9,7 @@ async function main(){
       await refreshFromWidget({
         today:new Date(),target:Script.queryParameters.target,
         budgetMS:2300,
-        prepare:(isCurrent:()=>boolean)=>Promise.all([loadModel({background:true,prepareOnly:true,shouldPersist:isCurrent}),syncOnRefresh('widget-touch',2100)]),
+        prepare:(isCurrent:()=>boolean)=>loadModel({background:true,prepareOnly:true,shouldPersist:isCurrent}),
         reload:()=>Widget.reloadAll(),open:(url:string)=>Safari.openURL(url),
         failed:()=>Storage.set('widget-tap-diagnostic',{at:Date.now(),state:'refresh-failed-or-timeout'})
       })
@@ -44,9 +41,7 @@ function Screen(){
   },[])
   return <NavigationStack><ScrollView><VStack spacing={12} padding={16} navigationTitle="Calendar Timeline">
       <Text>{error||(!model?'Consultando agenda e preparando os dados…':'Dados locais preparados.')}</Text>
-      <Text>O calendário continua local no widget e usa a integração oficial no ChatGPT. Só os Lembretes são compartilhados pela ponte privada quando ativada.</Text>
-      <RemindersBridge/>
-      <ReminderInventory/>
+      <Text>O widget consulta o Calendário e os Lembretes no próprio iPhone.</Text>
       <Text>Versão de teste para Scripting · {VERSION}</Text>
       <Text>Preparação local: {Storage.get<any>('render-diagnostic')?.elapsedMS??'—'} ms. Isso não mede o desenho final na Tela de Início.</Text>
       <Text>Motor original: {model?.version??'—'}. Dia: {model?.focusDate??'—'}.</Text>
