@@ -974,7 +974,9 @@ async function loadLiveWindow() {
       if(!day||day<titleScheduleStart||day>=titleScheduleEnd)return [];
       const untimed=!occurrence.dueDateIncludesTime;
       return [{kind:'reminder',start:+(untimed?day:occurrence.dueDate),untimed,
-        occurrenceKey:reminderOccurrenceKey(occurrence)}];
+        occurrenceKey:reminderOccurrenceKey(occurrence),
+        ...mediumReminderCategory({title:occurrence.title,calendarTitle:occurrence.calendar?.title,
+          color:safeCalendarColor(occurrence.calendar,SETTINGS.fallbackReminderColor)})}];
     };
     const weekAgenda = mediumForecastLayout ? [
       ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color})),
@@ -3334,7 +3336,16 @@ function isFinancialReminder(item) {
   return /\b(?:boletos?|faturas?|pagar|pagamentos?|pgdas|issqn)\b/.test(normalizeSearchText(item.title)) || /\bDAS\b/.test(item.title ?? "");
 }
 
-// Presentation only: no record, due date, recurrence, or completion is changed.
+function mediumKnownReminderColors() { return {financeiro:"#FF9500",academia:"#B6EE96"}; }
+function mediumReminderCategory(item) {
+  const sourceIsAcademia=/\bacademia\b/.test(normalizeSearchText(item.calendarTitle ?? ""));
+  const category=isFinancialReminder(item)?"financeiro":
+    (sourceIsAcademia||/\bacademia\b/.test(normalizeSearchText(item.title ?? "")))?"academia":null;
+  return {category, color:category==="academia"&&sourceIsAcademia&&/^#[0-9a-f]{6}$/i.test(item.color)
+    ?item.color:mediumKnownReminderColors()[category], sourceIsAcademia};
+}
+
+ // Presentation only: no record, due date, recurrence, or completion is changed.
 function groupReminderCharts(items) {
   const buckets=new Map(), groupAt=new Map(), replaced=new Set();
   for (const [index,item] of items.entries()) {
@@ -3344,10 +3355,8 @@ function groupReminderCharts(items) {
        (!item.sourceIsAllDay && !item.isOverdue) ||
        !(item.start instanceof Date) || !(item.end instanceof Date) ||
        !(item.start < windowEnd && item.end > windowStart)) continue;
-    const text=normalizeSearchText(item.title ?? "");
     const list=normalizeSearchText(item.calendarTitle ?? "");
-    let category=isFinancialReminder(item)?"financeiro":
-      /\bacademia\b/.test(text+" "+list)?"academia":null;
+    let {category}=mediumReminderCategory(item);
     let explicitLabel=null;
     if(!category && list.trim() && !/^(?:lembretes|reminders|pessoal|entrada|inbox)$/.test(list.trim())){
       // Group other named lists without leaking their names in widget links.
@@ -3367,7 +3376,9 @@ function groupReminderCharts(items) {
     if(entries.length<2)continue;
     const academic=category==="academia",label=explicitLabel??(academic?"Academia":"Financeiro");
     const title=academic?"Academia · FVS e PPC":label;
-    const color=explicitLabel?entries[0].item.color:academic?(entries.find(({item})=>/academia/.test(normalizeSearchText(item.calendarTitle ?? "")))?.item.color ?? entries[0].item.color):"#FF9500";
+    const color=explicitLabel?entries[0].item.color:
+      (entries.map(({item})=>mediumReminderCategory(item)).find(item=>item.sourceIsAcademia)?.color ??
+        mediumKnownReminderColors()[category]);
     const details=entries.map(({item})=>({
       title:item.title,
       list:item.calendarTitle,
@@ -5171,7 +5182,7 @@ function mediumAgendaFromItems(items) {
         start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
     }
     if (item.kind==='reminder' && !item.isOverdue) {
-      return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay}];
+      return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay,...mediumReminderCategory(item)}];
     }
     return [];
   });
@@ -5181,19 +5192,29 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, showSingleCount
   const widthOf=count=>size*(1+(count>1||showSingleCount ? .55+.9*String(count).length : 0));
   let occupied=groups.reduce((width,group)=>width+widthOf(group.count)+gap,-gap);
   while(groups.length>1 && occupied>right-left){
-    const last=groups.pop(), preceding=groups.at(-1);
+    let second=groups.length-1, first=-1;
+    for(;second>0;second--){
+      for(first=second-1;first>=0;first--)if(groups[first].category===groups[second].category)break;
+      if(first>=0)break;
+    }
+    if(first<0)break;
+    const [last]=groups.splice(second,1), preceding=groups[first];
     occupied-=widthOf(last.count)+widthOf(preceding.count)+gap;
     preceding.count+=last.count;
     preceding.untimed=preceding.untimed&&last.untimed;
     occupied+=widthOf(preceding.count);
   }
+  // Keep distinct categories visible instead of changing the color of one.
+  const scale=occupied>0?Math.min(1,(right-left)/occupied):1;
+  const fittedSize=size*scale,fittedGap=gap*scale;
+  occupied*=scale;
   let cursor=left;
   return groups.map(group=>{
-    const width=widthOf(group.count);
-    const edge=Math.max(cursor,Math.min(right-occupied,group.x+size/2-width));
-    cursor=edge+width+gap;
-    occupied-=width+gap;
-    return {...group,x:edge+width-size/2,y,left:edge};
+    const width=widthOf(group.count)*scale;
+    const edge=Math.max(cursor,Math.min(right-occupied,group.x+fittedSize/2-width));
+    cursor=edge+width+fittedGap;
+    occupied-=width+fittedGap;
+    return {...group,x:edge+width-fittedSize/2,y,left:edge,...(scale<1?{size:fittedSize}:{})};
   });
 }
 
@@ -5226,15 +5247,21 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
       allDayEvents.push({left:left+inset+i*slotWidth+slotInset,
         right:left+inset+(i+1)*slotWidth-slotInset,y:allDayY,colors:[item.color]});
     }
+    const dayReminders=source.filter(item=>item.kind==='reminder'&&item.start>=start&&item.start<end);
+    const palette=mediumKnownReminderColors();
+    const academyList=dayReminders.find(item=>item.category==='academia'&&item.sourceIsAcademia);
+    if(academyList?.color)palette.academia=academyList.color;
     const groups=new Map();
-    for (const item of source) {
-      if (item.kind!=='reminder'||item.start<start||item.start>=end) continue;
-      const key=item.untimed?'untimed':item.start;
-      groups.set(key,(groups.get(key)??0)+1);
+    for (const item of dayReminders) {
+      const category=item.category==='financeiro'||item.category==='academia'?item.category:null;
+      const key=(item.untimed?'untimed':item.start)+':'+(category??'general');
+      if(!groups.has(key))groups.set(key,{x:item.untimed?right-inset-markerSize/2:xAt(item.start),
+        count:0,untimed:!!item.untimed,category,color:palette[category]});
+      groups.get(key).count++;
     }
-    const timed=[...groups.keys()].filter(key=>key!=='untimed').sort((a,b)=>a-b)
-      .map(time=>({x:xAt(time),count:groups.get(time),untimed:false}));
-    if(groups.has('untimed'))timed.push({x:right-inset-markerSize/2,count:groups.get('untimed'),untimed:true});
+    const order={financeiro:0,academia:1};
+    const timed=[...groups.values()].sort((a,b)=>Number(a.untimed)-Number(b.untimed)||
+      a.x-b.x||(order[a.category]??2)-(order[b.category]??2));
     reminders.push(...fitMediumWeekMarkers(timed,left+inset,right-inset,remindersY,markerSize,gap,true));
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;

@@ -1,3 +1,7 @@
+## Scripting 0.3.254 — cores dos lembretes nos quadros semanais
+
+Os quadros 4×2 mostram números e bolinhas separados para Financeiro e Academia, lado a lado quando dividem a mesma posição, com as cores da timeline. Eventos, clima e registros da Apple são preservados.
+
 ## Scripting 0.3.253 — grupos de lembretes locais
 
 A timeline 4×2 agrupa duas ou mais pendências sem horário do mesmo dia em Academia, Financeiro (inclui DAS/PGDAS) ou pela respectiva lista nomeada. O toque no resumo abre os itens originais consultados no iPhone, com atalho para o Calendário Apple. Lembretes com horário continuam separados no minuto certo; atrasados mantêm a data original nos detalhes. Contagens semanais, eventos e clima não mudam. Nenhuma lista, nota, data, recorrência ou conclusão é gravada; não é usada a antiga ponte com o ChatGPT.

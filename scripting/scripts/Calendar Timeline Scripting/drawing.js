@@ -634,14 +634,13 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     ctx.restore();
     bounds.push({x:left,y:top,width,height:barHeight});
   }
-  ctx.font=canvasFont(new Font('AvenirNext-DemiBold',markerSize*1.4));
   ctx.textAlign='left';ctx.textBaseline='alphabetic';
-  const radius=markerSize/2, strokeWidth=markerSize*.19;
   for(const [markers,ink,ring] of [[reminders,'#B6EE96',true],[birthdays,'#EAA9E0',false]]){
-    const color=tint(ink);
-    for(const {x,y,count,untimed,left} of markers){
+    for(const {x,y,count,untimed,left,size=markerSize,color:categoryColor} of markers){
+      const color=tint(categoryColor??ink),radius=size/2,strokeWidth=size*.19;
+      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*1.4));
       ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-      ctx.fillStyle=!ring?color:tint(untimed?'rgba(23,27,33,0.93)':'#41643B');ctx.fill();
+      ctx.fillStyle=!ring?color:tint(untimed?'rgba(23,27,33,0.93)':categoryColor?'#252B27':'#41643B');ctx.fill();
       if(ring){
         ctx.setLineDash?.(untimed?[2,1.25]:[]);
         ctx.beginPath();ctx.arc(x,y,radius-strokeWidth/2,0,Math.PI*2);
@@ -650,12 +649,12 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
       }
       if(ring||count>1){
         const text=String(count),metrics=ctx.measureText(text);
-        const rise=metrics.actualBoundingBoxAscent??markerSize,drop=metrics.actualBoundingBoxDescent??0;
+        const rise=metrics.actualBoundingBoxAscent??size,drop=metrics.actualBoundingBoxDescent??0;
         const inkRight=metrics.actualBoundingBoxRight??metrics.width;
         const inkWidth=(metrics.actualBoundingBoxLeft??0)+inkRight;
-        const scaleY=markerSize/(rise+drop||markerSize);
-        const right=x-radius-markerSize*.5;
-        const scaleX=Math.min(scaleY,(right-left)/(inkWidth||markerSize));
+        const scaleY=size/(rise+drop||size);
+        const right=x-radius-size*.5;
+        const scaleX=Math.min(scaleY,(right-left)/(inkWidth||size));
         ctx.save();
         ctx.translate(right,y);ctx.scale(scaleX,scaleY);
         ctx.lineJoin='round';ctx.lineWidth=1.5;
@@ -664,7 +663,7 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
         ctx.fillStyle=color;ctx.fillText(text,-inkRight,(rise-drop)/2);
         ctx.restore();
       }
-      bounds.push({x:left,y:y-radius,width:x+radius-left,height:markerSize});
+      bounds.push({x:left,y:y-radius,width:x+radius-left,height:size});
     }
   }
   return bounds;
