@@ -1,3 +1,7 @@
+## Scripting 0.3.257 — fundo azul de sábado
+
+O quadro e o trecho de sábado na timeline do 4×2 usam o azul da cápsula com 28% de opacidade. A faixa da timeline termina antes da régua de horas.
+
 ## Scripting 0.3.256 — alinhamento dos contadores semanais
 
 Nos quadros do 4×2, o contador fica à esquerda e centralizado na altura da bolinha correspondente.

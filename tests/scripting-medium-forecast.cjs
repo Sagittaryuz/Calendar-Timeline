@@ -200,8 +200,9 @@ async function main() {
         assertWeekendLabelColor(today,ctx);
         if(day===19){
           const {x,y,width}=today.rect;
-          const [red,,blue,alpha]=ctx.getImageData(Math.floor(x+width/2),Math.floor(y+4),1,1).data;
-          assert(blue>red+60&&alpha>220&&alpha<255,'The selected Saturday capsule has a translucent blue fill');
+          const [red,green,blue,alpha]=ctx.getImageData(Math.floor(x+width/2),Math.floor(y+4),1,1).data;
+          assert([red,green,blue].every((channel,i)=>Math.abs(channel-[30,69,118][i])<=2));
+          assert(alpha>220&&alpha<255,'The selected Saturday capsule has a translucent blue fill');
         }
       }
       if(day===19){
@@ -210,6 +211,12 @@ async function main() {
           const bands=weekend.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y>panel.rect.y);
           const [saturday,sunday]=bands;
           assert.equal(bands.length,2);
+          const saturdayTile=weekend.image.ops.find(op=>op.type==='weekendBand'&&
+            op.rect.y===panel.rect.y&&op.color.hex==='1E4576');
+          assert(saturdayTile,'The Saturday tile uses the blue of the Saturday capsule');
+          assert.deepEqual(saturday.color,saturdayTile.color,'Saturday has the same tint in both panels');
+          assert.equal(sunday.color.hex,'F7114E');
+          assert.equal(sunday.color.alpha,.09);
           assert.equal(saturday.rect.x,panel.rect.x);
           assert(Math.abs(sunday.rect.x+sunday.rect.width-panel.rect.x-panel.rect.width)<1e-6);
           const rulerMarks=weekend.image.ops.filter(op=>op.type==='fillRect'&&
@@ -362,9 +369,9 @@ async function main() {
     const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
     const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y<bottom);
-    assert.deepEqual(weekendFills.map(op=>op.color.hex),['F7114E','38E7E4']);
+    assert.deepEqual(weekendFills.map(op=>op.color.hex),['F7114E','1E4576']);
     for(const [index,op] of weekendFills.entries()){
-      assert.equal(op.color.alpha,.09);
+      assert.equal(op.color.alpha,index===0?.09:.28);
       assert.equal(op.rect.y,weekly.rect.y,'Weekend color starts at the weather graph');
       assert(Math.abs(op.rect.y+op.rect.height-bottom)<1e-7);
       const innerEdge=index===0?op.rect.x+op.rect.width:op.rect.x;

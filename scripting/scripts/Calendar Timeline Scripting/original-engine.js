@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.08";
+const WIDGET_BUILD_VERSION = "2026.12.19.09";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -405,6 +405,7 @@ function drawTightTitleText(ctx, text, x, y, size) {
 
 const SUNDAY_COLOR = "#F7114E";
 const SATURDAY_COLOR = "#38E7E4";
+const SATURDAY_CAPSULE_BLUE = "#1E4576";
 
 const TITLE_CARD_COUNT = 7;
 // Weather retains eight prior days; the header itself holds one fixed civil week.
@@ -4583,7 +4584,9 @@ function timelineBackgroundColorForDate(date, holidayDates = loadResult.holidayD
 function weekendBandTint(day) {
   const weekday=day.getDay();
   if(weekday===0)return new Color(SUNDAY_COLOR,0.09);
-  if(weekday===6)return new Color(SATURDAY_COLOR,0.09);
+  if(weekday===6)return mediumForecastLayout
+    ? new Color(SATURDAY_CAPSULE_BLUE,0.28)
+    : new Color(SATURDAY_COLOR,0.09);
   return null;
 }
 
@@ -5007,6 +5010,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     ctx.op('weekdayCapsule',{
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
       title,font,weekday,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
+      fillColor:today&&weekday===6 ? new Color(SATURDAY_CAPSULE_BLUE,0.9) : null,
     });
   }
   const weeklyOps=ctx.ops.slice(firstWeeklyOp);
