@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.05";
+const WIDGET_BUILD_VERSION = "2026.12.19.06";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -585,7 +585,8 @@ const weatherChartInset = 32;
 automaticHolidayDates.forEach((key) => loadResult.holidayDates.add(key));
 const preparedItems = prepareTimelineItems(loadResult.items, now);
 const timelineRowCounts = prepareTimelineRowCounts();
-const selectedItems = chooseItems(preparedItems, now, SETTINGS.maxItems, timelineRowCounts);
+const reminderLayout = groupReminderCharts(preparedItems);
+const selectedItems = chooseItems(reminderLayout.items, now, SETTINGS.maxItems, timelineRowCounts);
 options.onPhase?.("preparação do desenho");
 const renderedChartRects = [];
 let sharedBackdropActive = false;
@@ -612,6 +613,7 @@ const touchSplitY=Math.max(0,Math.min(CANVAS.height,solarStripeCenterY));
 return {temporal:{rolling:rollingToday,focusDay:dateKey(focusDay),midnightX:timeToX(addDays(startOfDay(windowStart),1)),rightBridge:currentDayRollingBridge()},touchSplit:{y:touchSplitY,source:'solar-line',charts:renderedChartRects},hourLegend:{x:CANVAS.plotLeft,y:legendY,width:timelineWidth(),height:Math.min(legendHeight,CANVAS.height-legendY)},
   thermalBand:{x:CANVAS.plotLeft,y:thermalY,width:timelineWidth(),height:CANVAS.timelineTop+thermalBandBottomY()-thermalY},
   panel:{day:dateKey(windowStart),...titleScheduleCountsForDay(windowStart),freshness:loadResult.freshness,rows:selectedItems.slice(0,6).map(item=>({kind:item.kind,title:String(item.title??'').slice(0,120),time:item.isAllDay?'Dia todo':`${String(item.start.getHours()).padStart(2,'0')}:${String(item.start.getMinutes()).padStart(2,'0')}`}))},
+  reminderGroups:reminderLayout.groups,
   image: widget.backgroundImage, header, headerWindow:titleWindowGeometry(), width: CANVAS.width, height: CANVAS.height,
   version: WIDGET_BUILD_VERSION, focusDate: dateKey(windowStart), windowStart:windowStart.getTime(), windowEnd:windowEnd.getTime(),
   selectedDayIsToday:dateKey(windowStart)===dateKey(now), timelineBackground:timelineBackgroundColorForDate(windowStart),
@@ -1008,6 +1010,7 @@ async function loadLiveWindow() {
           kind: "reminder",
           title: cleanTitle(reminder.title, "Lembrete"),
           calendarTitle: reminder.calendar?.title ?? "Lembretes",
+          calendarIdentifier: reminder.calendar?.identifier,
           // Mesmo quando a origem é "dia inteiro", o chart possui agora um
           // intervalo horário definido e não deve sobreviver ao próprio fim.
           isAllDay: false,
@@ -1052,6 +1055,7 @@ async function loadLiveWindow() {
         kind: "reminder",
         title: cleanTitle(reminder.title, "Lembrete"),
         calendarTitle: reminder.calendar?.title ?? "Lembretes",
+          calendarIdentifier: reminder.calendar?.identifier,
         // No dia seguinte, um lembrete ainda pendente reaparece como
         // atrasado no intervalo do dia, sem prolongar o chart anterior.
         start: todayStart,
@@ -3325,8 +3329,66 @@ function timelineRowCountForItem(item) {
 }
 
 function isFinancialReminder(item) {
-  if (normalizeSearchText(item.calendarTitle ?? "").trim() === "boletos") return true;
-  return /\b(?:boletos?|faturas?|pagar|pagamentos?)\b/.test(normalizeSearchText(item.title));
+  const list=normalizeSearchText(item.calendarTitle ?? "");
+  if (/\b(?:boletos?|financeir[oa]s?|tributos?)\b/.test(list)) return true;
+  return /\b(?:boletos?|faturas?|pagar|pagamentos?|pgdas|issqn)\b/.test(normalizeSearchText(item.title)) || /\bDAS\b/.test(item.title ?? "");
+}
+
+// Presentation only: no record, due date, recurrence, or completion is changed.
+function groupReminderCharts(items) {
+  const buckets=new Map(), groupAt=new Map(), replaced=new Set();
+  for (const [index,item] of items.entries()) {
+    // Keep future timed reminders at their exact minute. Overdue reminders
+    // already use an all-day display copy, with the original date below.
+    if(item.kind!=="reminder" || item.isCompleted===true ||
+       (!item.sourceIsAllDay && !item.isOverdue) ||
+       !(item.start instanceof Date) || !(item.end instanceof Date) ||
+       !(item.start < windowEnd && item.end > windowStart)) continue;
+    const text=normalizeSearchText(item.title ?? "");
+    const list=normalizeSearchText(item.calendarTitle ?? "");
+    let category=isFinancialReminder(item)?"financeiro":
+      /\bacademia\b/.test(text+" "+list)?"academia":null;
+    let explicitLabel=null;
+    if(!category && list.trim() && !/^(?:lembretes|reminders|pessoal|entrada|inbox)$/.test(list.trim())){
+      // Group other named lists without leaking their names in widget links.
+      const listIdentity=String(item.calendarIdentifier||item.calendarTitle);
+      let hash=2166136261;
+      for(const c of listIdentity)hash=Math.imul(hash^c.codePointAt(0),16777619);
+      category="lista-"+(hash>>>0).toString(16);
+      explicitLabel=item.calendarTitle;
+    }
+    if(!category)continue;
+    const day=dateKey(item.start),key=category+":"+day;
+    if(!buckets.has(key))buckets.set(key,{category,day,key,entries:[],explicitLabel});
+    buckets.get(key).entries.push({item,index});
+  }
+  const groups=[];
+  for(const {category,day,key,entries,explicitLabel} of buckets.values()){
+    if(entries.length<2)continue;
+    const academic=category==="academia",label=explicitLabel??(academic?"Academia":"Financeiro");
+    const title=academic?"Academia · FVS e PPC":label;
+    const color=explicitLabel?entries[0].item.color:academic?(entries.find(({item})=>/academia/.test(normalizeSearchText(item.calendarTitle ?? "")))?.item.color ?? entries[0].item.color):"#FF9500";
+    const details=entries.map(({item})=>({
+      title:item.title,
+      list:item.calendarTitle,
+      overdue:item.isOverdue===true,
+      dueDay:item.isOverdue&&Number.isFinite(item.overflowScheduledAt)
+        ?dateKey(new Date(item.overflowScheduledAt)):day
+    }));
+    const first=entries[0], keepsCarryover=entries.some(({item})=>item.isPendingDayCarryover===true);
+    const summary={...first.item,identifier:"local-reminder-group:"+key,
+      title:Array.from(label).slice(0,Math.max(8,20-String(entries.length).length)).join("")+" · "+entries.length,color,priority:0,
+      start:new Date(Math.min(...entries.map(({item})=>+item.start))),
+      end:new Date(Math.max(...entries.map(({item})=>+item.end))),
+      sourceIsAllDay:true,isOverdue:entries.every(({item})=>item.isOverdue===true),
+      isPendingDayCarryover:keepsCarryover,reminderGroup:key};
+    if(keepsCarryover)summary.pendingDayCarryoverOriginalEnd=+addDays(startOfDay(summary.start),1);
+    else delete summary.pendingDayCarryoverOriginalEnd;
+    groupAt.set(first.index,summary);
+    for(const {index} of entries)replaced.add(index);
+    groups.push({key,category,day,title,color,items:details});
+  }
+  return {groups,items:items.flatMap((item,index)=>groupAt.has(index)?[groupAt.get(index)]:replaced.has(index)?[]:[item])};
 }
 
 function chooseItems(items, _referenceDate, limit, rowCounts = null) {
@@ -12724,7 +12786,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
     const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
     const hitLeft = anchorMarker ? Math.min(left, scheduledX - fontSize / 2) : left;
     if(hitRight>left)recordTimelineChartRect(new Rect(hitLeft,barY,hitRight-hitLeft,barHeight),
-      mediumForecastLayout?Math.max(0,(barHeight-fontSize)/2):0);
+      mediumForecastLayout?Math.max(0,(barHeight-fontSize)/2):0,item.reminderGroup);
     return;
   }
 
@@ -12884,14 +12946,14 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
   }
 }
 
-function recordTimelineChartRect(rect,textInset=0) {
+function recordTimelineChartRect(rect,textInset=0,reminderGroup) {
   // Record the final painted bars, including overflow and cross-day segments.
   // Timelines use local panel coordinates; touch targets use root coordinates.
   const visible=timelineVisibleContentBounds(rect.y,rect.height,0);
   const x0=Math.max(0,visible.left,rect.x),x1=Math.min(timelineWidth(),visible.right,rect.x+rect.width);
   const y0=Math.max(0,rect.y),y1=Math.min(timelineHeight(),rect.y+rect.height);
   if(x1>x0&&y1>y0)renderedChartRects.push({x:CANVAS.plotLeft+x0,y:CANVAS.timelineTop+y0,width:x1-x0,height:y1-y0,
-    ...(textInset?{textInset}:{})});
+    ...(textInset?{textInset}:{}),...(reminderGroup?{reminderGroup}:{})});
 }
 
 function timelineChartAccentColor(color) {
