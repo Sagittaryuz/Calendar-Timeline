@@ -1,5 +1,5 @@
-import { Navigation, NavigationStack, Link, ScrollView, VStack, Text, Script, Widget, useEffect, useState } from 'scripting'
-import { calendarTodayURL, refreshFromWidget } from './widget-refresh'
+import { Navigation, NavigationStack, ScrollView, VStack, Text, Script, Widget, useEffect, useState } from 'scripting'
+import { refreshFromWidget } from './widget-refresh'
 import { loadModel } from './model'
 import { VERSION, failureDetails } from './diagnostics'
 
@@ -15,8 +15,7 @@ async function main(){
       })
       return
     }
-    const group=String(Script.queryParameters.reminderGroup??'')
-    await Navigation.present(/^(academia|financeiro|lista-[0-9a-f]{1,8}):\d{4}-\d{2}-\d{2}$/.test(group)?<ReminderGroupScreen group={group}/>:<Screen/>)
+    await Navigation.present(<Screen/>)
   }catch(error){
     const detail=failureDetails(error)
     await Navigation.present(<NavigationStack><ScrollView><VStack spacing={12} padding={16} navigationTitle="Diagnóstico Calendar Timeline">
@@ -26,36 +25,6 @@ async function main(){
     </VStack></ScrollView></NavigationStack>)
   }
   finally{Script.exit()}
-}
-function ReminderGroupScreen({group}:{group:string}){
-  const [data,setData]=useState<any>(null),[error,setError]=useState('')
-  const [category,day]=group.split(':'), title=category==='academia'?'Academia · FVS e PPC':category==='financeiro'?'Financeiro':'Lembretes'
-  const [year,month,date]=day.split('-').map(Number)
-  const targetDate=new Date(year,month-1,date,12)
-  useEffect(()=>{
-    let active=true
-    void (async()=>{
-      try{
-        const model=await loadModel({prepareOnly:true})
-        const current=model.reminderGroups.find((g:any)=>g.key===group)
-        const local=model.sourceStatus?.schedule?.reminder!==false
-        if(active)setData({current,local})
-      }catch(e){if(active)setError(failureDetails(e))}
-    })()
-    return ()=>{active=false}
-  },[group])
-  const items=data?.current?.items??[]
-  return <NavigationStack><ScrollView><VStack spacing={12} padding={16} navigationTitle={data?.current?.title??title}>
-    <Text>{error||(!data?'Consultando os Lembretes do iPhone…':
-      !data.local?'Não consegui confirmar o acesso para atualizar este grupo.':
-      !items.length?'Este grupo mudou. Confira a lista atual no app Lembretes.':
-      items.length+' pendências')}</Text>
-    {data?.local&&items.map((item:any,index:number)=><VStack key={index} spacing={3}>
-      <Text>{item.title}</Text>
-      <Text>{[item.list,item.overdue?'Atrasado desde '+item.dueDay.split('-').reverse().join('/'):''].filter(Boolean).join(' · ')}</Text>
-    </VStack>)}
-    <Link url={calendarTodayURL(targetDate)}><Text>Abrir no Calendário Apple</Text></Link>
-  </VStack></ScrollView></NavigationStack>
 }
 function Screen(){
   const [model,setModel]=useState<any>(null),[error,setError]=useState('')

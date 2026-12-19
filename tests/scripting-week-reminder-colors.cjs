@@ -69,7 +69,6 @@ function assertCenteredCounts({replay},week){
     assert(marks[0].x+(marks[0].size??week.agenda.markerSize)/2<marks[1].left);
     assert.equal(marks[0].y,marks[1].y);
     assert.deepEqual(marks.map(m=>Math.floor((m.x-left)/dayWidth)),[5,5,6]);
-    assert.deepEqual(model.reminderGroups.filter(g=>g.day==='2026-12-19').map(g=>g.color).sort(),[green,orange].sort());
     assertCenteredCounts(drawing,week);
   }
   const native=tasks.map(item=>({identifier:item.identifier,title:item.title,

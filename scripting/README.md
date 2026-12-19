@@ -1,3 +1,9 @@
+## Scripting 0.3.258 — divisórias semanais e lembretes individuais
+
+As divisórias do 4×2 começam na base das barras de chuva e descem até o fim do gráfico semanal, deixando a faixa dos nomes dos dias livre.
+
+A timeline mostra lembretes pelo título individual. Os lembretes além da capacidade diária entram em +N. O toque na área da agenda abre o Calendário, e os quadros semanais mantêm as contagens por categoria.
+
 ## Scripting 0.3.257 — fundo azul de sábado
 
 O quadro e o trecho de sábado na timeline do 4×2 usam o azul da cápsula com 28% de opacidade. A faixa da timeline termina antes da régua de horas.

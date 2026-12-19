@@ -366,7 +366,6 @@ async function main() {
     assert(capsules.every(({rect})=>rect.y+rect.height<=glass.rect.y),
       'The weekday and date fit in one row above the moving lens');
     const dividers=model.image.ops.find(op=>op.type==='mediumWeekDividers');
-    const top=capsules[0].rect.y-capsules[0].strokeWidth/2;
     const bottom=allSun[0].bands[0].bottom;
     const weekendFills=model.image.ops.filter(op=>op.type==='weekendBand'&&op.rect.y<bottom);
     assert.deepEqual(weekendFills.map(op=>op.color.hex),['F7114E','1E4576']);
@@ -397,7 +396,8 @@ async function main() {
     }
     assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
     assert.equal(dividers.centers.length,6);
-    assert.equal(dividers.rect.y,top+4);
+    assert.equal(dividers.rect.y,weekly.rect.y,'Day dividers start at the weekly rain baseline');
+    assert(weekly.bars.length>0&&weekly.bars.every(({y})=>y===dividers.rect.y));
     assert(Math.abs(dividers.rect.y+dividers.rect.height-bottom)<1e-7);
     assert(dividers.centers.every((x,index)=>Math.abs(x-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
     assert.equal(dividers.weekMask,glass.path);
@@ -408,12 +408,13 @@ async function main() {
       .filter((_,i)=>i%4===3);
     const totalAlpha=pixels=>pixels.reduce((sum,value)=>sum+value,0);
     const lensCenterY=glass.rect.y+glass.rect.height/2;
-    const thin=totalAlpha(alphaAcross(focusX,glass.rect.y-3));
+    for(const x of dividers.centers)
+      assert.equal(totalAlpha(alphaAcross(x,weekly.rect.y-2)),0,'No day divider in the weekday header');
     const focused=alphaAcross(focusX,lensCenterY);
-    assert(thin>0);
     assert(Math.max(...focused)>=145&&focused.filter(alpha=>alpha>=145).length>=4,
       'The divider has a wider, more opaque core inside the lens');
-    assert(Math.abs(totalAlpha(alphaAcross(dividers.centers[0],lensCenterY))-thin)<=2,
+    const thin=alphaAcross(dividers.centers[0],lensCenterY);
+    assert(totalAlpha(thin)>0&&Math.max(...thin)<=Math.ceil(dividers.color.alpha*255),
       'The other day dividers stay thin');
     const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
     assert(midnightRule&&midnightRule.rect.width>dividers.width);
