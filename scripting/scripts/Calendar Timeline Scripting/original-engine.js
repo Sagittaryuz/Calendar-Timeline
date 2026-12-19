@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.06";
+const WIDGET_BUILD_VERSION = "2026.12.19.07";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -208,7 +208,6 @@ const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
-const MEDIUM_TIMELINE_RAIN_HEIGHT = 25;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -4070,7 +4069,7 @@ async function renderWidget(items, loadError) {
   }else if(!mediumForecastLayout)drawWeekendChartBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
-  if (mediumForecastLayout && lowerClip) drawMediumTimelineWeather(lower,timeline.foreground,items);
+  const weather = mediumForecastLayout && lowerClip ? drawMediumTimelineWeather(lower,timeline.foreground,items) : null;
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
@@ -4082,6 +4081,7 @@ async function renderWidget(items, loadError) {
   }
   lower.drawImageInRect(timeline.base, timelineRect);
   lower.drawImageInRect(timeline.foreground, timelineRect);
+  if (weather?.bars.length) lower.op('mediumTimelineRain',{rect:weather.rect,bars:weather.bars});
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
   const timelineSize = new Size(timelineRect.width, timelineRect.height);
   if (!mediumForecastLayout) {
@@ -5006,14 +5006,14 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     const weekdayColor = weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
     ctx.op('weekdayCapsule',{
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
-      title,font,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
+      title,font,weekday,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
     });
   }
   const weeklyOps=ctx.ops.slice(firstWeeklyOp);
   const frame=weeklyOps.find(op=>op.type==='titleGlass');
   const todayCapsule=weeklyOps.find(op=>op.type==='weekdayCapsule'&&op.filled);
   if(frame&&todayCapsule){
-    // The lens rim crosses in front of the red capsule when they meet.
+    // The lens rim crosses in front of the selected capsule when they meet.
     ctx.ops.splice(ctx.ops.indexOf(todayCapsule),1);
     ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
   }
@@ -5124,7 +5124,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
     : marksForRange(display,xAt(from),xAt(to));
-  const rainHeight = weekly ? (bottom-top) * .31 : scaleVertical(MEDIUM_TIMELINE_RAIN_HEIGHT);
+  const rainHeight = (bottom-top) * (weekly ? .31 : .26);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
     const date = new Date(start);
@@ -5287,7 +5287,6 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
   const obstacles=mediumWeatherObstacles(foreground,items);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight,obstacles});
   if(graph.cloudBands.length)ctx.op('mediumTimelineClouds',{rect:graph.rect,bands:graph.cloudBands});
-  if (graph.bars.length) ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars});
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();
@@ -5304,6 +5303,7 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
     }
     ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles});
   }
+  return graph;
 }
 
 function mediumWeatherObstacles(foreground,items){
@@ -7825,10 +7825,7 @@ function mediumHourTickTopY() {
 function timelineChartTop() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
-    if (seam) {
-      // Keep an independent rain strip; refreshing precipitation must not move the rows.
-      return seam.top - CANVAS.timelineTop + scaleVertical(MEDIUM_TIMELINE_RAIN_HEIGHT) + chartToHoursGap();
-    }
+    if (seam) return seam.top - CANVAS.timelineTop + chartToHoursGap();
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
   const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();

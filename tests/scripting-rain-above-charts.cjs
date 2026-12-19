@@ -15,17 +15,20 @@ async function main(){
       hourlyWeather:{hours:wet?hours:hours.map(h=>({...h,rainMM:0})),daily:{}}
     }));
     const wet=await scene(true), dry=await scene(false);
-    const rain=flatten(wet.image).find(op=>op.type==='mediumTimelineRain');
+    const wetOps=flatten(wet.image);
+    const rain=wetOps.find(op=>op.type==='mediumTimelineRain');
     assert.equal(rain.bars.length,12,'Both rain hours stay on the same six-marks-per-hour grid');
     const card=wet.touchSplit.charts[0];
     assert(card?.height>0);
     const overlappingX=rain.bars.filter(b=>b.x>=card.x&&b.x<card.x+card.width);
-    assert(overlappingX.length>0,'Fixture exercises rain at the same hour as the card');
-    assert(Math.max(...rain.bars.map(b=>b.y+b.height))+2<=card.y,'Even heavy rain must end above the first card');
+    assert(overlappingX.some(b=>b.y<card.y+card.height&&b.y+b.height>card.y),
+      'Heavy rain reaches into the first card instead of reserving a separate row');
+    const chartLayer=wetOps.find(op=>op.type==='translucentChart');
+    assert(chartLayer&&wetOps.indexOf(chartLayer)<wetOps.indexOf(rain),'Rain is painted over the card');
     assert(rain.bars[0].height>rain.bars.at(-1).height,'Heavier rain still draws taller bars');
     assert.deepEqual(wet.touchSplit.charts,dry.touchSplit.charts,'Weather refresh does not move the cards');
     assert(!flatten(dry.image).some(op=>op.type==='mediumTimelineRain'),'No invented rain in dry hours');
   }
-  console.log('PASS: rain stays above cards at the same time on all three 4×2 sizes.');
+  console.log('PASS: rain overlaps the cards without moving them on all three 4×2 sizes.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

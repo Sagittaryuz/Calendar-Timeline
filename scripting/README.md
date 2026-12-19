@@ -1,3 +1,7 @@
+## Scripting 0.3.255 — chuva sobre os cartões e cápsula de sábado
+
+Na timeline 4×2, os cartões voltam à altura anterior. As barras de chuva de dez em dez minutos passam à frente dos cartões. Quando sábado é o dia atual, a cápsula tem fundo azul levemente translúcido.
+
 ## Scripting 0.3.254 — cores dos lembretes nos quadros semanais
 
 Os quadros 4×2 mostram números e bolinhas separados para Financeiro e Academia, lado a lado quando dividem a mesma posição, com as cores da timeline. Eventos, clima e registros da Apple são preservados.

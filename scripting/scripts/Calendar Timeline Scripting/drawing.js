@@ -359,7 +359,7 @@ function replayMaskedWeek(ctx,op,width,height){
   }
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekdayColor,strokeWidth}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth}){
   ctx.save();
   ctx.font=canvasFont(font);
   const titleWidth=ctx.measureText(title).width;
@@ -367,9 +367,10 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     const capsuleWidth=Math.min(width,titleWidth+22);
     ctx.beginPath();
     rainbowRoundedPath(ctx,x+(width-capsuleWidth)/2,y,capsuleWidth,height,height/2);
-    ctx.fillStyle=weekdayColor?'#52202C':'#DA3445';ctx.fill();
+    const saturday=weekday===6;
+    ctx.fillStyle=saturday?'rgba(30,69,118,0.9)':weekdayColor?'#52202C':'#DA3445';ctx.fill();
     if(weekdayColor){
-      ctx.strokeStyle='#DA3445';ctx.lineWidth=strokeWidth;ctx.stroke();
+      ctx.strokeStyle=saturday?'#569DE7':'#DA3445';ctx.lineWidth=strokeWidth;ctx.stroke();
     }
   }
   const dateColor=filled?'#FFFFFF':'#E4E9F0';

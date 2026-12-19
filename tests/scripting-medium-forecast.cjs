@@ -196,7 +196,13 @@ async function main() {
       if(hour===0){
         const today=weekendOps.find(op=>op.type==='weekdayCapsule'&&op.filled);
         assert(today.title.startsWith(day===19?'SÁB ':'DOM '));
-        assertWeekendLabelColor(today,paintLabels([today],true).ctx);
+        const {ctx}=paintLabels([today],true);
+        assertWeekendLabelColor(today,ctx);
+        if(day===19){
+          const {x,y,width}=today.rect;
+          const [red,,blue,alpha]=ctx.getImageData(Math.floor(x+width/2),Math.floor(y+4),1,1).data;
+          assert(blue>red+60&&alpha>220&&alpha<255,'The selected Saturday capsule has a translucent blue fill');
+        }
       }
       if(day===19){
         assert.equal(panel.curve.length,10081);
@@ -344,8 +350,9 @@ async function main() {
     assert.equal(rainLayer.bars,timeline.bars);
     assert(ops.indexOf(timeline)<ops.indexOf(labelOp)&&ops.indexOf(labelOp)<firstChart,
       'Temperature labels sit above their curve and behind the agenda');
-    assert(ops.indexOf(allSun[1])<ops.indexOf(rainLayer)&&ops.indexOf(rainLayer)<ops.indexOf(timeline),
-      'Timeline rain sits between daylight and the curve, behind the cards');
+    const rainIndex=ops.indexOf(rainLayer);
+    assert(rainIndex>firstChart&&birthdays.every(op=>ops.indexOf(op)<rainIndex),
+      'Timeline rain is painted in front of both events and birthdays');
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
     const capsule=capsules.find(op=>op.filled), glass=lens(model);
@@ -568,8 +575,8 @@ async function main() {
     const lowerBar=timeline.bars[0];
     const rainX=Math.floor(lowerBar.x+lowerBar.width/2);
     const rainY=Math.floor(lowerBar.y+lowerBar.height*.62);
-    assert(model.touchSplit.charts.every(rect=>rect.y>Math.max(...timeline.bars.map(b=>b.y+b.height))),
-      'All precipitation bars end above the first chart');
+    assert(model.touchSplit.charts.some(({x,y,width,height})=>
+      rainX>=x&&rainX<x+width&&rainY>=y&&rainY<y+height),'The rain sample intersects the agenda');
     const frame=lens(model);
     assert.equal(weekly.weekMask,frame.path);
     const splitX=Math.round(frame.rect.x),splitY=Math.round(weekly.agenda.eventsY);
@@ -585,6 +592,8 @@ async function main() {
     assert.deepEqual(upperColor,[141,223,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
     assert.deepEqual([...rainPixels],upperColor,'Both panels retain the same hourly rain color and opacity');
+    assert.deepEqual([...bitmap.getContext('2d').getImageData(rainX,rainY,1,1).data],upperColor,
+      'The rain keeps its color where it crosses a chart');
     assert.equal(weekly.lensRect,frame.rect);
     const renderWeather=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;
