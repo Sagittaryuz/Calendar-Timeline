@@ -1,3 +1,7 @@
+## Scripting 0.3.259 — abreviação de sábado
+
+O cabeçalho 4×2 exibe `SAB` junto à data.
+
 ## Scripting 0.3.258 — divisórias semanais e lembretes individuais
 
 As divisórias do 4×2 começam na base das barras de chuva e descem até o fim do gráfico semanal, deixando a faixa dos nomes dos dias livre.

@@ -195,7 +195,7 @@ async function main() {
       const panel=weather(weekendOps,true);
       if(hour===0){
         const today=weekendOps.find(op=>op.type==='weekdayCapsule'&&op.filled);
-        assert(today.title.startsWith(day===19?'SÁB ':'DOM '));
+        assert.equal(today.title,day===19?'SAB 19':'DOM 20');
         const {ctx}=paintLabels([today],true);
         assertWeekendLabelColor(today,ctx);
         if(day===19){
@@ -437,7 +437,7 @@ async function main() {
       if(nativeMode){
         for (const op of capsules) {
           const {title,rect}=op;
-          if(/^(?:DOM|SÁB) /u.test(title))assertWeekendLabelColor(op,ctx);
+          if(/^(?:DOM|SAB) /u.test(title))assertWeekendLabelColor(op,ctx);
           const fill=ctx.getImageData(Math.floor(rect.x+rect.width/2),Math.floor(rect.y+4),1,1).data;
           assert.deepEqual([...fill],title==='QUI 17'?[218,52,69,255]:[0,0,0,0]);
         }

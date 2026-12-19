@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.10";
+const WIDGET_BUILD_VERSION = "2026.12.19.11";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -4942,13 +4942,12 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     const fields = weekHeaderFields(date);
     const left = xAt(time);
     const today = +date === +todayStart;
-    const title = fields.headline.replace(/^SAB /u, "SÁB ");
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
     const weekday = date.getDay();
     const weekdayColor = weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
     ctx.op('weekdayCapsule',{
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
-      title,font,weekday,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
+      title:fields.headline,font,weekday,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
       fillColor:today&&weekday===6 ? new Color(SATURDAY_CAPSULE_BLUE,0.9) : null,
     });
   }
