@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.19.11";
+const WIDGET_BUILD_VERSION = "2026.12.20.01";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -5170,6 +5170,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
   const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;
   const events=[], reminders=[], allDayEvents=[], birthdays=[];
   const gap=scaleVertical(5), inset=scaleVertical(3);
+  const nextDay=+addDays(startOfDay(windowStart),1), visibleUntil=+windowEnd;
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end=days[index+1], left=xAt(start), right=xAt(end);
     const dayEvents=source.filter(item=>item.kind==='event'&&item.start<end&&item.end>start)
@@ -5194,17 +5195,32 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
     const academyList=dayReminders.find(item=>item.category==='academia'&&item.sourceIsAcademia);
     if(academyList?.color)palette.academia=academyList.color;
     const groups=new Map();
+    const future=start>=nextDay;
     for (const item of dayReminders) {
       const category=item.category==='financeiro'||item.category==='academia'?item.category:null;
       const key=(item.untimed?'untimed':item.start)+':'+(category??'general');
-      if(!groups.has(key))groups.set(key,{x:item.untimed?right-inset-markerSize/2:xAt(item.start),
-        count:0,untimed:!!item.untimed,category,color:palette[category]});
+      if(!groups.has(key)){
+        const displayAt=item.untimed&&future
+          ? +timelineItemDisplayStart({kind:'reminder',start:new Date(item.start),sourceIsAllDay:true})
+          : item.start;
+        const x=item.untimed&&!future ? right-inset-markerSize/2 : xAt(displayAt);
+        groups.set(key,{x,count:0,untimed:!!item.untimed,category,color:palette[category]});
+      }
       groups.get(key).count++;
     }
     const order={financeiro:0,academia:1};
-    const timed=[...groups.values()].sort((a,b)=>Number(a.untimed)-Number(b.untimed)||
-      a.x-b.x||(order[a.category]??2)-(order[b.category]??2));
-    reminders.push(...fitMediumWeekMarkers(timed,left+inset,right-inset,remindersY,markerSize,gap,true));
+    const markers=[...groups.values()].sort((a,b)=>
+      (future?0:Number(a.untimed)-Number(b.untimed))||a.x-b.x||(order[a.category]??2)-(order[b.category]??2));
+    if(future&&start<visibleUntil&&visibleUntil<end){
+      // Fit the counts on their own side so nearby reminders cannot push each other across the lens.
+      const split=xAt(visibleUntil);
+      reminders.push(...fitMediumWeekMarkers(markers.filter(mark=>mark.x<split),
+        Math.min(left+inset,(left+split)/2),split,remindersY,markerSize,gap,true));
+      reminders.push(...fitMediumWeekMarkers(markers.filter(mark=>mark.x>=split),
+        split,Math.max(right-inset,(split+right)/2),remindersY,markerSize,gap,true));
+    }else{
+      reminders.push(...fitMediumWeekMarkers(markers,left+inset,right-inset,remindersY,markerSize,gap,true));
+    }
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
     const birthdayGroups=Array.from({length:birthdayCount},(_,i)=>({

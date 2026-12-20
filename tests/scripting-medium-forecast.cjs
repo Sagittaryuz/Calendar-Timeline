@@ -188,6 +188,38 @@ async function main() {
     const model=await run(at(17,15,6));
     const extended=forecast.concat(forecast.slice(-24).map(h=>({...h,
       timestamp:h.timestamp+24*hourMs,rainStartTimestamp:h.rainStartTimestamp+24*hourMs})));
+    const nextWeek=forecast.map(h=>({...h,
+      timestamp:h.timestamp+168*hourMs,rainStartTimestamp:h.rainStartTimestamp+168*hourMs}));
+    const upcomingItems=[
+      ...['Pagar fatura','Pagar mensalidade'].map((title,i)=>
+        event('monday-date-only-'+i,title,at(21),at(22),'#FF9500',{kind:'reminder',sourceIsAllDay:true})),
+      event('crossing-edge','Vistoria de segunda',at(21,11,45),at(21,14),'#72A6E3'),
+      event('afternoon-event','Reunião de segunda',at(21,15),at(21,16),'#A99CE1')
+    ];
+    const upcoming=await run(at(20,13,11),nextWeek,upcomingItems);
+    const upcomingWeek=weather(flatten(upcoming.image),true);
+    const upcomingLens=lens(upcoming).rect, lensRight=upcomingLens.x+upcomingLens.width;
+    const mondayWidth=upcomingWeek.rect.width/7, monday=upcomingWeek.rect.x+mondayWidth;
+    const mondayHour=(hour,minute=0)=>monday+mondayWidth*(hour+minute/60)/24;
+    const [dateOnly]=upcomingWeek.agenda.reminders;
+    assert.equal(dateOnly.count,2);
+    assert(dateOnly.untimed&&Math.abs(dateOnly.x-mondayHour(6))<1e-6,
+      'Monday date-only reminders share the visual 06:00 used by the timeline');
+    assert(dateOnly.left>upcomingLens.x&&dateOnly.x+upcomingWeek.agenda.markerSize/2<lensRight);
+    const nearBoundary=await run(at(20,13,11),nextWeek,[
+      event('edge-reminder','Conferir material',at(21,13,10),at(22),'#82CE71',{kind:'reminder'}),
+      event('afternoon-reminder','Confirmar entrega',at(21,13,12),at(22),'#82CE71',{kind:'reminder'})
+    ]);
+    const markers=weather(flatten(nearBoundary.image),true).agenda;
+    const [edge,afternoon]=markers.reminders;
+    assert(edge.x+(edge.size??markers.markerSize)/2<=lensRight+1e-6,
+      'A reminder inside the window stays inside the lens even near its edge');
+    assert(afternoon.left>=lensRight-1e-6,'The 13:12 reminder stays outside a window that ends at 13:11');
+    const [edgeEvent,lateEvent]=upcomingWeek.agenda.events;
+    assert(Math.abs(edgeEvent.left-mondayHour(11,45))<1e-6);
+    assert(edgeEvent.left<lensRight&&edgeEvent.right>lensRight,'The lens crosses the event at its true time');
+    assert(Math.abs(lateEvent.left-mondayHour(15))<1e-6&&lateEvent.left>lensRight);
+    if(out&&width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-moldura-segunda-3x.png'),paint(upcoming.image).toBuffer('image/png'));
     for(const [day,hour,minute] of [[19,0,0],[19,12,0],[19,19,49],[19,23,50],[20,0,0]]){
       const weekend=await run(at(day,hour,minute),extended,[...crowdedItems,
         event('sun','Visita de domingo',at(20,8),at(20,12),'#72A6E3')]);

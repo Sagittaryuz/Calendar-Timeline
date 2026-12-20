@@ -1,3 +1,7 @@
+## Scripting 0.3.260 — compromissos futuros na moldura semanal
+
+Os lembretes dos próximos dias seguem a mesma referência de horário da timeline. Lembretes sem hora usam 6h como início visual. A distribuição dos contadores respeita a borda da moldura para manter os horários de cada lado.
+
 ## Scripting 0.3.259 — abreviação de sábado
 
 O cabeçalho 4×2 exibe `SAB` junto à data.
