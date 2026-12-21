@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.21.03";
+const WIDGET_BUILD_VERSION = "2026.12.21.04";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -1073,6 +1073,7 @@ async function loadLiveWindow() {
         isAllDay: false,
         sourceIsAllDay: !Boolean(reminder.dueDateIncludesTime),
         identifier: reminder.identifier ?? `${reminder.title}-${reminder.dueDate}`,
+        occurrenceKey: reminderOccurrenceKey(reminder),
         priority: Number(reminder.priority) || 0,
         isOverdue: true,
         overflowScheduledAt: +reminder.dueDate,
@@ -3353,7 +3354,9 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       item?.start instanceof Date &&
       item?.end instanceof Date &&
       item.end > windowStart &&
-      item.start < windowEnd
+      item.start < windowEnd &&
+      (!mediumForecastLayout || item.kind!=="reminder" ||
+        timelineItemDisplayStart(item) < Math.min(+windowEnd,+item.end))
   );
   const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
   const reservedBirthdays = mediumForecastLayout ? groupedRelevant.filter(isBirthdayGroup) : [];
@@ -5009,10 +5012,50 @@ function mediumCloudBands(hours, days, from, to, xAt, top, maxHeight) {
   return bands;
 }
 
+function mediumTemperaturePoints(samples,from,to) {
+  const slope=(a,b)=>{
+    const span=b&&a?b.timestamp-a.timestamp:0;
+    return span>0&&span<=WEATHER_MAX_INTERPOLATION_GAP_MS?(b.temperature-a.temperature)/span:null;
+  };
+  const tangent=(a,b)=>a===null?b??0:b===null?a:a*b<=0?0:2*a*b/(a+b);
+  const points=[];
+  for(const [i,current] of samples.entries()){
+    const previous=samples[i-1];
+    const rate=slope(previous,current);
+    if(rate!==null&&previous.timestamp<to&&current.timestamp>from){
+      const first=Math.max(from,previous.timestamp),last=Math.min(to,current.timestamp);
+      const span=current.timestamp-previous.timestamp;
+      // Derivatives use the original samples on both sides. Clipping either
+      // viewport changes where we sample, never the interpolated temperature.
+      const m0=tangent(slope(samples[i-2],previous),rate),m1=tangent(rate,slope(current,samples[i+1]));
+      const addPoint=(timestamp,move=false)=>{
+        const t=(timestamp-previous.timestamp)/span,t2=t*t,t3=t2*t;
+        const temperature=rate===0?previous.temperature:
+          (2*t3-3*t2+1)*previous.temperature+(t3-2*t2+t)*span*m0+
+          (-2*t3+3*t2)*current.temperature+(t3-t2)*span*m1;
+        points.push({timestamp,temperature,move});
+      };
+      if(first>previous.timestamp)addPoint(first,true);
+      const firstMinute=Math.floor((first-previous.timestamp)/60000)+1;
+      for(let time=previous.timestamp+firstMinute*60000;time<last;time+=60000)addPoint(time);
+      if(last<current.timestamp)addPoint(last);
+    }
+    if(current.timestamp>=from&&current.timestamp<=to){
+      points.push({...current,move:!points.length||rate===null});
+    }
+  }
+  return points;
+}
+
 function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
-  const samples = orderedWeatherSamples(hourlyWeather?.hours);
+  const samples = orderedWeatherSamples(hourlyWeather?.hours)
+    .filter((sample,i,all)=>!i||sample.timestamp!==all[i-1].timestamp);
+  const display = mediumTemperaturePoints(samples,from,to);
+  const first=display[0],last=display.at(-1);
+  const visibleSamples=!first ? [] : first===last ? [first] :
+    [first,...samples.filter(sample=>first.timestamp<sample.timestamp&&sample.timestamp<last.timestamp),last];
   const inRange = samples.filter(sample=>sample.timestamp>=days[0] && sample.timestamp<=days.at(-1));
-  const values = inRange.map(sample=>sample.temperature);
+  const values = [...inRange,...visibleSamples].map(sample=>sample.temperature);
   const low = values.length ? Math.min(...values) : 0;
   const high = values.length ? Math.max(...values) : 0;
   const curveTop=top+scaleVertical(weekly?13:22);
@@ -5027,33 +5070,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
     const maximum = points.reduce((a,b)=>a.temperature>=b.temperature?a:b);
     return {minimum,maximum};
   });
-  const display = samples.filter(sample=>sample.timestamp>=from&&sample.timestamp<=to);
-  for (const time of [from,to]) {
-    if (display.some(sample=>sample.timestamp===time)) continue;
-    const right = samples.findIndex(sample=>sample.timestamp>time);
-    if (right<=0 || samples[right].timestamp-samples[right-1].timestamp>2*WEATHER_HOUR_MS) continue;
-    const value = temperatureAtTimestamp(hourlyWeather.hours,time);
-    if (value) display.push(value);
-  }
-  display.sort((a,b)=>a.timestamp-b.timestamp);
-  const slope=(a,b)=>a&&b&&b.timestamp-a.timestamp<=2*WEATHER_HOUR_MS
-    ?(b.temperature-a.temperature)/(b.timestamp-a.timestamp):null;
-  const tangent=(a,b)=>a===null?b??0:b===null?a:a*b<=0?0:2*a*b/(a+b);
-  const curve = [];
-  for(let i=0;i<display.length;i++){
-    const sample=display[i],prev=display[i-1],span=prev?sample.timestamp-prev.timestamp:0;
-    if(prev&&span<=2*WEATHER_HOUR_MS){
-      const d=slope(prev,sample),m0=tangent(slope(display[i-2],prev),d),
-        m1=tangent(d,slope(sample,display[i+1]));
-      for(let time=prev.timestamp+60000;time<sample.timestamp;time+=60000){
-        const t=(time-prev.timestamp)/span,t2=t*t,t3=t2*t;
-        const temperature=(2*t3-3*t2+1)*prev.temperature+(t3-2*t2+t)*span*m0+
-          (-2*t3+3*t2)*sample.temperature+(t3-t2)*span*m1;
-        curve.push({x:xAt(time),y:yAt(temperature),move:false});
-      }
-    }
-    curve.push({x:xAt(sample.timestamp),y:yAt(sample.temperature),move:!prev||span>2*WEATHER_HOUR_MS});
-  }
+  const curve=display.map(({timestamp,temperature,move})=>({x:xAt(timestamp),y:yAt(temperature),move}));
   const bars = [];
   const daylight = [];
   const hours = hourlyWeather?.hours ?? [];
@@ -5068,7 +5085,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   };
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
-    : marksForRange(display,xAt(from),xAt(to));
+    : marksForRange(visibleSamples,xAt(from),xAt(to));
   const rainHeight = (bottom-top) * (weekly ? .31 : .26);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
@@ -5116,7 +5133,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
     }
   }
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom}};
+    curve,bars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
+    startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
 function mediumAgendaFromItems(items) {
@@ -5127,7 +5145,8 @@ function mediumAgendaFromItems(items) {
         start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
     }
     if (item.kind==='reminder' && !item.isOverdue) {
-      return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay,color:timelineChartSourceColor(item.color)}];
+      return [{kind:'reminder',start,end:+new Date(item.end),untimed:!!item.sourceIsAllDay,
+        completed:item.isCompleted===true,color:timelineChartSourceColor(item.color)}];
     }
     return [];
   });
@@ -5162,21 +5181,47 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
   let cursor=left;
   return groups.map(group=>{
     const width=widthOf(group.count)*scale;
-    const fittedSize=diameterOf(group.count)*scale;
+    const diameter=diameterOf(group.count);
+    const fittedSize=diameter*scale;
     const edge=Math.max(cursor,Math.min(right-occupied,group.x+fittedSize/2-width));
     cursor=edge+width+fittedGap;
     occupied-=width+fittedGap;
     return {...group,x:edge+width-fittedSize/2,y,left:edge,
-      ...(countInside?{size:fittedSize,fontSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE*scale}:
+      ...(countInside?{size:fittedSize,fontSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE*Math.min(1,fittedSize/(diameter-4))}:
         scale<1?{size:fittedSize}:{})};
   });
 }
 
+function mediumWeekEventBars(items,start,end,xAt,y) {
+  const bars=[];
+  const edges=[...new Set(items.flatMap(item=>[Math.max(start,item.start),Math.min(end,item.end)]))].sort((a,b)=>a-b);
+  for(let i=1;i<edges.length;i++){
+    const from=edges[i-1],to=edges[i];
+    const colors=items.filter(item=>item.start<to&&item.end>from).map(item=>item.color);
+    if(colors.length)bars.push({left:xAt(from),right:xAt(to),y,colors});
+  }
+  return bars;
+}
+
 function mediumWeekAgenda(days,xAt,top,bottom) {
   const completed=loadResult.weekCompletedReminders??[];
-  const completedKeys=new Set(completed.map(item=>item.occurrenceKey));
+  const completedKeys=new Set(completed.map(item=>item.occurrenceKey).filter(Boolean));
   const scheduled=loadResult.weekAgenda??mediumAgendaFromItems(loadResult.items??[]);
-  const source=[...scheduled.filter(item=>!completedKeys.has(item.occurrenceKey)),...completed];
+  const visibleFrom=+windowStart, visibleUntil=+windowEnd;
+  const overdue=preparedItems.filter(item=>item.kind==='reminder'&&item.isOverdue&&
+    item.end>visibleFrom&&timelineItemDisplayStart(item)<Math.min(visibleUntil,+item.end)).map(item=>{
+      let occurrenceKey=item.occurrenceKey;
+      if(!occurrenceKey&&item.identifier&&Number.isFinite(item.overflowScheduledAt)){
+        const dueDate=new Date(item.overflowScheduledAt);
+        const dueDay=normalizedReminderDayStart({dueDate,dueDateIncludesTime:!item.sourceIsAllDay});
+        occurrenceKey=item.identifier+'::'+(item.sourceIsAllDay?dateKey(dueDay):+dueDate);
+      }
+      return {kind:'reminder',start:Math.max(+item.start,+startOfDay(windowStart)),end:+item.end,
+        untimed:!!item.sourceIsAllDay,occurrenceKey,color:timelineChartSourceColor(item.color)};
+    }).filter(item=>!completedKeys.has(item.occurrenceKey));
+  const replaced=new Set([...completedKeys,...overdue.map(item=>item.occurrenceKey).filter(Boolean)]);
+  const source=[...scheduled.filter(item=>!replaced.has(item.occurrenceKey)),
+    ...completed.map(item=>({...item,completed:true})),...overdue];
   // Older snapshots saved inferred colors. Recover the actual color from
   // the corresponding timeline reminder when it is in the local snapshot.
   const cachedReminderColors=new Map();
@@ -5193,54 +5238,37 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
   const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;
   const events=[], reminders=[], allDayEvents=[], birthdays=[];
   const gap=scaleVertical(5), inset=scaleVertical(3);
-  const nextDay=+addDays(startOfDay(windowStart),1), visibleUntil=+windowEnd;
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end=days[index+1], left=xAt(start), right=xAt(end);
     const dayEvents=source.filter(item=>item.kind==='event'&&item.start<end&&item.end>start)
       .sort((a,b)=>a.start-b.start||a.end-b.end);
-    const slots=dayEvents.filter(item=>!item.isBirthday&&!item.isAllDay);
-    const times=[...new Set(slots.flatMap(item=>[Math.max(start,item.start),Math.min(end,item.end)]))].sort((a,b)=>a-b);
-    for (let i=1;i<times.length;i++) {
-      const active=slots.filter(item=>item.start<times[i]&&item.end>times[i-1]);
-      if (!active.length) continue;
-      const a=xAt(times[i-1]), b=xAt(times[i]);
-      if (b>a) events.push({left:a,right:b,y:eventsY,colors:active.map(item=>item.color)});
-    }
-    const allDay=dayEvents.filter(item=>item.isAllDay&&!item.isBirthday);
-    const slotWidth=(right-left-2*inset)/Math.max(1,allDay.length);
-    const slotInset=Math.min(gap/3,slotWidth*.2);
-    for(const [i,item] of allDay.entries()){
-      allDayEvents.push({left:left+inset+i*slotWidth+slotInset,
-        right:left+inset+(i+1)*slotWidth-slotInset,y:allDayY,colors:[item.color]});
-    }
+    events.push(...mediumWeekEventBars(dayEvents.filter(item=>!item.isBirthday&&!item.isAllDay),start,end,xAt,eventsY));
+    allDayEvents.push(...mediumWeekEventBars(dayEvents.filter(item=>item.isAllDay&&!item.isBirthday),start,end,xAt,allDayY));
     const dayReminders=source.filter(item=>item.kind==='reminder'&&item.start>=start&&item.start<end);
     const groups=new Map();
-    const future=start>=nextDay;
     for (const item of dayReminders) {
       const color=timelineChartSourceColor('category' in item
         ? cachedReminderColors.get(item.occurrenceKey) ?? (item.category==='academia'&&item.sourceIsAcademia ? item.color : undefined)
         : item.color);
-      const key=(item.untimed?'untimed':item.start)+':'+color;
+      const displayAt=item.untimed
+        ? +timelineItemDisplayStart({kind:'reminder',start:new Date(item.start),sourceIsAllDay:true})
+        : item.start;
+      const continuing=!item.completed&&displayAt<visibleFrom&&visibleFrom<Math.min(item.end??end,end);
+      const key=(item.untimed?'untimed':item.start)+':'+color+':'+continuing;
       if(!groups.has(key)){
-        const displayAt=item.untimed&&future
-          ? +timelineItemDisplayStart({kind:'reminder',start:new Date(item.start),sourceIsAllDay:true})
-          : item.start;
-        const x=item.untimed&&!future ? right-inset-markerSize/2 : xAt(displayAt);
-        groups.set(key,{x,count:0,untimed:!!item.untimed,color});
+        groups.set(key,{x:xAt(continuing?visibleFrom:displayAt),count:0,untimed:!!item.untimed,color});
       }
       groups.get(key).count++;
     }
-    const markers=[...groups.values()].sort((a,b)=>
-      (future?0:Number(a.untimed)-Number(b.untimed))||a.x-b.x||a.color.localeCompare(b.color));
-    if(future&&start<visibleUntil&&visibleUntil<end){
-      // Fit the counts on their own side so nearby reminders cannot push each other across the lens.
-      const split=xAt(visibleUntil);
-      reminders.push(...fitMediumWeekMarkers(markers.filter(mark=>mark.x<split),
-        Math.min(left+inset,(left+split)/2),split,remindersY,markerSize,gap,true));
-      reminders.push(...fitMediumWeekMarkers(markers.filter(mark=>mark.x>=split),
-        split,Math.max(right-inset,(split+right)/2),remindersY,markerSize,gap,true));
-    }else{
-      reminders.push(...fitMediumWeekMarkers(markers,left+inset,right-inset,remindersY,markerSize,gap,true));
+    const markers=[...groups.values()].sort((a,b)=>a.x-b.x||a.color.localeCompare(b.color));
+    // Fit markers independently on each side of the lens boundaries.
+    const edges=[left,...[visibleFrom,visibleUntil].filter(time=>start<time&&time<end).map(xAt),right];
+    for(let i=1;i<edges.length;i++){
+      const a=edges[i-1],b=edges[i];
+      const lo=a===left?Math.min(a+inset,(a+b)/2):a;
+      const hi=b===right?Math.max(b-inset,(a+b)/2):b;
+      reminders.push(...fitMediumWeekMarkers(markers.filter(mark=>mark.x>=a&&mark.x<b),
+        lo,hi,remindersY,markerSize,gap,true));
     }
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
@@ -5273,7 +5301,7 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
     const right = Math.min(seam.right,graph.rect.x+graph.rect.width);
     const first=graph.curve[0];
     if(rollingToday && Math.abs(first.x-xAt(from))<.01){
-      const temperature=temperatureAtTimestamp(hourlyWeather.hours,from)?.temperature;
+      const temperature=graph.startTemperature;
       if(Number.isFinite(temperature)){
         ctx.op('mediumCurrentTemperature',{x:left+5,y:first.y,value:Math.round(temperature)+'°',
           showValue:!graph.lineMarks.some(mark=>Math.abs(mark.x-first.x)<40 && mark.value===Math.round(temperature)+'°'),
@@ -12533,15 +12561,16 @@ function timelineChartSourceColor(color) {
 
 // Keep very dark calendar colors visible against the dark widget, while
 // retaining their hue and enough contrast for white titles.
+function timelineColorLuminance(hex) {
+  const channels=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
+    .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
+}
+
 function timelineChartSurface(source, amount) {
   let surface=interpolateHexColor("#151B24",timelineChartSourceColor(source),amount);
-  const luminance=hex=>{
-    const channels=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
-      .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
-    return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
-  };
-  for(let i=0;i<6&&luminance(surface)<.04;i++)surface=interpolateHexColor(surface,"#FFFFFF",.08);
-  for(let i=0;i<12&&luminance(surface)>.175;i++)surface=interpolateHexColor(surface,"#151B24",.045);
+  for(let i=0;i<6&&timelineColorLuminance(surface)<.04;i++)surface=interpolateHexColor(surface,"#FFFFFF",.08);
+  for(let i=0;i<12&&timelineColorLuminance(surface)>.175;i++)surface=interpolateHexColor(surface,"#151B24",.045);
   return surface;
 }
 
@@ -12561,6 +12590,16 @@ function timelineOverflowCategories(items) {
     const ordered = group.sort((a,b) =>
       +(a.overflowScheduledAt ?? a.start) - +(b.overflowScheduledAt ?? b.start) ||
       +a.end - +b.end);
+    if (mediumForecastLayout) {
+      const counts=new Map();
+      for (const item of ordered) {
+        const color=timelineChartSourceColor(item.color);
+        counts.set(color,(counts.get(color)??0)+1);
+      }
+      for(const [sourceColor,count] of counts)
+        badges.push({category,count,sourceColor,title:"+"+count+" "+category+"."});
+      continue;
+    }
     const colorRuns = [];
     for (const item of ordered) {
       const color = timelineChartSourceColor(item.color);
@@ -12580,6 +12619,28 @@ function timelineOverflowBadgeGap() {
 
 function timelineOverflowBadgePadding() {
   return scaleVertical(mediumForecastLayout ? 1.5 : 3);
+}
+
+function mediumOverflowBadgeLayout(categories,right,space,top,height,baseFont,labelWidth,gap,pad,gridRow) {
+  const count=categories.length;
+  let best;
+  // Arrange chips inside the last chart row, preferring the largest type.
+  for(let columns=count;columns>0;columns--){
+    const rows=Math.ceil(count/columns);
+    const width=Math.min(Math.ceil(labelWidth+2*pad),(space-(columns-1)*gap)/columns);
+    const badgeHeight=(height-(rows-1))/rows;
+    const fontSize=Math.min(baseFont,baseFont*(width-2*pad)/labelWidth,badgeHeight-2*scaleVertical(2));
+    if(fontSize>0&&(!best||fontSize>best.fontSize+.01))best={columns,width,badgeHeight,fontSize};
+  }
+  if(!best)return [];
+  const {columns,width,badgeHeight,fontSize}=best;
+  return categories.map((badge,index)=>{
+    const row=Math.floor(index/columns),column=index%columns;
+    const cells=Math.min(columns,count-row*columns);
+    const x=right-width-(cells-column-1)*(width+gap);
+    const y=top+row*(badgeHeight+1);
+    return {...badge,gridRow,isOverlay:true,markerX:x,fontSize,badgeRect:new Rect(x,y,width,badgeHeight)};
+  });
 }
 
 function timelineOverflowOverlay(marker, charts) {
@@ -12615,6 +12676,12 @@ function timelineOverflowOverlay(marker, charts) {
       const birthdayWidth = mediumForecastLayout && isBirthdayGroup(item)
         ? Math.min(scaleVertical(110), (visibleRight - visibleLeft) * .6) + badgeGap : 0;
       const badgeSpace = limitRight - (birthdayWidth ? visibleLeft + birthdayWidth : limitLeft);
+      if (mediumForecastLayout) {
+        const layout=mediumOverflowBadgeLayout(marker.categories,limitRight,badgeSpace,
+          top,height,baseFont,labelWidth,badgeGap,pad,item.gridRow);
+        if(layout.length){best=layout;anchorRight=visibleRight;}
+        continue;
+      }
       const available = (badgeSpace - (count - 1) * badgeGap) / count;
       // Stack only when the horizontal group would disappear at midnight.
       const stack = count > 1 && available < labelWidth * 0.48 + 2 * pad;
@@ -12640,7 +12707,7 @@ function drawTimelineOverflowBadgeSurface(ctx, item) {
   const birthday = item.category === "A";
   if (mediumForecastLayout) {
     const radius=Math.min(scaleVertical(10),rect.height/3,rect.width/3);
-    const fill=new Color(birthday?"#4D4056":item.category==="L"?"#305C60":"#68434C");
+    const fill=new Color(birthday?"#4D4056":item.sourceColor);
     ctx.drawTranslucentChart(rect,radius,[{fill,count:1}],true);
     return;
   }
@@ -12659,10 +12726,13 @@ function drawTimelineOverflowBadgeText(ctx, item) {
   const birthday = item.category === "A";
   const pad = timelineOverflowBadgePadding();
   const insetY = scaleVertical(2);
+  const ink=mediumForecastLayout&&!birthday
+    ? (timelineColorLuminance(item.sourceColor)>.179?"#000000":"#FFFFFF")
+    : mediumForecastLayout?"#F7F8FB":birthday?"#334155":"#11151C";
   ctx.drawChartText(item.title,
     new Rect(rect.x + pad, rect.y + insetY, rect.width - 2 * pad, rect.height - 2 * insetY),
     Font.mediumSystemFont(item.fontSize),
-    {color:mediumForecastLayout?"#F7F8FB":birthday?"#334155":"#11151C", singleLine:true});
+    {color:ink, singleLine:true});
 }
 
 function visibleTimelineChartTitle(title) { return title.normalize("NFC"); }
@@ -12677,7 +12747,11 @@ function reminderTitleFontSize(){return isCompactMode()?compactTimelineFontSize(
 
 function timelineTitleObstacles(items) {
   return items.flatMap(item=>{
-    if(item.isOverflow)return [];
+    if(item.isOverflow){
+      if(!mediumForecastLayout||!item.badgeRect)return [];
+      const {x,y,width,height}=item.badgeRect;
+      return [{item,x,y,height,right:x+width}];
+    }
     const row=timelineRowHeight(null,timelineRowCountForItem(item)),height=timelineBarHeight(item);
     const y=timelineChartTop()+item.gridRow*row+(row-height)/2;
     const segments=timelineItemBarSegmentsForDisplay(item);
@@ -12701,7 +12775,8 @@ function timelineTitleObstacles(items) {
 function timelineTitleCollisionLimit(obstacles,item,x,y,height) {
   let limit;
   for(const o of obstacles){
-    if(o.item===item||o.x<=x||o.y>=y+height||o.y+o.height<=y)continue;
+    if(o.item===item||o.y>=y+height||o.y+o.height<=y)continue;
+    if(o.x<=x&&!(o.right>x))continue;
     const edge=o.x-Math.max(3,scaleVertical(8));
     limit=limit===undefined?edge:Math.min(limit,edge);
   }

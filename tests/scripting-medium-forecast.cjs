@@ -531,7 +531,7 @@ async function main() {
     const dayWidth=showcaseWeek.rect.width/7;
     const dayLeft=showcaseWeek.rect.x+dayWidth*4, dayRight=dayLeft+dayWidth;
     const inDay=agenda.reminders.filter(item=>item.x>=dayLeft&&item.x<dayRight);
-    assert.deepEqual(inDay.map(item=>item.count),[9,1,3],'Individual time groups remain visible when they fit');
+    assert.deepEqual(inDay.map(item=>item.count),[9,4],'The narrow visible interval consolidates the same color without losing reminders');
     assert(inDay.every((item,i)=>item.left>=dayLeft&&item.x+item.size/2<dayRight&&
       (!i||inDay[i-1].x+inDay[i-1].size/2<item.left)));
     assert(agenda.events.some(item=>Math.abs(item.left-dayLeft)<1e-7&&item.colors.includes('#2969E3')),
@@ -638,6 +638,18 @@ async function main() {
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),native.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),bitmap.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-19h49-agenda-cheia-3x.png'),paint(evening.image).toBuffer('image/png'));
+      if(width===364){
+        const blue='#007AFF',orange='#FF9500';
+        const eventColors=[...Array(5).fill('#A85365'),orange,blue,orange];
+        const agenda=[
+          ...['Planejamento','Vistoria','Reunião de obra','Controle de qualidade','Revisar cronograma','Pauta extra','Retorno','Visita'].map((title,i)=>
+            event('badges-event-'+i,title,at(17,22),at(18),eventColors[i])),
+          ...[orange,blue,orange,orange].map((color,i)=>
+            event('badges-reminder-'+i,'Lembrete '+(i+1),at(17,22),at(18),color,{kind:'reminder'}))
+        ];
+        const overflow=await run(at(17,20),forecast,agenda);
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-contadores-por-cor-3x.png'),paint(overflow.image).toBuffer('image/png'));
+      }
     }
     console.log('PASS '+width+'×'+height+' pt: layered climate, week agenda, rolling hours, partial and missing data.');
   }
@@ -719,11 +731,12 @@ async function main() {
   assert.equal(live.panel.rows.length,0,'Historical reminders stay out of the lower timeline even when their due time is ahead');
   assert.equal(liveWeek.agenda.events.length,1,'Past events still appear in the weekly chart');
   assert.deepEqual(liveWeek.agenda.events[0].colors,['#72A6E3']);
-  assert.deepEqual(liveWeek.agenda.reminders.map(item=>[item.count,item.untimed]),[[2,false],[1,false],[1,true],[1,false]],
+  assert.deepEqual(liveWeek.agenda.reminders.map(item=>[item.count,item.untimed]),[[2,false],[1,true],[1,false],[1,false]],
     'Past completions appear on their scheduled day or completion day, and duplicate occurrences count once');
   const dayWidth=liveWeek.rect.width/7;
   assert.deepEqual(liveWeek.agenda.reminders.map(item=>Math.floor((item.x-liveWeek.rect.x)/dayWidth)),[2,3,3,4]);
-  assert.equal(liveWeek.agenda.allDayEvents.length,3,'All-day events cover their own dates and duplicate reads count once');
+  assert.deepEqual(liveWeek.agenda.allDayEvents.map(bar=>bar.colors.length),[1,2],
+    'Concurrent all-day events share the actual interval and duplicates count once');
   assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays from the native calendar appear in the fourth row');
   assert(liveWeek.agenda.events[0].right<liveWeek.agenda.reminders[0].x);
   if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-historico-semanal-3x.png'),paint(live.image).toBuffer('image/png'));

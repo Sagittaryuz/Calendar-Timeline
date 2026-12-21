@@ -11,7 +11,7 @@ function assertCenteredCounts({replay},week){
     const bridge=new Proxy(ctx,{
       get(target,key){
         if(key==='fillText')return (...args)=>{
-          fonts.push(target.font);
+          fonts.push(Number.parseFloat(target.font.replace(/^bold /,'')));
           target.fillText(...args);
         };
         if(key==='measureText'&&nativeMetrics)return text=>{
@@ -30,9 +30,10 @@ function assertCenteredCounts({replay},week){
     const agenda={...week.agenda,events:[],allDayEvents:[],birthdays:[]};
     const op={...week,agenda,weekMask:undefined,curve:[],bars:[],lineMarks:[]};
     replay(bridge,[op],canvas.width,canvas.height,canvas.width,canvas.height,()=>null);
-    assert(fonts.every(font=>font.includes(week.temperatureLabelSize+'px')));
+    assert(fonts.length===reminders.length&&fonts.every((font,i)=>Math.abs(font-reminders[i].fontSize)<.01));
+    assert(reminders.some(marker=>marker.fontSize===week.temperatureLabelSize),
+      'Where there is room, the counters use the temperature font size');
     for(const {x,y,left,size,count,color} of reminders){
-      assert(size>week.temperatureLabelSize,'The solid marker accommodates the temperature-sized digit');
       const startX=Math.floor(left),startY=Math.floor(y-size/2);
       const width=Math.ceil(x+size/2)-startX,height=Math.ceil(size)+1;
       const {data}=ctx.getImageData(startX,startY,width,height);
@@ -49,7 +50,9 @@ function assertCenteredCounts({replay},week){
       assert(Math.abs((top+bottom+1)/2-y)<1.75,
         `Count ${count} aligns with its circle (${nativeMetrics?'UIKit':'Canvas'} metrics)`);
       assert(Math.abs((inkLeft+inkRight+1)/2-x)<2,'Count is centered horizontally inside the circle');
-      const fill=ctx.getImageData(Math.floor(x),Math.floor(y-size*.38),1,1).data;
+      assert(top>startY&&bottom<startY+height-1&&inkLeft>startX&&inkRight<startX+width-1,
+        'The rendered glyph has room inside the solid marker');
+      const fill=ctx.getImageData(Math.floor(x+size*.4),Math.floor(y),1,1).data;
       const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
       assert.deepEqual([...fill],[...rgb,255],'The area between the count and ring is solid calendar color');
     }

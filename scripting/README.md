@@ -1,3 +1,7 @@
+## Scripting 0.3.264 — compatibilidade entre os quadros e a timeline
+
+O +N usa apenas os lembretes que entram na janela visual. Na timeline, os excedentes de eventos e lembretes recebem um contador para cada cor de origem. Lembretes pendentes que já começaram e pendências atrasadas aparecem no trecho correspondente da moldura. Eventos de dia inteiro simultâneos ocupam o intervalo real em faixas sobrepostas na mesma linha. As curvas usam a mesma interpolação de temperatura nas duas vistas.
+
 ## Scripting 0.3.263 — contagem pela cor do lembrete
 
 Os círculos dos quadros contam os lembretes pela cor de origem da lista em cada horário. Listas diferentes com a mesma cor entram no mesmo contador.
