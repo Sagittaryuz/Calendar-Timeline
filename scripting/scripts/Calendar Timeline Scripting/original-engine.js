@@ -7952,7 +7952,7 @@ function bottomHourLegendTextHeight() {
 }
 
 function mediumHourTickHeight(hour) {
-  return hour === 0 ? MEDIUM_HOUR_TICK_HEIGHT : hour % 3 === 0 ? 8 : 4;
+  return hour % 2 === 0 ? MEDIUM_HOUR_TICK_HEIGHT : 4;
 }
 
 function drawMediumHourRuler(ctx) {
@@ -7979,9 +7979,9 @@ function drawMediumHourRuler(ctx) {
     const hour = tick.getHours(), text = String(hour);
     const projected = timelineLegendCenterX(tick);
     const x = CANVAS.plotLeft + (hour === 0 ? midnightLegendAxis(projected) : projected);
-    const major = hour % 3 === 0;
     const tickHeight = mediumHourTickHeight(hour);
-    const tickWidth = hour === 0 ? 2 : major ? 1.6 : 1.2;
+    const major = tickHeight === MEDIUM_HOUR_TICK_HEIGHT;
+    const tickWidth = major ? 1.6 : 1.2;
     if (x - tickWidth / 2 >= left && x + tickWidth / 2 <= right) {
       const tickColor = hour === 0 ? "#F7F9FD" : "#AFBBCD";
       ctx.setFillColor(new Color(tickColor, hour === 0 ? .69 : major ? .58 : .34));
@@ -7993,7 +7993,8 @@ function drawMediumHourRuler(ctx) {
     const thermal=Number.isFinite(temperature)?new Color(colorAtTemperature(temperature,[
       [0,"#8DDFFF"],[15,"#A6DBFF"],[20,"#E4F5FF"],[24,"#FFD880"],
       [28,"#FFAC35"],[30,"#FF8518"],[35,"#F45129"],[40,"#D83827"]])):null;
-    labels.push({text, x: x - width / 2, width, color: thermal??(hour === 0 ? color.midnight : major ? color.main : color.quiet),glow:!!thermal});
+    labels.push({text, x: x - width / 2, width,
+      color: thermal??(hour === 0 ? color.midnight : hour % 3 === 0 ? color.main : color.quiet),glow:!!thermal});
   }
   // Make room for the rounded ends in both directions, retaining the center
   // positions on the time axis and keeping the first and last labels visible.

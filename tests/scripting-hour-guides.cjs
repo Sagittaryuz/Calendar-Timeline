@@ -44,6 +44,16 @@ async function main() {
     const model = await render(host, options(at(17, 12), items, {displaySize:{family,...size}}));
     const lines = checkDates(model, [start,due,next]);
     const ops = flatten(model.image);
+    const ticks = model.image.ops.filter(op => op.type === 'fillRect' &&
+      ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
+    for (let hour = 13; hour < 36; hour++) {
+      const time = at(17,hour);
+      const x = model.hourLegend.x + axis(model,time);
+      const tick = ticks.find(({rect}) => Math.abs(rect.x + rect.width/2 - x) <= .51);
+      assert(tick, 'Each interior hour has a ruler tick: ' + time.getHours());
+      assert.equal(tick.rect.height, hour % 2 === 0 ? 10 : 4);
+      assert.equal(tick.rect.width, hour % 2 === 0 ? 1.6 : 1.2);
+    }
     const marker = ops.find(op => op.ink?.markerColor && op.text.toLowerCase() === 'ligar');
     assert(marker && close(marker.ink.markerCenterX, axis(model,due)), 'Reminder dot shares the same x as its guide');
     const dueLine = lines.find(({rect}) => close(rect.x + rect.width / 2, marker.ink.markerCenterX));

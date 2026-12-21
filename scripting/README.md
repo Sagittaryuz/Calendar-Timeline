@@ -1,3 +1,7 @@
+## Scripting 0.3.268 — marcas pares e ímpares na régua de horas
+
+As horas pares, incluindo 0h, usam um traço maior. As ímpares usam um traço menor entre elas.
+
 ## Scripting 0.3.267 — acabamento das molduras e divisórias mais finas
 
 A moldura inferior usa a curvatura e o acabamento de luz da moldura móvel, com a borda acima da régua de horas. As divisórias dos quadros ficam mais finas dentro e fora da moldura móvel.
