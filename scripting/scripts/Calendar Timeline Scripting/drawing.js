@@ -368,8 +368,8 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     ctx.beginPath();
     rainbowRoundedPath(ctx,x+(width-capsuleWidth)/2,y,capsuleWidth,height,height/2);
     const saturday=weekday===6;
-    ctx.fillStyle=fillColor?.css()??(weekdayColor?'#52202C':'#DA3445');ctx.fill();
-    if(weekdayColor){
+    ctx.fillStyle=fillColor?.css()??(weekday===0?'#52202C':'#DA3445');ctx.fill();
+    if(saturday||weekday===0){
       ctx.strokeStyle=saturday?'#569DE7':'#DA3445';ctx.lineWidth=strokeWidth;ctx.stroke();
     }
   }
@@ -618,19 +618,23 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   }
 }
 
-function drawMediumCompletedReminder(ctx,count,x,y,fontSize,ink) {
+function drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink) {
   const checkSize=fontSize*.55;
-  let checkX=x;
+  let checkX=0;
+  ctx.save();
+  ctx.translate(x,y);
   if(count>1){
     const text=String(count),gap=fontSize*.20;
-    checkX-=(ctx.measureText(text).width+gap)/2;
-    centerCanvasInk(ctx,text,x+(checkSize+gap)/2,y,ink);
+    const textWidth=ctx.measureText(text).width;
+    const scale=Math.min(1,size*.76/(checkSize+gap+textWidth));
+    ctx.scale(scale,scale);
+    checkX=-(textWidth+gap)/2;
+    centerCanvasInk(ctx,text,(checkSize+gap)/2,0,ink);
   }
-  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(checkX-checkSize*.47,y);
-  ctx.lineTo(checkX-checkSize*.11,y+checkSize*.33);
-  ctx.lineTo(checkX+checkSize*.48,y-checkSize*.33);
+  ctx.moveTo(checkX-checkSize*.47,0);
+  ctx.lineTo(checkX-checkSize*.11,checkSize*.33);
+  ctx.lineTo(checkX+checkSize*.48,-checkSize*.33);
   ctx.strokeStyle=ink;
   ctx.lineWidth=fontSize*.13;
   ctx.lineCap='round';
@@ -676,7 +680,7 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fill();
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
     const ink=luminance>.179?'#000000':'#FFFFFF';
-    if(completed)drawMediumCompletedReminder(ctx,count,x,y,fontSize,ink);
+    if(completed)drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink);
     else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});
   }

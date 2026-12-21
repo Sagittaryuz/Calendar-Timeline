@@ -419,6 +419,7 @@ function drawTightTitleText(ctx, text, x, y, size) {
 const SUNDAY_COLOR = "#F7114E";
 const SATURDAY_COLOR = "#38E7E4";
 const SATURDAY_CAPSULE_BLUE = "#1E4576";
+const HOLIDAY_COLOR = "#FFDA55";
 
 const TITLE_CARD_COUNT = 7;
 // Weather retains eight prior days; the header itself holds one fixed civil week.
@@ -4011,8 +4012,8 @@ async function renderWidget(items, loadError) {
       lower.opaque=false;
       lower.respectScreenScale=false;
     }
-    drawWeekendChartBands(contentCtx);
-  }else if(!mediumForecastLayout)drawWeekendChartBands(lower);
+    drawCalendarDayBands(contentCtx);
+  }else if(!mediumForecastLayout)drawCalendarDayBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
   const weather = mediumForecastLayout && lowerClip
@@ -4529,7 +4530,8 @@ function timelineBackgroundColorForDate(date, holidayDates = loadResult.holidayD
   return SETTINGS.nonTodayTimelineOverlayColor;
 }
 
-function weekendBandTint(day) {
+function calendarDayBandTint(day, holidayDates) {
+  if(mediumForecastLayout && holidayDates.has(dateKey(day))) return new Color(HOLIDAY_COLOR,0.14);
   const weekday=day.getDay();
   if(weekday===0)return new Color(SUNDAY_COLOR,0.09);
   if(weekday===6)return mediumForecastLayout
@@ -4538,7 +4540,7 @@ function weekendBandTint(day) {
   return null;
 }
 
-function drawWeekendChartBands(ctx) {
+function drawCalendarDayBands(ctx) {
   const frame=mediumForecastLayout?timelineGlassGeometry():null;
   const top=frame?.top??CANVAS.timelineTop+timelineChartTop();
   const bottom=CANVAS.timelineTop+(frame?mediumHourTickTopY():timelineChartBottom());
@@ -4549,7 +4551,7 @@ function drawWeekendChartBands(ctx) {
   // Keep fractional midnight boundaries out of the solar bitmap's pixel rounding.
   ctx.flushRects?.();
   for (let day = startOfDay(windowStart); day < windowEnd; day = addDays(day, 1)) {
-    const tint=weekendBandTint(day);
+    const tint=calendarDayBandTint(day,loadResult.holidayDates);
     if(!tint)continue;
     const end=addDays(day,1);
     const left=frame&&day<=windowStart?frame.left:CANVAS.plotLeft+Math.max(0,timeToX(day));
@@ -4897,7 +4899,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
   if (mediumForecastLayout) {
-    return drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, backdrop);
+    return drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, backdrop, holidayDates);
   }
   // The shared widget backdrop continues behind the weekday cards.
   drawTitleWindow(ctx, backdrop);
@@ -4934,7 +4936,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
 }
 
 
-function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
+function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holidayDates) {
   const week = weekHeaderStyle();
   const step = (week.weekFrameRight - week.weekFrameLeft) / count;
   const {capsuleTop,graphTop,bottom} = mediumWeekVerticalBounds(firstCard);
@@ -4950,7 +4952,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   const firstWeeklyOp=ctx.ops.length;
   const weekendContour=mediumWeekendContour();
   for(let index=0;index<count;index++){
-    const tint=weekendBandTint(new Date(days[index]));
+    const tint=calendarDayBandTint(new Date(days[index]),holidayDates);
     if(!tint)continue;
     const left=xAt(days[index]),right=xAt(days[index+1]);
     ctx.op('weekendBand',{rect:new Rect(left,graphTop,right-left,bottom-graphTop),path:weekendContour,color:tint});
@@ -4971,7 +4973,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     const today = +date === +todayStart;
     const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
     const weekday = date.getDay();
-    const weekdayColor = weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
+    const weekdayColor = holidayDates.has(dateKey(date)) ? HOLIDAY_COLOR :
+      weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
     ctx.op('weekdayCapsule',{
       rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
       title:fields.headline,font,weekday,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
@@ -5182,8 +5185,8 @@ function mediumAgendaFromItems(items) {
 
 function mediumWeekReminderDiameter({count,completed}) {
   const size=MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE;
-  const checkSpace=completed&&count>1?.75:0;
-  return Math.ceil(Math.hypot(size*(.62*String(count).length+checkSpace),size*.75)+4);
+  const digits=completed?1:String(count).length;
+  return Math.ceil(Math.hypot(size*.62*digits,size*.75)+4);
 }
 
 function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
@@ -5308,6 +5311,14 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
       x:(left+right)/2+(i-(birthdayCount-1)/2)*(markerSize+gap),count:1,
     }));
     birthdays.push(...fitMediumWeekMarkers(birthdayGroups,left+inset,right-inset,birthdaysY,markerSize,gap,false));
+  }
+  // A crowded segment may need smaller badges. Apply the available diameter
+  // to every completed badge so the count never changes its relative size.
+  const completedSize=reminders.reduce((size,mark)=>mark.completed?Math.min(size,mark.size):size,Infinity);
+  for(const mark of reminders){
+    if(!mark.completed||mark.size<=completedSize)continue;
+    mark.fontSize*=completedSize/mark.size;
+    mark.size=completedSize;
   }
   return {events,reminders,allDayEvents,birthdays,center,eventsY,remindersY,allDayY,birthdaysY,
     markerSize,barHeight:scaleVertical(4.5)};

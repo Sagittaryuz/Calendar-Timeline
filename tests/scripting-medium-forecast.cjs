@@ -195,10 +195,8 @@ async function main() {
       assert(Math.abs((left+right)/2-mark.x)<105,text+' stays by the correct time on the curve');
     }
   }
-  function assertWeekendLabelColor(op,ctx){
+  function assertWeekdayAndDateInk(op,ctx,expected){
     const {rect,title,filled}=op;
-    const isSunday=title.startsWith('DOM ');
-    const expected=isSunday?[255,105,115]:[113,186,255];
     const date=filled?[255,255,255]:[228,233,240];
     const pixels=ctx.getImageData(Math.floor(rect.x),Math.floor(rect.y),
       Math.ceil(rect.width),Math.ceil(rect.height)).data;
@@ -208,14 +206,39 @@ async function main() {
       }
       return false;
     };
-    assert(contains(expected),title+' paints its weekday name in the weekend color');
+    assert(contains(expected),title+' paints its weekday name in the expected color');
     assert(contains(date),title+' keeps the date light');
   }
+  const assertWeekendLabelColor=(op,ctx)=>assertWeekdayAndDateInk(op,ctx,
+    op.title.startsWith('DOM ')?[255,105,115]:[113,186,255]);
   for (const [width,height] of [[329,155],[364,170],[402,186]]) {
-    const run = (date,readings=forecast,entries=crowdedItems)=>render(host,options(date,entries,{
-      displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},
+    const run = (date,readings=forecast,entries=crowdedItems,holidayDates=new Set())=>render(host,options(date,entries,{
+      displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},holidayDates,
     }));
     const model=await run(at(17,15,6));
+    const holiday=await run(at(17,15,6),forecast,crowdedItems,new Set(['2026-12-17','2026-12-19']));
+    const holidayOps=holiday.image.ops;
+    const holidayLabels=holidayOps.filter(op=>op.type==='weekdayCapsule'&&op.weekdayColor==='#FFDA55');
+    assert.deepEqual(holidayLabels.map(op=>op.title),['QUI 17','SAB 19']);
+    const {ctx:holidayInk}=paintLabels(holidayLabels,true);
+    for(const label of holidayLabels)assertWeekdayAndDateInk(label,holidayInk,[255,218,85]);
+    const {x,y,width:labelWidth}=holidayLabels[0].rect;
+    assert.deepEqual([...holidayInk.getImageData(Math.floor(x+labelWidth/2),Math.floor(y+4),1,1).data],
+      [218,52,69,255],'A holiday changes the lettering without changing today’s capsule');
+    const holidayBands=holidayOps.filter(op=>op.type==='weekendBand'&&op.color.hex==='FFDA55');
+    assert.equal(holidayBands.length,3,'Two holiday tiles and today’s visible timeline use the same tint');
+    const lowerHoliday=holidayBands.at(-1).rect;
+    const holidayFrame=holidayOps.find(op=>op.type==='timelineGlass');
+    assert(Math.abs(lowerHoliday.x+lowerHoliday.width-midnightAt(holiday))<1e-7);
+    assert.equal(lowerHoliday.y+lowerHoliday.height,holidayFrame.frameBand.bottom);
+    if(out&&width===364){
+      const completedExamples=[[16,9,1],[17,16,5],[18,8,12]].flatMap(([day,hour,count])=>
+        Array.from({length:count},(_,index)=>event('preview-complete-'+day+'-'+index,'Concluído',
+          at(day,hour),at(day+1),'#E5A665',{kind:'reminder',isCompleted:true})));
+      const preview=await run(at(17,15,6),forecast,[...crowdedItems,...completedExamples],
+        new Set(['2026-12-17','2026-12-19']));
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-feriado-3x.png'),paint(preview.image).toBuffer('image/png'));
+    }
     const extended=forecast.concat(forecast.slice(-24).map(h=>({...h,
       timestamp:h.timestamp+24*hourMs,rainStartTimestamp:h.rainStartTimestamp+24*hourMs})));
     const nextWeek=forecast.map(h=>({...h,
@@ -783,6 +806,8 @@ async function main() {
   assert.deepEqual(liveWeek.agenda.reminders.map(item=>[item.count,item.untimed]),[[2,false],[1,true],[1,false],[1,false]],
     'Past completions appear on their scheduled day or completion day, and duplicate occurrences count once');
   assert(liveWeek.agenda.reminders.every(mark=>mark.completed),'History marks carry completion status to the renderer');
+  assert.equal(new Set(liveWeek.agenda.reminders.map(mark=>mark.size)).size,1,
+    'Completed groups and single reminders have the same diameter');
   const historyMarkers={...liveWeek,curve:[],bars:[],cloudBands:[],lineMarks:[],
     agenda:{...liveWeek.agenda,events:[],allDayEvents:[],birthdays:[]}};
   const past=paintLabels([historyMarkers]);

@@ -1,3 +1,7 @@
+## Scripting 0.3.271 — feriados e lembretes concluídos
+
+O nome do dia de feriado recebe tinta amarela, com fundo amarelo translúcido no quadro e no trecho correspondente da timeline. O número da data mantém a tinta clara. Os círculos dos lembretes concluídos compartilham o mesmo diâmetro, com o ✓ e a quantidade ajustados ao espaço interno.
+
 ## Scripting 0.3.270 — moldura da timeline em primeiro plano
 
 A borda da moldura inferior fica à frente da chuva, dos cards, dos aniversários e dos indicadores de excedentes. A chuva mantém a sobreposição aos cards no interior da timeline.

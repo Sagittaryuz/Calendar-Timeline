@@ -95,6 +95,13 @@ async function main(){
     assert.deepEqual(byState,[[false,1,blue],[true,2,blue]],
       'Completed and pending occurrences with the same color and hour keep separate counts');
     assert.deepEqual(reminderInk(sameTime.ops).map(op=>op.text),['Pendente']);
+    const completedCounts=[1,5,12];
+    const completedGroups=completedCounts.flatMap((count,index)=>Array.from({length:count},(_,i)=>({
+      ...reminder('Concluído '+index+'-'+i,20+index,16),isCompleted:true,
+    })));
+    const sizes=panels(await run(at(20,13,20),completedGroups)).week.agenda.reminders;
+    assert.deepEqual(sizes.map(mark=>mark.count),completedCounts);
+    assert.equal(new Set(sizes.map(mark=>mark.size)).size,1,'Completed badge diameter is independent of the count');
     const nine=Array.from({length:9},(_,i)=>reminder('Mesma lista '+i,20,undefined,green));
     const pending=panels(await run(at(20,10),nine));
     assert.deepEqual(pending.week.agenda.reminders.map(mark=>[mark.completed,mark.count]),[[false,9]]);
