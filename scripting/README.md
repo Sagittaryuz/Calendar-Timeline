@@ -1,3 +1,7 @@
+## Scripting 0.3.261 — visual 4×2 no iPad extragrande
+
+O formato horizontal `systemExtraLarge` usa os mesmos quadros semanais, clima, moldura móvel e cartões da timeline do widget médio. A área de desenho segue a proporção informada pelo Scripting para cada iPad.
+
 ## Scripting 0.3.260 — compromissos futuros na moldura semanal
 
 Os lembretes dos próximos dias seguem a mesma referência de horário da timeline. Lembretes sem hora usam 6h como início visual. A distribuição dos contadores respeita a borda da moldura para manter os horários de cada lado.

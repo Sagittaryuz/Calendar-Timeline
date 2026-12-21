@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.20.01";
+const WIDGET_BUILD_VERSION = "2026.12.21.01";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -211,12 +211,24 @@ const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
-const displayHeight = options.displaySize?.height;
-const mediumForecastLayout = options.displaySize?.family === 'systemMedium';
+const {width:displayWidth,height:displayHeight,family:displayFamily}=options.displaySize??{};
+const extraLargeForecastLayout = displayFamily === 'systemExtraLarge';
+// Both horizontal widget families share the 4×2 forecast design. Match
+// the iPad viewport's aspect ratio before uniformly scaling the canvas.
+const mediumForecastLayout = displayFamily === 'systemMedium' || extraLargeForecastLayout;
+const MEDIUM_REFERENCE_HEIGHT_PT = 170;
+const forecastInsetScale = extraLargeForecastLayout && Number.isFinite(displayHeight) && displayHeight > 32
+  ? displayHeight / MEDIUM_REFERENCE_HEIGHT_PT
+  : 1;
+const WIDGET_CANVAS_WIDTH = extraLargeForecastLayout &&
+  Number.isFinite(displayWidth) && displayWidth > 18 &&
+  Number.isFinite(displayHeight) && displayHeight > 32
+    ? WIDGET_CANVAS_HEIGHT * (displayWidth / displayHeight)
+    : 1092;
 const WIDGET_CONTENT_TOP_MARGIN =
   mediumForecastLayout &&
   Number.isFinite(displayHeight) && displayHeight > 32
-    ? ASSETS_VERTICAL_INSET_PT * WIDGET_CANVAS_HEIGHT / displayHeight
+    ? ASSETS_VERTICAL_INSET_PT * forecastInsetScale * WIDGET_CANVAS_HEIGHT / displayHeight
     : 0;
 const WIDGET_CONTENT_BOTTOM_MARGIN = WIDGET_CONTENT_TOP_MARGIN;
 // Perfil medido na captura de 22/09/2026: aproximação, não raio nativo
@@ -498,14 +510,14 @@ const ASTRO_CENTER_TARGET_24H = scaleVertical(
 );
 
 const CANVAS = {
-  width: 1092,
+  width: WIDGET_CANVAS_WIDTH,
   height: WIDGET_CANVAS_HEIGHT,
   headerHeight: scaleVertical(128),
   // Layout full-bleed: as margens externas anteriores foram incorporadas
   // à área útil, horizontal e verticalmente, sem alterar a proporção.
   marginX: compactAssetsSideInset(),
   plotLeft: timelinePlotInset(),
-  plotRight: 1092 - timelinePlotInset(),
+  plotRight: WIDGET_CANVAS_WIDTH - timelinePlotInset(),
   // Coordenadas verticais mapeadas para a caixa completa do widget.
   timelineTop: mapLegacyContentY(120),
   // O painel termina na borda inferior do canvas, alinhado ao círculo.
@@ -4730,11 +4742,10 @@ function timelineGlassContourInset() {
 // Match the physical margin of the compact (2x2) Ativos widget, not
 // the centered 304 pt block of its medium layout. Screen calibration:
 // the row dividers start about 27-28 pixels in from the compact widget
-// at 3x scale; the medium Timeline must reserve the same ~9 points.
+// at 3x scale. The iPad keeps the same proportional clearance at the rim.
 function compactAssetsSideInset() {
-  const size = options.displaySize;
-  if (!size || size.family !== 'systemMedium' || !Number.isFinite(size.width) || size.width <= 18) return 0;
-  return 9 * 1092 / size.width;
+  if (!mediumForecastLayout || !Number.isFinite(displayWidth) || displayWidth <= 18) return 0;
+  return 9 * forecastInsetScale * WIDGET_CANVAS_WIDTH / displayWidth;
 }
 
 function timelineGlassSideInset() {

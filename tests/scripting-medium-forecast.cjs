@@ -662,12 +662,37 @@ async function main() {
     console.log('PASS '+width+'×'+height+' pt: layered climate, week agenda, rolling hours, partial and missing data.');
   }
 
-  const large=await render(host,options(at(17,22,29),items,{
-    displaySize:atSize(715,342,'systemExtraLarge'),hourlyWeather:{hours,daily},
-  }));
-  const largeOps=flatten(large.image);
-  assert(largeOps.some(op=>op.type==='header'));
-  assert(!largeOps.some(op=>op.type==='mediumWeather'||op.type==='weekdayCapsule'));
+  for(const [width,height] of [[634.5,305.5],[715.5,342],[744,348],[980,400]]){
+    const large=await render(host,options(at(17,15,6),crowdedItems,{
+      displaySize:atSize(width,height,'systemExtraLarge'),hourlyWeather:{hours:forecast,daily},
+    }));
+    const ops=flatten(large.image), weekly=weather(ops,true), timeline=weather(ops,false);
+    const capsule=ops.find(op=>op.type==='weekdayCapsule'&&op.filled);
+    assert.equal(capsule?.title,'QUI 17','The extra-large iPad uses the 4×2 weekly header');
+    assert(Math.abs(width/large.width-height/large.height)<1e-12,'The drawing fills the iPad aspect ratio uniformly');
+    assert(Math.abs(capsule.rect.y-(8*large.height/170-5))<1e-8,'Capsules preserve the top clearance of the 4×2 design');
+    assert(Math.abs(weekly.rect.x-9*large.height/170)<1e-8,'The weekly chart preserves the same proportional side margin');
+    assert.equal(large.windowEnd-large.windowStart,24*hourMs);
+    assert.equal(ops.filter(op=>op.type==='weekdayCapsule').length,7);
+    assert(ops.some(op=>op.type==='mediumWeekDividers'&&op.rect.y===weekly.rect.y));
+    assert(ops.some(op=>op.type==='titleGlass'&&op.lightRim));
+    assert(weekly.curve.length>10000&&timeline.curve.length>1000);
+    assert(weekly.agenda.reminders.length>0&&ops.some(op=>op.ink?.markerColor));
+    assert(ops.some(op=>op.role==='birthday-chart')&&ops.some(op=>/^\+\d+ [ELA]\.$/.test(op.text??'')));
+    assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'));
+    assert(ops.findIndex(op=>op.type==='mediumTimelineRain')>ops.findIndex(op=>op.type==='translucentChart'));
+    assert.equal(number(ops,0).text,'0');
+    const bottom=large.hourLegend.y+large.hourLegend.height;
+    assert(large.touchSplit.charts.every(rect=>rect.y+rect.height<=large.hourLegend.y));
+    assert(bottom<=large.height);
+    const bitmap=paint(large.image);
+    if(out&&width===715.5){
+      const preview=canvas.createCanvas(width*2,height*2);
+      preview.getContext('2d').drawImage(bitmap,0,0,preview.width,preview.height);
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-iPad-715p5x342-2x.png'),preview.toBuffer('image/png'));
+    }
+    console.log('PASS iPad '+width+'×'+height+' pt: weekly weather, crowded schedule and full-width drawing.');
+  }
 
   const calendar={identifier:'agenda-test',title:'Agenda de teste',color:{hex:'#72A6E3'}};
   const olderEvent={identifier:'before-window',title:'Evento de terça',startDate:at(15,9),endDate:at(15,11),calendar};
