@@ -1,3 +1,7 @@
+## Scripting 0.3.269 — escala térmica comum
+
+A timeline usa a mínima e a máxima da mesma semana mostrada nos quadros. Assim, uma temperatura ocupa a mesma proporção da altura útil das duas curvas. Quando a timeline se estende além da semana, valores fora da escala ficam no extremo correspondente e mantêm o valor real no rótulo.
+
 ## Scripting 0.3.268 — marcas pares e ímpares na régua de horas
 
 As horas pares, incluindo 0h, usam um traço maior. As ímpares usam um traço menor entre elas.

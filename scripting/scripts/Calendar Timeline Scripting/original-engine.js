@@ -3986,7 +3986,7 @@ async function renderWidget(items, loadError) {
   contentCtx.setFillColor(Color.black());
   contentCtx.fillRect(new Rect(0,0,CANVAS.width,CANVAS.height));
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
+  const weeklyTemperatureScale = drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
   let lower = new DrawContext();
   lower.size = contentCtx.size;
@@ -4015,7 +4015,9 @@ async function renderWidget(items, loadError) {
   }else if(!mediumForecastLayout)drawWeekendChartBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
-  const weather = mediumForecastLayout && lowerClip ? drawMediumTimelineWeather(lower,timeline.foreground,items) : null;
+  const weather = mediumForecastLayout && lowerClip
+    ? drawMediumTimelineWeather(lower,timeline.foreground,items,weeklyTemperatureScale)
+    : null;
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
   );
@@ -4895,8 +4897,7 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
   const firstDay = titleRangeStart();
   const firstCard=titleDayCardRect(0);
   if (mediumForecastLayout) {
-    drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, backdrop);
-    return;
+    return drawMediumWeekForecast(ctx, firstDay, firstCard, cardCount, backdrop);
   }
   // The shared widget backdrop continues behind the weekday cards.
   drawTitleWindow(ctx, backdrop);
@@ -4991,6 +4992,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
     }
   }
+  return graph.curve.length ? graph.temperatureScale : undefined;
 }
 
 function mediumCloudBands(hours, days, from, to, xAt, top, maxHeight) {
@@ -5067,7 +5069,7 @@ function mediumTemperaturePoints(samples,from,to) {
   return points;
 }
 
-function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
+function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScale) {
   const samples = orderedWeatherSamples(hourlyWeather?.hours)
     .filter((sample,i,all)=>!i||sample.timestamp!==all[i-1].timestamp);
   const display = mediumTemperaturePoints(samples,from,to);
@@ -5075,14 +5077,20 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly) {
   const visibleSamples=!first ? [] : first===last ? [first] :
     [first,...samples.filter(sample=>first.timestamp<sample.timestamp&&sample.timestamp<last.timestamp),last];
   const inRange = samples.filter(sample=>sample.timestamp>=days[0] && sample.timestamp<=days.at(-1));
-  const values = [...inRange,...visibleSamples].map(sample=>sample.temperature);
-  const low = values.length ? Math.min(...values) : 0;
-  const high = values.length ? Math.max(...values) : 0;
+  const values = sharedScale ? [] : [...inRange,...visibleSamples].map(sample=>sample.temperature);
+  const low = sharedScale?.low ?? (values.length ? Math.min(...values) : 0);
+  const high = sharedScale?.high ?? (values.length ? Math.max(...values) : 0);
   const curveTop=top+scaleVertical(weekly?13:22);
   const curveBottom=bottom-scaleVertical(weekly?4:8);
-  const yAt = value=>high>low
-    ? curveTop+(high-value)*(curveBottom-curveTop)/(high-low)
-    : (curveTop+curveBottom)/2;
+  const yAt = value=>{
+    // Longer timelines may extend past the week. Keep those values within
+    // the shared plotting area while preserving the measured label values.
+    if (value>high && sharedScale) return curveTop;
+    if (value<low && sharedScale) return curveBottom;
+    return high>low
+      ? curveTop+(high-value)*(curveBottom-curveTop)/(high-low)
+      : (curveTop+curveBottom)/2;
+  };
   const extrema = days.slice(0,-1).map((start,index)=>{
     const points = inRange.filter(point=>point.timestamp>=start && point.timestamp<days[index+1]);
     if (!points.length) return null;
@@ -5305,7 +5313,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
     markerSize,barHeight:scaleVertical(4.5)};
 }
 
-function drawMediumTimelineWeather(ctx,foreground,items) {
+function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale) {
   const band=timelineDayBoundaryBand();
   if (band.length<=0) return;
   const days=[];
@@ -5314,7 +5322,7 @@ function drawMediumTimelineWeather(ctx,foreground,items) {
   days.push(+addDays(new Date(days.at(-1)),1));
   const xAt=time=>CANVAS.plotLeft+timeToX(new Date(time));
   const graph=mediumWeatherGraph(days,from,to,xAt,
-    CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false);
+    CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false,weeklyTemperatureScale);
   const obstacles=mediumWeatherObstacles(foreground,items);
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight,obstacles});
   if(graph.cloudBands.length)ctx.op('mediumTimelineClouds',{rect:graph.rect,bands:graph.cloudBands});

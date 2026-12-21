@@ -24,6 +24,11 @@ const degrees=(graph,point)=>{
   const {low,high,top,bottom}=graph.temperatureScale;
   return high-(point.y-top)*(high-low)/(bottom-top);
 };
+const relativeHeight=(graph,value)=>{
+  const mark=graph.lineMarks.find(point=>point.value===value+'°');
+  const {top,bottom}=graph.temperatureScale;
+  return (bottom-mark.y)/(bottom-top);
+};
 
 async function main(){
   const {host,options}=await fixture();
@@ -38,7 +43,9 @@ async function main(){
     {family:'systemMedium',width:402,height:186},
     {family:'systemExtraLarge',width:715.5,height:342},
   ]){
-    const run=(now,items,hourly=[])=>render(host,options(now,items,{displaySize,hourlyWeather:{hours:hourly,daily:{}}}));
+    const run=(now,items,hourly=[],windowHours)=>render(host,options(now,items,{
+      displaySize,hours:windowHours,hourlyWeather:{hours:hourly,daily:{}},
+    }));
     const boundary=panels(await run(at(20,4),[reminder('Tem horário cedo',21,1),...upcoming]));
     assert.deepEqual(reminderInk(boundary.ops).map(op=>op.text),['Tem horário cedo']);
     assert(!boundary.ops.some(op=>/^\+\d+ L\.$/.test(op.text??'')),
@@ -119,6 +126,25 @@ async function main(){
       'The panels also agree at a partial-hour boundary on the following day');
     assert(thermal.timeline.curve.slice(1).some(point=>point.move),
       'A data outage still breaks the curve');
+
+    const weeklyReadings=[
+      [21,8,20],[21,13,31],[21,14,32],[21,15,31],
+      [22,8,21],[22,13,30],[22,14,32],[22,15,31],
+      [23,8,20],[23,13,33],[23,14,35],[23,15,34],
+      [25,14,30],[27,13,38],[27,14,40],
+    ].map(([day,hour,temperature])=>({timestamp:+at(day,hour),temperature}));
+    const mondayThermal=panels(await run(at(21,8),[],weeklyReadings));
+    assert.deepEqual([mondayThermal.timeline.temperatureScale.low,mondayThermal.timeline.temperatureScale.high],
+      [20,35],'The timeline uses the whole week even before 35°C enters its window');
+    assert(near(relativeHeight(mondayThermal.week,32),.8));
+    assert(near(relativeHeight(mondayThermal.timeline,32),.8));
+    const tuesdayThermal=panels(await run(at(22,15),[],weeklyReadings));
+    assert(near(relativeHeight(tuesdayThermal.timeline,35),1),
+      'As the window rolls forward, 35°C reaches a higher level than 32°C');
+    const extendedThermal=panels(await run(at(25,8),[],weeklyReadings,72));
+    assert.equal(extendedThermal.timeline.temperatureScale.high,35);
+    assert.equal(relativeHeight(extendedThermal.timeline,40),1,
+      'A real reading beyond the week keeps its label and stays inside the plot');
   }
   const old=[
     {identifier:'old-time',title:'Vencido com hora',dueDate:at(16,10),dueDateIncludesTime:true},
