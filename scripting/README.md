@@ -1,3 +1,7 @@
+## Scripting 0.3.266 — moldura da timeline e divisórias
+
+Uma segunda moldura de cantos arredondados contorna o painel inferior até acima dos traços da régua de horas. As divisórias da semana usam o mesmo branco da divisória de meia-noite na timeline, com espessura maior dentro da moldura móvel.
+
 ## Scripting 0.3.265 — lembretes concluídos nos quadros
 
 Lembretes concluídos aparecem no quadro semanal com um ✓ e uma versão mais discreta da cor da lista. Quando há vários concluídos com a mesma cor e horário, o círculo mostra o ✓ e a quantidade.

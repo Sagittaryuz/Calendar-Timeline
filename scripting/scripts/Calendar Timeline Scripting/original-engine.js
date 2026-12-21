@@ -4070,6 +4070,7 @@ async function renderWidget(items, loadError) {
       rules.drawImageInRect(marks,timelineRect);
       contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
     }
+    if (mediumForecastLayout) drawMediumTimelineOutline(contentCtx);
   }
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -4870,6 +4871,20 @@ function timelineContentClip() {
   return clip.commands;
 }
 
+function drawMediumTimelineOutline(ctx) {
+  const {left,top,right}=timelineGlassGeometry();
+  const width=scaleVertical(TIMELINE_OUTER_BORDER_WIDTH);
+  const start=top+width/2;
+  const end=CANVAS.timelineTop+mediumHourTickTopY()-mediumInteriorGap()/2-width/2;
+  if (end<=start) return;
+  const radius=scaleVertical(16);
+  const corners=fitGlassCorners({rx:radius,ry:radius},right-left,end-start);
+  const path=glassFramePath(left,start,right,end,corners);
+  ctx.setStrokeColor(new Color("#FFFFFF",.34));
+  ctx.setLineWidth(width);
+  ctx.op('strokePath',{path:path.commands,role:'timeline-panel-outline'});
+}
+
 function drawDatePanel(ctx, holidayDates, backdrop) {
   const cardCount = titleHeaderCardCount();
   const firstDay = titleRangeStart();
@@ -4939,7 +4954,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   ctx.op('mediumWeekDividers',{
     rect:graph.rect,
     centers:days.slice(1,-1).map(xAt),width:1.4,focusWidth:5.2,
-    color:new Color("#B6C1D2", .19),focusColor:new Color("#B6C1D2", .58),
+    color:mediumDayDividerColor(),
   });
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
@@ -10100,6 +10115,7 @@ function isRollingTodayBoundary(tick) {
 function weekdayDividerWidth() { return scaleVertical(2.2); }
 function weekdayDividerInset() { return scaleVertical(13); }
 function weekdayDividerColor() { return new Color("#FFFFFF",0.43); }
+function mediumDayDividerColor() { return new Color("#FFFFFF",.66); }
 
 function timelineDayBoundaryBand() {
   if (mediumForecastLayout) {
@@ -10128,7 +10144,7 @@ function drawTimelineDayBoundariesOnTop(ctx) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
-    ctx.setFillColor(mediumForecastLayout ? new Color("#FFFFFF", .66) : weekdayDividerColor());
+    ctx.setFillColor(mediumForecastLayout ? mediumDayDividerColor() : weekdayDividerColor());
     ctx.fillRect(new Rect(x - width / 2,band.top,width,band.length));
   }
 }

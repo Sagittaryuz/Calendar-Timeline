@@ -11,6 +11,25 @@ const lens = model => flatten(model.image).find(op=>op.type==='titleGlass');
 const midnightAt = model => model.hourLegend.x+model.temporal.midnightX;
 const number = (ops,hour) => ops.find(op=>op.type==='hourRulerNumber'&&op.text===String(hour));
 
+function assertTimelineOutline(model, timeline) {
+  const {ops}=model.image;
+  const outline=ops.find(op=>op.role==='timeline-panel-outline');
+  const rulerMarks=ops.filter(op=>op.type==='fillRect'&&
+    ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
+  const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
+  const points=outline.path.filter(([, ,y])=>Number.isFinite(y));
+  const top=Math.min(...points.map(([, ,y])=>y))-outline.state.width/2;
+  const bottom=Math.max(...points.map(([, ,y])=>y))+outline.state.width/2;
+  assert.equal(outline.path.at(-1)[0],'closePath');
+  assert(Math.abs(top-timeline.rect.y)<1e-7&&bottom>timeline.rect.y+timeline.rect.height&&bottom<rulerTop,
+    'The closed outline starts at the weekly seam and ends above the hour ticks');
+  const midnight=ops.find(op=>op.image?.dayBoundaryOverlay);
+  const midnightStroke=flatten(midnight.image).find(op=>op.type==='fillRect');
+  const weekDividers=ops.find(op=>op.type==='mediumWeekDividers');
+  assert.equal(weekDividers.color.css(),midnightStroke.state.fill.css());
+  assert(weekDividers.focusWidth>weekDividers.width);
+}
+
 async function main() {
   const {d,host,options}=await fixture();
   const {sharedBackground}=await import('../scripting/scripts/Calendar%20Timeline%20Scripting/shared-background.js');
@@ -567,6 +586,7 @@ async function main() {
     const rulerMarks=model.image.ops.filter(op=>op.type==='fillRect'&&
       ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
     assert(rulerMarks.length>20&&rulerMarks.every(op=>op.rect.y>400),'Only the bottom ruler is drawn');
+    assertTimelineOutline(model,timeline);
     const next=await run(at(17,15,7));
     assert(lens(next).rect.x>lens(model).rect.x);
     assert(centerX(number(flatten(next.image),18))<centerX(number(ops,18)));
@@ -672,6 +692,7 @@ async function main() {
     assert.equal(ops.filter(op=>op.type==='weekdayCapsule').length,7);
     assert(ops.some(op=>op.type==='mediumWeekDividers'&&op.rect.y===weekly.rect.y));
     assert(ops.some(op=>op.type==='titleGlass'&&op.lightRim));
+    assertTimelineOutline(large,timeline);
     assert(weekly.curve.length>10000&&timeline.curve.length>1000);
     assert(weekly.agenda.reminders.length>0&&ops.some(op=>op.ink?.markerColor));
     assert(ops.some(op=>op.role==='birthday-chart')&&ops.some(op=>/^\+\d+ [ELA]\.$/.test(op.text??'')));

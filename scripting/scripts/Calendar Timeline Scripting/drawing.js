@@ -352,7 +352,7 @@ function replayMaskedWeek(ctx,op,width,height){
     else if(op.type==='mediumWeekDividers'){
       const focused=tint===originalColor;
       const lineWidth=focused?op.focusWidth:op.width;
-      ctx.fillStyle=(focused?op.focusColor:op.color).css();
+      ctx.fillStyle=op.color.css();
       for(const x of op.centers)ctx.fillRect(x-lineWidth/2,op.rect.y,lineWidth,op.rect.height);
     }
     ctx.restore();
