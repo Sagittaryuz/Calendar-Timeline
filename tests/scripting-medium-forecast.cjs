@@ -13,21 +13,28 @@ const number = (ops,hour) => ops.find(op=>op.type==='hourRulerNumber'&&op.text==
 
 function assertTimelineOutline(model, timeline) {
   const {ops}=model.image;
-  const outline=ops.find(op=>op.role==='timeline-panel-outline');
+  const layers=flatten(model.image);
+  const outline=layers.find(op=>op.type==='timelineGlass');
+  const rain=layers.find(op=>op.type==='mediumTimelineRain');
   const rulerMarks=ops.filter(op=>op.type==='fillRect'&&
     ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
   const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
-  const points=outline.path.filter(([, ,y])=>Number.isFinite(y));
-  const top=Math.min(...points.map(([, ,y])=>y))-outline.state.width/2;
-  const bottom=Math.max(...points.map(([, ,y])=>y))+outline.state.width/2;
   assert.equal(outline.path.at(-1)[0],'closePath');
-  assert(Math.abs(top-timeline.rect.y)<1e-7&&bottom>timeline.rect.y+timeline.rect.height&&bottom<rulerTop,
+  assert(outline.lightRim&&lens(model).lightRim);
+  if(rain)assert(layers.indexOf(outline)<layers.indexOf(rain),'Rain retains its color above the frame');
+  assert.equal(outline.frameBand.top,timeline.rect.y);
+  assert.equal(outline.frameBand.bottom,rulerTop);
+  const bottom=outline.rect.y+outline.rect.height;
+  assert(outline.rect.y>=outline.frameBand.top&&bottom>timeline.rect.y+timeline.rect.height&&bottom<rulerTop,
     'The closed outline starts at the weekly seam and ends above the hour ticks');
+  const cornerWidth=frame=>frame.path[0][1]-frame.rect.x;
+  assert(Math.abs(cornerWidth(outline)-cornerWidth(lens(model)))<1e-7,
+    'The two frames have the same curvature with an unclipped weekly lens');
   const midnight=ops.find(op=>op.image?.dayBoundaryOverlay);
   const midnightStroke=flatten(midnight.image).find(op=>op.type==='fillRect');
   const weekDividers=ops.find(op=>op.type==='mediumWeekDividers');
   assert.equal(weekDividers.color.css(),midnightStroke.state.fill.css());
-  assert(weekDividers.focusWidth>weekDividers.width);
+  assert(weekDividers.width<1.4&&weekDividers.focusWidth<5.2&&weekDividers.focusWidth>weekDividers.width);
 }
 
 async function main() {
@@ -462,9 +469,11 @@ async function main() {
     for(const x of dividers.centers)
       assert.equal(totalAlpha(alphaAcross(x,weekly.rect.y-2)),0,'No day divider in the weekday header');
     const focused=alphaAcross(focusX,lensCenterY);
-    assert(Math.max(...focused)>=145&&focused.filter(alpha=>alpha>=145).length>=4,
-      'The divider has a wider, more opaque core inside the lens');
     const thin=alphaAcross(dividers.centers[0],lensCenterY);
+    const focusedAlpha=totalAlpha(focused);
+    assert(Math.abs(focusedAlpha-dividers.focusWidth*dividers.color.alpha*255)<10&&
+      focusedAlpha>totalAlpha(thin)*3,
+      'The focused divider retains a wider core at either subpixel alignment');
     assert(totalAlpha(thin)>0&&Math.max(...thin)<=Math.ceil(dividers.color.alpha*255),
       'The other day dividers stay thin');
     const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);

@@ -163,7 +163,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles);
       ctx.restore();
     }
-    else if(op.type==='titleGlass')replayTitleGlass(ctx,op);
+    else if(op.type==='titleGlass'||op.type==='timelineGlass')replayTitleGlass(ctx,op);
     else if(op.type==='header')replayHeader(ctx,op,resolveSymbol);
     else if(op.type==='astroTemperature')replayAstroTemperature(ctx,op);
     else if(op.type==='hourRulerNumber'||op.type==='forecastTemperature')replayTimelineNumber(ctx,op);
@@ -708,9 +708,13 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
   return bounds;
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim}){
+function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim,frameBand}){
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
+  if(frameBand){
+    // Keep the timeline's shadow and highlights within its own panel.
+    ctx.beginPath();ctx.rect(0,frameBand.top,canvasWidth,frameBand.bottom-frameBand.top);ctx.clip();
+  }
   if(lightRim){
     ctx.save();trace();
     ctx.shadowColor='rgba(0,0,0,0.52)';ctx.shadowBlur=4;ctx.shadowOffsetY=1;
@@ -735,10 +739,10 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
       ctx.fillStyle='rgba(220,230,244,0.042)';
       ctx.strokeStyle='rgba(255,255,255,0.43)';
     }
-    ctx.fillRect(x,y,width,height);
+    if(!frameBand)ctx.fillRect(x,y,width,height);
     ctx.lineWidth=2.8;
     ctx.stroke();
-    // The inner reflection stays below the weekday titles.
+    // Keep the inner reflection away from the titles and the top rim.
     ctx.beginPath();ctx.rect(x,y+37,width,height-37);ctx.clip();
     trace();
     for(const [size,alpha] of [[23,.012],[19,.02],[15,.03],[11,.04],[8,.05],[5,.06],[2.8,.28]]){

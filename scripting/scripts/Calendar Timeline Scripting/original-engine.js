@@ -4026,6 +4026,7 @@ async function renderWidget(items, loadError) {
     lower.drawImageInRect(guides.getImage(), timelineRect);
   }
   lower.drawImageInRect(timeline.base, timelineRect);
+  if (mediumForecastLayout && lowerClip) drawMediumTimelineOutline(lower);
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (weather?.bars.length) lower.op('mediumTimelineRain',{rect:weather.rect,bars:weather.bars});
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
@@ -4070,7 +4071,6 @@ async function renderWidget(items, loadError) {
       rules.drawImageInRect(marks,timelineRect);
       contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
     }
-    if (mediumForecastLayout) drawMediumTimelineOutline(contentCtx);
   }
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
@@ -4711,7 +4711,7 @@ function drawTitleWindow(ctx, backdrop) {
   const expand = Math.max(0, Math.min(2 * point, window.y - point,
     lowerTop - (window.y + window.height) - point));
   const week = mediumForecastLayout ? mediumWeekVerticalBounds(titleDayCardRect(0)) : null;
-  const y = week ? week.graphTop-5 : window.y-expand;
+  const y = week ? week.lensTop : window.y-expand;
   const height = week ? week.bottom-y : window.height + 2 * expand;
   const end=x+width, right=Math.min(end,clipRight);
   if(right-x<.25 || height<=0)return;
@@ -4817,7 +4817,7 @@ function mediumWeekVerticalBounds(firstCard) {
   const capsuleTop = firstCard.y - 5;
   const graphTop = firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
   const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
-  return {capsuleTop,graphTop,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
+  return {capsuleTop,graphTop,lensTop:graphTop-5,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
 }
 
 function mediumWeekendContour() {
@@ -4874,15 +4874,20 @@ function timelineContentClip() {
 function drawMediumTimelineOutline(ctx) {
   const {left,top,right}=timelineGlassGeometry();
   const width=scaleVertical(TIMELINE_OUTER_BORDER_WIDTH);
+  const rulerTop=CANVAS.timelineTop+mediumHourTickTopY();
   const start=top+width/2;
-  const end=CANVAS.timelineTop+mediumHourTickTopY()-mediumInteriorGap()/2-width/2;
+  const end=rulerTop-width;
   if (end<=start) return;
-  const radius=scaleVertical(16);
-  const corners=fitGlassCorners({rx:radius,ry:radius},right-left,end-start);
+  const week=mediumWeekVerticalBounds(titleDayCardRect(0));
+  const lensWidth=titleWindowGeometry()?.width??right-left;
+  // Use the weekly lens's nominal corners before trimming at the end of the week.
+  const reference=fitGlassCorners(timelineGlassReferenceCorners(),lensWidth,week.bottom-week.lensTop,.30);
+  const corners=fitGlassCorners(reference,right-left,end-start);
   const path=glassFramePath(left,start,right,end,corners);
-  ctx.setStrokeColor(new Color("#FFFFFF",.34));
-  ctx.setLineWidth(width);
-  ctx.op('strokePath',{path:path.commands,role:'timeline-panel-outline'});
+  ctx.op('timelineGlass',{
+    path:path.commands,rect:new Rect(left,start,right-left,end-start),lightRim:true,
+    frameBand:{top,bottom:rulerTop},canvasWidth:CANVAS.width,
+  });
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
@@ -4953,7 +4958,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
   drawTitleWindow(ctx, backdrop);
   ctx.op('mediumWeekDividers',{
     rect:graph.rect,
-    centers:days.slice(1,-1).map(xAt),width:1.4,focusWidth:5.2,
+    centers:days.slice(1,-1).map(xAt),width:1.15,focusWidth:4.3,
     color:mediumDayDividerColor(),
   });
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),

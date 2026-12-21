@@ -1,3 +1,7 @@
+## Scripting 0.3.267 — acabamento das molduras e divisórias mais finas
+
+A moldura inferior usa a curvatura e o acabamento de luz da moldura móvel, com a borda acima da régua de horas. As divisórias dos quadros ficam mais finas dentro e fora da moldura móvel.
+
 ## Scripting 0.3.266 — moldura da timeline e divisórias
 
 Uma segunda moldura de cantos arredondados contorna o painel inferior até acima dos traços da régua de horas. As divisórias da semana usam o mesmo branco da divisória de meia-noite na timeline, com espessura maior dentro da moldura móvel.
