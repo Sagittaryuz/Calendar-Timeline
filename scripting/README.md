@@ -1,3 +1,7 @@
+## Scripting 0.3.273 — alcance vertical do fundo solar
+
+O fundo solar parte do topo dos dois painéis. A intensidade prevista controla quanto do brilho chega à base, de um tom difuso em horas fracas a um âmbar mais presente sob sol forte. Na timeline o fundo termina na borda inferior da segunda moldura.
+
 ## Scripting 0.3.272 — fundo solar conforme a intensidade
 
 O fundo solar dos quadros e da timeline usa a radiação solar horária prevista pelo Open-Meteo. O brilho enfraquece com a redução da radiação e ganha um tom âmbar mais forte nas horas de sol intenso. Sem radiação disponível, o desenho estima a intensidade pelo intervalo entre nascer e pôr do sol e pela nebulosidade da previsão.

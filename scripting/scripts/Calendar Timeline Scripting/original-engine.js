@@ -4019,8 +4019,9 @@ async function renderWidget(items, loadError) {
   }else if(!mediumForecastLayout)drawCalendarDayBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
+  const timelineOutline = mediumForecastLayout && lowerClip ? mediumTimelineOutline() : null;
   const weather = mediumForecastLayout && lowerClip
-    ? drawMediumTimelineWeather(lower,timeline.foreground,items,weeklyTemperatureScale)
+    ? drawMediumTimelineWeather(lower,timeline.foreground,items,weeklyTemperatureScale,timelineOutline)
     : null;
   const timelineRect = new Rect(
     CANVAS.plotLeft, CANVAS.timelineTop, timelineWidth(), timelineHeight()
@@ -4077,7 +4078,7 @@ async function renderWidget(items, loadError) {
     }
   }
   // The rim encloses the whole panel, including rain and the overflow badges.
-  if (mediumForecastLayout && lowerClip) drawMediumTimelineOutline(contentCtx);
+  if (timelineOutline) contentCtx.op('timelineGlass',timelineOutline);
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
   const clipPath=new Path();clipPath.move(clipPoints[0]);
@@ -4878,7 +4879,7 @@ function timelineContentClip() {
   return clip.commands;
 }
 
-function drawMediumTimelineOutline(ctx) {
+function mediumTimelineOutline() {
   const {left,top,right}=timelineGlassGeometry();
   const width=scaleVertical(TIMELINE_OUTER_BORDER_WIDTH);
   const rulerTop=CANVAS.timelineTop+mediumHourTickTopY();
@@ -4891,10 +4892,10 @@ function drawMediumTimelineOutline(ctx) {
   const reference=fitGlassCorners(timelineGlassReferenceCorners(),lensWidth,week.bottom-week.lensTop,.30);
   const corners=fitGlassCorners(reference,right-left,end-start);
   const path=glassFramePath(left,start,right,end,corners);
-  ctx.op('timelineGlass',{
+  return {
     path:path.commands,rect:new Rect(left,start,right-left,end-start),lightRim:true,
     frameBand:{top,bottom:rulerTop},canvasWidth:CANVAS.width,
-  });
+  };
 }
 
 function drawDatePanel(ctx, holidayDates, backdrop) {
@@ -5354,7 +5355,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
     markerSize,barHeight:scaleVertical(4.5)};
 }
 
-function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale) {
+function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,outline) {
   const band=timelineDayBoundaryBand();
   if (band.length<=0) return;
   const days=[];
@@ -5365,7 +5366,8 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale) 
   const graph=mediumWeatherGraph(days,from,to,xAt,
     CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false,weeklyTemperatureScale);
   const obstacles=mediumWeatherObstacles(foreground,items);
-  ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight,obstacles});
+  const daylight=outline ? graph.daylight.map(sun=>({...sun,bottom:outline.rect.y+outline.rect.height})) : graph.daylight;
+  ctx.op('mediumDaylight',{rect:graph.rect,bands:daylight,clip:outline?.path,obstacles});
   if(graph.cloudBands.length)ctx.op('mediumTimelineClouds',{rect:graph.rect,bands:graph.cloudBands});
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
   if (graph.lineMarks.length) {

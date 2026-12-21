@@ -236,13 +236,26 @@ async function main() {
         assert.equal(band.solar[0].strength,0);
         assert.equal(band.solar.at(-1).strength,0);
       }
-      const {ctx:solarInk}=paintLabels([upper]);
-      const alpha=band=>{
+      const solarInk=paintLabels([upper]).ctx, timelineInk=paintLabels([lower]).ctx;
+      const alpha=(ctx,band,y)=>{
         const strongest=band.solar.reduce((a,b)=>a.strength>b.strength?a:b);
         const x=Math.floor(band.dawn+strongest.position*(band.dusk-band.dawn));
-        return solarInk.getImageData(x,Math.floor((band.top+band.bottom)/2),1,1).data[3];
+        return ctx.getImageData(x,y,1,1).data[3];
       };
-      assert(alpha(upper.bands[4])>alpha(upper.bands[5])*3,'The stronger forecast yields a brighter tint on the canvas');
+      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.top));
+      const bottom=(ctx,band)=>alpha(ctx,band,Math.round(band.bottom)-1);
+      const sunnyTop=top(solarInk,upper.bands[4]), cloudyTop=top(solarInk,upper.bands[5]);
+      assert(sunnyTop>45&&cloudyTop>=7,'Daylight starts with visible color at the top edge');
+      assert(sunnyTop>cloudyTop*3,'The stronger forecast yields a brighter tint on the canvas');
+      assert(bottom(solarInk,upper.bands[4])>sunnyTop*.75,'Strong sunlight reaches the bottom with a bright tint');
+      const cloudyBottom=bottom(solarInk,upper.bands[5]);
+      assert(cloudyBottom>0&&cloudyBottom<cloudyTop*.5,'Weaker sunlight reaches the bottom with a faint tint');
+      const outline=solarModel.image.ops.find(op=>op.type==='timelineGlass');
+      const timelineTop=alpha(timelineInk,clear,Math.ceil(outline.rect.y)), timelineBottom=bottom(timelineInk,clear);
+      assert(timelineTop>45&&timelineBottom>timelineTop*.75,'Strong sunlight fills the timeline from top to bottom');
+      const rim=outline.rect;
+      assert(Math.abs(clear.bottom-rim.y-rim.height)<1e-7,'The solar background stops at the lower rim');
+      assert.equal(lower.clip,outline.path,'The sunlight respects the rounded corners of the timeline frame');
       const legacy=await run(at(17,9),readings.map(({solarRadiation,...hour})=>hour));
       const [,fallback]=flatten(legacy.image).filter(op=>op.type==='mediumDaylight');
       assert(peak(fallback.bands[0])>peak(fallback.bands[1])*2,'Older weather records still use cloud-adjusted daylight');

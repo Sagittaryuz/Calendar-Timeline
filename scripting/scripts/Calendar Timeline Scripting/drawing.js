@@ -143,7 +143,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.fillStyle=op.color.css();ctx.fillRect(r.x,r.y,r.width,r.height);
       ctx.restore();
     }
-    else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.obstacles);
+    else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.clip);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineClouds'){
       ctx.save();
@@ -418,33 +418,47 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
   ctx.fillText(text,x,y+offset);
 }
 
-function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
+function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
   ctx.save();
+  if(clip){
+    ctx.beginPath();
+    for(const [method,...args] of clip)ctx[method](...args);
+    ctx.clip();
+  }
   const opacity=Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1;
+  // Both layers start at full strength. Weak daylight is mostly diffuse
+  // and thins quickly, while strong daylight keeps a deeper amber layer.
+  const layers=[
+    {alpha:(total,strength)=>total*strength, depth:t=>1-.12*t*t},
+    {alpha:(total,strength)=>total*(1-strength)/(1-total*strength),
+      depth:t=>.24+.76*Math.pow(1-t,3)},
+  ];
   for(const {left,right,dawn,dusk,top,bottom,solar} of bands){
     if(right<=left||bottom<=top)continue;
-    const color=strength=>tint('rgba(255,'+Math.round(205-22*strength)+','+
-      Math.round(91-32*strength)+','+(.22*Math.pow(strength,.85))+')');
-    const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
-    if(gradient?.addColorStop)
-      for(const {position,strength} of solar)gradient.addColorStop(position,color(strength));
-    const steps=32,strip=(bottom-top)/steps;
-    for(let i=0;i<steps;i++){
-      const t=(i+.5)/steps;
-      ctx.globalAlpha=opacity*Math.min(1,t/.16,(1-t)/.16);
-      const y0=Math.round(top+i*strip),y1=Math.round(top+(i+1)*strip);
-      if(y1<=y0)continue;
+    for(const layer of layers){
+      const color=strength=>tint('rgba(255,'+Math.round(205-22*strength)+','+
+        Math.round(91-32*strength)+','+layer.alpha(.22*Math.pow(strength,.85),strength)+')');
+      const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
       if(gradient?.addColorStop){
+        for(const {position,strength} of solar)gradient.addColorStop(position,color(strength));
         ctx.fillStyle=gradient;
-        ctx.fillRect(left,y0,right-left,y1-y0);
-      }else{
-        for(let j=1;j<solar.length;j++){
-          const a=solar[j-1],b=solar[j];
-          const x0=Math.max(left,dawn+(dusk-dawn)*a.position);
-          const x1=Math.min(right,dawn+(dusk-dawn)*b.position);
-          if(x1<=x0)continue;
-          ctx.fillStyle=color((a.strength+b.strength)/2);
-          ctx.fillRect(x0,y0,x1-x0,y1-y0);
+      }
+      const steps=24,strip=(bottom-top)/steps;
+      for(let i=0;i<steps;i++){
+        ctx.globalAlpha=opacity*layer.depth(i/(steps-1));
+        const y0=Math.round(top+i*strip),y1=Math.round(top+(i+1)*strip);
+        if(y1<=y0)continue;
+        if(gradient?.addColorStop){
+          ctx.fillRect(left,y0,right-left,y1-y0);
+        }else{
+          for(let j=1;j<solar.length;j++){
+            const a=solar[j-1],b=solar[j];
+            const x0=Math.max(left,dawn+(dusk-dawn)*a.position);
+            const x1=Math.min(right,dawn+(dusk-dawn)*b.position);
+            if(x1<=x0)continue;
+            ctx.fillStyle=color((a.strength+b.strength)/2);
+            ctx.fillRect(x0,y0,x1-x0,y1-y0);
+          }
         }
       }
     }
