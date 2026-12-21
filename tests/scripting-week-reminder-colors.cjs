@@ -63,13 +63,17 @@ function assertCenteredCounts({replay},week){
     kind:'reminder',identifier:id,title,calendarTitle,color,sourceIsAllDay:true,
     start:d(day),end:d(day+1),...other
   });
-  const green='#82CE71',orange='#FF9500';
+  const green='#82CE71',orange='#FF9500',blue='#007AFF';
   const tasks=[
     ...Array.from({length:9},(_,i)=>item('aca'+i,19,'Validar FVS '+i,'Academia Hamoa',green)),
-    item('entregar',19,'Entregar PGDAS-D','Lembretes','#007AFF'),
-    item('conta',19,'Fatura de telefone','Boletos','#FFF000'),
-    ...Array.from({length:3},(_,i)=>item('fin'+i,20,'Pagar conta '+i,'Boletos','#FFF000'))
+    item('entregar',19,'Entregar PGDAS-D','Financeiro',blue),
+    item('conta',19,'Fatura de telefone','Boletos',orange),
+    item('mercado',19,'Passar no mercado','Pessoal',orange.toLowerCase()),
+    item('obra',19,'Ligar para a obra','Engenharia',orange),
+    ...Array.from({length:3},(_,i)=>item('fin'+i,20,'Pagar conta '+i,'Boletos',orange))
   ];
+  const expected=[[1,blue],[9,green],[3,orange],[3,orange]];
+  const countsByColor=week=>week.agenda.reminders.map(({count,color})=>[count,color]);
   for(const [width,height] of [[329,155],[364,170],[402,186]]){
     const model=await render(host,options(d(19,13),tasks,{displaySize:{width,height,family:'systemMedium'}}));
     const week=flatten(model.image).find(o=>o.type==='mediumWeather'&&o.weekly);
@@ -77,35 +81,55 @@ function assertCenteredCounts({replay},week){
     const left=week.rect.x,dayWidth=week.rect.width/7;
     const marks=week.agenda.reminders;
     // The rendered weekly strip ends on the following day at this time.
-    assert.deepEqual(marks.map(({count,category,color})=>[count,category,color]),[
-      [2,'financeiro',orange],[9,'academia',green],[3,'financeiro',orange]
-    ]);
-    assert(marks[0].x+(marks[0].size??week.agenda.markerSize)/2<marks[1].left);
+    assert.deepEqual(countsByColor(week),expected);
+    assert(marks.slice(1).every((m,i)=>marks[i].x+marks[i].size/2<m.left));
     assert.equal(marks[0].y,marks[1].y);
-    assert.deepEqual(marks.map(m=>Math.floor((m.x-left)/dayWidth)),[5,5,6]);
+    assert.deepEqual(marks.map(m=>Math.floor((m.x-left)/dayWidth)),[5,5,5,6]);
     assertCenteredCounts(drawing,week);
   }
   const native=tasks.map(item=>({identifier:item.identifier,title:item.title,
     dueDate:item.start,dueDateIncludesTime:false,calendar:{title:item.calendarTitle,color:new (host.Color)(item.color)}}));
+  const files=new Map();
+  let offline=false;
+  const reminderRead=async items=>{
+    if(offline)throw Error('Lembretes indisponíveis');
+    return items;
+  };
+  const local={
+    documentsDirectory:()=>'/cache',joinPath:(dir,file)=>dir+'/'+file,
+    fileExists:file=>files.has(file),readString:file=>files.get(file),
+    writeString:(file,data)=>files.set(file,data),remove:file=>files.delete(file),
+    move:(from,to)=>{files.set(to,files.get(from));files.delete(from);}
+  };
   const nativeHost={...host,CalendarEvent:{between:async()=>[],today:async()=>[]},
-    Reminder:{incompleteDueBetween:async()=>native,incompleteDueToday:async()=>[],scheduled:async()=>[],
+    FileManager:{local:()=>local},
+    Reminder:{incompleteDueBetween:()=>reminderRead(native),incompleteDueToday:()=>reminderRead([]),scheduled:()=>reminderRead([]),
       completed:async()=>[]}};
   const nativeOptions=options(d(19,13),[],{displaySize:{width:364,height:170,family:'systemMedium'}});
   delete nativeOptions.loadResult;
   const oldUuid=globalThis.UUID;
   globalThis.UUID={string:()=>String(Date.now())};
   try{
-    const nativeWeek=flatten((await render(nativeHost,nativeOptions)).image).find(o=>o.type==='mediumWeather'&&o.weekly);
-    assert.deepEqual(nativeWeek.agenda.reminders.map(m=>[m.count,m.category,m.color]),
-      [[2,'financeiro',orange],[9,'academia',green],[3,'financeiro',orange]]);
+    const nativeModel=await render(nativeHost,nativeOptions);
+    const nativeWeek=flatten(nativeModel.image).find(o=>o.type==='mediumWeather'&&o.weekly);
+    assert.deepEqual(countsByColor(nativeWeek),expected);
+    assert(flatten(nativeModel.image).some(op=>op.text==='Entregar PGDAS-D'&&op.ink?.markerColor===blue));
+    const path='/cache/Calendar-Timeline-reminder-snapshot-v1.json';
+    const prior=JSON.parse(files.get(path));
+    prior.weekAgenda=prior.weekAgenda.map(mark=>({...mark,category:'financeiro',color:orange}));
+    files.set(path,JSON.stringify(prior));
+    offline=true;
+    const cached=await render(nativeHost,nativeOptions);
+    assert.equal(cached.panel.freshness.reminder.source,'cache');
+    assert.deepEqual(countsByColor(flatten(cached.image).find(o=>o.type==='mediumWeather'&&o.weekly)),expected);
   } finally { globalThis.UUID=oldUuid; }
   const crowded=Array.from({length:24},(_,i)=>item('p'+i,19,'Pagar guia '+i,'Boletos',orange,
     {start:d(19,i),sourceIsAllDay:false})).concat(tasks.slice(0,9));
   const model=await render(host,options(d(19,13),crowded,{displaySize:{width:329,height:155,family:'systemMedium'}}));
   const week=flatten(model.image).find(o=>o.type==='mediumWeather'&&o.weekly);
-  for(const [cat,count] of [['financeiro',24],['academia',9]])
-    assert.equal(week.agenda.reminders.filter(m=>m.category===cat).reduce((a,m)=>a+m.count,0),count);
+  for(const [color,count] of [[orange,24],[green,9]])
+    assert.equal(week.agenda.reminders.filter(m=>m.color===color).reduce((a,m)=>a+m.count,0),count);
   assert(week.agenda.reminders.every((m,i,a)=>!i||a[i-1].x+(a[i-1].size??week.agenda.markerSize)/2<m.left));
   assertCenteredCounts(drawing,week);
-  console.log('Quadros semanais: sábado 2 laranja + 9 verde, domingo 3 laranja, sem sobreposição; totais preservados sob carga.');
+  console.log('Quadros semanais: sábado 3 laranja + 1 azul + 9 verde, domingo 3 laranja; totais preservados sob carga.');
 })().catch(e=>{console.error(e);process.exitCode=1});

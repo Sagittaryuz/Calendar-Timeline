@@ -1,3 +1,7 @@
+## Scripting 0.3.263 — contagem pela cor do lembrete
+
+Os círculos dos quadros contam os lembretes pela cor de origem da lista em cada horário. Listas diferentes com a mesma cor entram no mesmo contador.
+
 ## Scripting 0.3.262 — marcadores preenchidos de lembretes
 
 Nos quadros, os lembretes têm círculos coloridos com o contador centralizado e a mesma fonte das temperaturas. Na timeline, o ponto mantém suas dimensões e passa a ser preenchido com a cor do lembrete.

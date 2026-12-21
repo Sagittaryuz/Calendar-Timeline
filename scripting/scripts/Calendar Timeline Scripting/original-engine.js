@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.21.02";
+const WIDGET_BUILD_VERSION = "2026.12.21.03";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -986,8 +986,7 @@ async function loadLiveWindow() {
       const untimed=!occurrence.dueDateIncludesTime;
       return [{kind:'reminder',start:+(untimed?day:occurrence.dueDate),untimed,
         occurrenceKey:reminderOccurrenceKey(occurrence),
-        ...mediumReminderCategory({title:occurrence.title,calendarTitle:occurrence.calendar?.title,
-          color:safeCalendarColor(occurrence.calendar,SETTINGS.fallbackReminderColor)})}];
+        color:timelineChartSourceColor(safeCalendarColor(occurrence.calendar,SETTINGS.fallbackReminderColor))}];
     };
     const weekAgenda = mediumForecastLayout ? [
       ...[...countEventMap.values()].map(event=>({kind:'event',start:+event.start,end:+event.end,color:event.color})),
@@ -3345,15 +3344,6 @@ function isFinancialReminder(item) {
   return /\b(?:boletos?|faturas?|pagar|pagamentos?|pgdas|issqn)\b/.test(normalizeSearchText(item.title)) || /\bDAS\b/.test(item.title ?? "");
 }
 
-function mediumKnownReminderColors() { return {financeiro:"#FF9500",academia:"#B6EE96"}; }
-function mediumReminderCategory(item) {
-  const sourceIsAcademia=/\bacademia\b/.test(normalizeSearchText(item.calendarTitle ?? ""));
-  const category=isFinancialReminder(item)?"financeiro":
-    (sourceIsAcademia||/\bacademia\b/.test(normalizeSearchText(item.title ?? "")))?"academia":null;
-  return {category, color:category==="academia"&&sourceIsAcademia&&/^#[0-9a-f]{6}$/i.test(item.color)
-    ?item.color:mediumKnownReminderColors()[category], sourceIsAcademia};
-}
-
 function chooseItems(items, _referenceDate, limit, rowCounts = null) {
   // A seleção considera a janela desenhada, não apenas o instante atual.
   // Assim, eventos já encerrados continuam disponíveis ao navegar para
@@ -5137,7 +5127,7 @@ function mediumAgendaFromItems(items) {
         start,end:+new Date(item.end),color:timelineChartSourceColor(item.color)}];
     }
     if (item.kind==='reminder' && !item.isOverdue) {
-      return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay,...mediumReminderCategory(item)}];
+      return [{kind:'reminder',start,untimed:!!item.sourceIsAllDay,color:timelineChartSourceColor(item.color)}];
     }
     return [];
   });
@@ -5155,7 +5145,7 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
   while(groups.length>1 && occupied>right-left){
     let second=groups.length-1, first=-1;
     for(;second>0;second--){
-      for(first=second-1;first>=0;first--)if(groups[first].category===groups[second].category)break;
+      for(first=second-1;first>=0;first--)if(groups[first].color===groups[second].color)break;
       if(first>=0)break;
     }
     if(first<0)break;
@@ -5165,7 +5155,7 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
     preceding.untimed=preceding.untimed&&last.untimed;
     occupied+=widthOf(preceding.count);
   }
-  // Keep distinct categories visible instead of changing the color of one.
+  // Fit distinct colors without merging their counts.
   const scale=occupied>0?Math.min(1,(right-left)/occupied):1;
   const fittedGap=gap*scale;
   occupied*=scale;
@@ -5187,6 +5177,17 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
   const completedKeys=new Set(completed.map(item=>item.occurrenceKey));
   const scheduled=loadResult.weekAgenda??mediumAgendaFromItems(loadResult.items??[]);
   const source=[...scheduled.filter(item=>!completedKeys.has(item.occurrenceKey)),...completed];
+  // Older snapshots saved inferred colors. Recover the actual color from
+  // the corresponding timeline reminder when it is in the local snapshot.
+  const cachedReminderColors=new Map();
+  if(source.some(item=>'category' in item)){
+    for(const item of loadResult.items??[]){
+      if(item.kind!=='reminder'||item.isOverdue||!item.identifier)continue;
+      const start=new Date(item.start);
+      const occurrence=item.sourceIsAllDay?dateKey(start):+start;
+      cachedReminderColors.set(item.identifier+'::'+occurrence,item.color);
+    }
+  }
   const center=(top+bottom)/2, rowGap=scaleVertical(20), markerSize=scaleVertical(12);
   const eventsY=center-rowGap*1.5, remindersY=center-rowGap*.5;
   const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;
@@ -5213,26 +5214,24 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
         right:left+inset+(i+1)*slotWidth-slotInset,y:allDayY,colors:[item.color]});
     }
     const dayReminders=source.filter(item=>item.kind==='reminder'&&item.start>=start&&item.start<end);
-    const palette=mediumKnownReminderColors();
-    const academyList=dayReminders.find(item=>item.category==='academia'&&item.sourceIsAcademia);
-    if(academyList?.color)palette.academia=academyList.color;
     const groups=new Map();
     const future=start>=nextDay;
     for (const item of dayReminders) {
-      const category=item.category==='financeiro'||item.category==='academia'?item.category:null;
-      const key=(item.untimed?'untimed':item.start)+':'+(category??'general');
+      const color=timelineChartSourceColor('category' in item
+        ? cachedReminderColors.get(item.occurrenceKey) ?? (item.category==='academia'&&item.sourceIsAcademia ? item.color : undefined)
+        : item.color);
+      const key=(item.untimed?'untimed':item.start)+':'+color;
       if(!groups.has(key)){
         const displayAt=item.untimed&&future
           ? +timelineItemDisplayStart({kind:'reminder',start:new Date(item.start),sourceIsAllDay:true})
           : item.start;
         const x=item.untimed&&!future ? right-inset-markerSize/2 : xAt(displayAt);
-        groups.set(key,{x,count:0,untimed:!!item.untimed,category,color:palette[category]});
+        groups.set(key,{x,count:0,untimed:!!item.untimed,color});
       }
       groups.get(key).count++;
     }
-    const order={financeiro:0,academia:1};
     const markers=[...groups.values()].sort((a,b)=>
-      (future?0:Number(a.untimed)-Number(b.untimed))||a.x-b.x||(order[a.category]??2)-(order[b.category]??2));
+      (future?0:Number(a.untimed)-Number(b.untimed))||a.x-b.x||a.color.localeCompare(b.color));
     if(future&&start<visibleUntil&&visibleUntil<end){
       // Fit the counts on their own side so nearby reminders cannot push each other across the lens.
       const split=xAt(visibleUntil);
