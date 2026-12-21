@@ -4028,7 +4028,6 @@ async function renderWidget(items, loadError) {
     lower.drawImageInRect(guides.getImage(), timelineRect);
   }
   lower.drawImageInRect(timeline.base, timelineRect);
-  if (mediumForecastLayout && lowerClip) drawMediumTimelineOutline(lower);
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (weather?.bars.length) lower.op('mediumTimelineRain',{rect:weather.rect,bars:weather.bars});
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
@@ -4060,8 +4059,7 @@ async function renderWidget(items, loadError) {
 
   if (mediumForecastLayout) drawMediumHourRuler(contentCtx);
 
-  // The change-of-day line keeps its geometry, but is composited last,
-  // after labels, weather, event cards, reminder dots, hours and overflow.
+  // Keep the change-of-day line above the timeline content.
   if(lowerClip){
     const rules=new DrawContext();
     rules.size=contentCtx.size;rules.opaque=false;rules.respectScreenScale=false;
@@ -4074,6 +4072,8 @@ async function renderWidget(items, loadError) {
       contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
     }
   }
+  // The rim encloses the whole panel, including rain and the overflow badges.
+  if (mediumForecastLayout && lowerClip) drawMediumTimelineOutline(contentCtx);
   const finalImage=contentCtx.getImage();
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
   const clipPath=new Path();clipPath.move(clipPoints[0]);

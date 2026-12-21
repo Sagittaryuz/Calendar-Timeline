@@ -1,3 +1,7 @@
+## Scripting 0.3.270 — moldura da timeline em primeiro plano
+
+A borda da moldura inferior fica à frente da chuva, dos cards, dos aniversários e dos indicadores de excedentes. A chuva mantém a sobreposição aos cards no interior da timeline.
+
 ## Scripting 0.3.269 — escala térmica comum
 
 A timeline usa a mínima e a máxima da mesma semana mostrada nos quadros. Assim, uma temperatura ocupa a mesma proporção da altura útil das duas curvas. Quando a timeline se estende além da semana, valores fora da escala ficam no extremo correspondente e mantêm o valor real no rótulo.

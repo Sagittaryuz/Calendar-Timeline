@@ -15,13 +15,16 @@ function assertTimelineOutline(model, timeline) {
   const {ops}=model.image;
   const layers=flatten(model.image);
   const outline=layers.find(op=>op.type==='timelineGlass');
-  const rain=layers.find(op=>op.type==='mediumTimelineRain');
+  const timelineContent=layers.filter(op=>op===timeline||op.type==='mediumTimelineRain'||
+    op.type==='translucentChart'||op.role==='birthday-chart'||op.ink?.markerColor||
+    /^\+\d+ [ELA]\.$/.test(op.text??''));
   const rulerMarks=ops.filter(op=>op.type==='fillRect'&&
     ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
   const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
   assert.equal(outline.path.at(-1)[0],'closePath');
   assert(outline.lightRim&&lens(model).lightRim);
-  if(rain)assert(layers.indexOf(outline)<layers.indexOf(rain),'Rain retains its color above the frame');
+  assert(timelineContent.every(op=>layers.indexOf(op)<layers.indexOf(outline)),
+    'The frame stays above weather, cards, birthdays, reminders and overflow badges');
   assert.equal(outline.frameBand.top,timeline.rect.y);
   assert.equal(outline.frameBand.bottom,rulerTop);
   const bottom=outline.rect.y+outline.rect.height;
@@ -31,6 +34,7 @@ function assertTimelineOutline(model, timeline) {
   assert(Math.abs(cornerWidth(outline)-cornerWidth(lens(model)))<1e-7,
     'The two frames have the same curvature with an unclipped weekly lens');
   const midnight=ops.find(op=>op.image?.dayBoundaryOverlay);
+  assert(ops.indexOf(midnight)<ops.indexOf(outline));
   const midnightStroke=flatten(midnight.image).find(op=>op.type==='fillRect');
   const weekDividers=ops.find(op=>op.type==='mediumWeekDividers');
   assert.equal(weekDividers.color.css(),midnightStroke.state.fill.css());
@@ -641,8 +645,19 @@ async function main() {
     assert.deepEqual(upperColor,[141,223,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
     assert.deepEqual([...rainPixels],upperColor,'Both panels retain the same hourly rain color and opacity');
-    assert.deepEqual([...bitmap.getContext('2d').getImageData(rainX,rainY,1,1).data],upperColor,
-      'The rain keeps its color where it crosses a chart');
+    const outline=model.image.ops.find(op=>op.type==='timelineGlass');
+    const behindFrame=paint({...model.image,ops:model.image.ops.filter(op=>op!==outline)}).getContext('2d');
+    assert.deepEqual([...behindFrame.getImageData(rainX,rainY,1,1).data],upperColor,
+      'The rain keeps its color over the chart underneath the frame');
+    const [,rimLeft]=outline.path[0], [,rimRight]=outline.path[1];
+    const rimY=Math.floor(outline.rect.y);
+    const rimBar=timeline.bars.find(bar=>bar.x>rimLeft&&bar.x+bar.width<rimRight&&rimY+2<=bar.y+bar.height);
+    assert(rimBar,'The fixture has rain crossing the upper edge of the frame');
+    const rimX=Math.floor(rimBar.x+rimBar.width/2);
+    const underRim=behindFrame.getImageData(rimX,rimY,1,2).data;
+    const overRain=bitmap.getContext('2d').getImageData(rimX,rimY,1,2).data;
+    assert([0,4].some(index=>overRain[index]>underRim[index]+25),
+      'The white rim is visible through the rain crossing at either subpixel alignment');
     assert.equal(weekly.lensRect,frame.rect);
     const renderWeather=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;
