@@ -618,6 +618,27 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   }
 }
 
+function drawMediumCompletedReminder(ctx,count,x,y,fontSize,ink) {
+  const checkSize=fontSize*.55;
+  let checkX=x;
+  if(count>1){
+    const text=String(count),gap=fontSize*.20;
+    checkX-=(ctx.measureText(text).width+gap)/2;
+    centerCanvasInk(ctx,text,x+(checkSize+gap)/2,y,ink);
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(checkX-checkSize*.47,y);
+  ctx.lineTo(checkX-checkSize*.11,y+checkSize*.33);
+  ctx.lineTo(checkX+checkSize*.48,y-checkSize*.33);
+  ctx.strokeStyle=ink;
+  ctx.lineWidth=fontSize*.13;
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  ctx.stroke();
+  ctx.restore();
+}
+
 function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeight,markerSize},tint){
   const bounds=[];
   for(const {left,right,y,colors} of [...events,...allDayEvents]){
@@ -640,9 +661,10 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     ctx.restore();
     bounds.push({x:left,y:top,width,height:barHeight});
   }
-  for(const {x,y,count,size,fontSize,color='#B6EE96'} of reminders){
+  for(const {x,y,count,size,fontSize,color='#B6EE96',completed} of reminders){
     const hex=new Color(color).hex;
     const rgb=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))
+      .map(channel=>completed?Math.round(channel*.54+7):channel)
       .map(channel=>tint===originalColor?channel:Math.round(channel*.9+2.4));
     const [red,green,blue]=rgb.map(channel=>{
       const srgb=channel/255;
@@ -653,7 +675,9 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
     ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fill();
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
-    centerCanvasInk(ctx,String(count),x,y,luminance>.179?'#000000':'#FFFFFF');
+    const ink=luminance>.179?'#000000':'#FFFFFF';
+    if(completed)drawMediumCompletedReminder(ctx,count,x,y,fontSize,ink);
+    else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});
   }
   const birthdayColor=tint('#EAA9E0');

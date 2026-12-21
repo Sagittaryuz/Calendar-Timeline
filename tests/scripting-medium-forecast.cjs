@@ -649,6 +649,10 @@ async function main() {
         ];
         const overflow=await run(at(17,20),forecast,agenda);
         fs.writeFileSync(path.join(out,'Calendar-Timeline-contadores-por-cor-3x.png'),paint(overflow.image).toBuffer('image/png'));
+        const completed=await run(at(17,15,6),forecast,[
+          {...crowdedItems[0],isCompleted:true},...crowdedItems.slice(1)
+        ]);
+        fs.writeFileSync(path.join(out,'Calendar-Timeline-lembrete-concluido-3x.png'),paint(completed.image).toBuffer('image/png'));
       }
     }
     console.log('PASS '+width+'×'+height+' pt: layered climate, week agenda, rolling hours, partial and missing data.');
@@ -733,6 +737,16 @@ async function main() {
   assert.deepEqual(liveWeek.agenda.events[0].colors,['#72A6E3']);
   assert.deepEqual(liveWeek.agenda.reminders.map(item=>[item.count,item.untimed]),[[2,false],[1,true],[1,false],[1,false]],
     'Past completions appear on their scheduled day or completion day, and duplicate occurrences count once');
+  assert(liveWeek.agenda.reminders.every(mark=>mark.completed),'History marks carry completion status to the renderer');
+  const historyMarkers={...liveWeek,curve:[],bars:[],cloudBands:[],lineMarks:[],
+    agenda:{...liveWeek.agenda,events:[],allDayEvents:[],birthdays:[]}};
+  const past=paintLabels([historyMarkers]);
+  assert.deepEqual(past.texts.map(op=>op.text),['2'],'Single completed reminders use a check and groups keep their count');
+  const single=liveWeek.agenda.reminders.find(mark=>mark.count===1);
+  const checkPixels=past.ctx.getImageData(Math.floor(single.x-5),Math.floor(single.y-5),10,10).data;
+  assert(Array.from({length:checkPixels.length/4},(_,i)=>i*4).some(i=>
+    checkPixels[i]>220&&checkPixels[i+1]>220&&checkPixels[i+2]>220&&checkPixels[i+3]>240),
+    'A completed circle shows a high-contrast check');
   const dayWidth=liveWeek.rect.width/7;
   assert.deepEqual(liveWeek.agenda.reminders.map(item=>Math.floor((item.x-liveWeek.rect.x)/dayWidth)),[2,3,3,4]);
   assert.deepEqual(liveWeek.agenda.allDayEvents.map(bar=>bar.colors.length),[1,2],
@@ -747,6 +761,7 @@ async function main() {
   history=[];
   const clearedHistory=weather(flatten((await readLive()).image),true).agenda.reminders;
   assert.deepEqual(clearedHistory.map(item=>item.count),[1],'A successful empty read replaces the cached completed history');
+  assert(!clearedHistory[0].completed,'The pending reminder keeps its original style');
 
   const overflow=Array.from({length:24},(_,i)=>event('overflow-'+i,'Lembrete',at(16,i),at(17),'#89C971',
     {kind:'reminder'}));

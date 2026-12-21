@@ -79,6 +79,22 @@ async function main(){
     for(const mark of active.week.agenda.reminders)
       assert(mark.left>=active.lens.x-1e-7&&mark.x+mark.size/2<active.lens.x+active.lens.width,
         'Pending reminders already visible at the start stay inside the weekly lens');
+    const sameTime=panels(await run(at(20,13,20),[
+      reminder('Pendente',20,16),
+      {...reminder('Concluído A',20,16),isCompleted:true},
+      {...reminder('Concluído B',20,16),isCompleted:true}
+    ]));
+    const byState=sameTime.week.agenda.reminders.map(mark=>[mark.completed,mark.count,mark.color]);
+    assert.deepEqual(byState,[[false,1,blue],[true,2,blue]],
+      'Completed and pending occurrences with the same color and hour keep separate counts');
+    assert.deepEqual(reminderInk(sameTime.ops).map(op=>op.text),['Pendente']);
+    const nine=Array.from({length:9},(_,i)=>reminder('Mesma lista '+i,20,undefined,green));
+    const pending=panels(await run(at(20,10),nine));
+    assert.deepEqual(pending.week.agenda.reminders.map(mark=>[mark.completed,mark.count]),[[false,9]]);
+    const finished=panels(await run(at(20,10),[{...nine[0],isCompleted:true},...nine.slice(1)]));
+    assert.deepEqual(finished.week.agenda.reminders.map(mark=>[mark.completed,mark.count,mark.color]),
+      [[true,1,green],[false,8,green]],'Completing one of nine replaces it with a separate completed marker');
+    assert(!reminderInk(finished.ops).some(op=>op.text===nine[0].title));
 
     const all=panels(await run(at(20,8),wholeDay));
     assert.equal(all.ops.filter(op=>op.type==='text'&&op.text.startsWith('Evento inteiro')).length,2);

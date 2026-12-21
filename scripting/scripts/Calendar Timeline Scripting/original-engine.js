@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.21.04";
+const WIDGET_BUILD_VERSION = "2026.12.21.05";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -3356,7 +3356,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
       item.end > windowStart &&
       item.start < windowEnd &&
       (!mediumForecastLayout || item.kind!=="reminder" ||
-        timelineItemDisplayStart(item) < Math.min(+windowEnd,+item.end))
+        (item.isCompleted!==true&&timelineItemDisplayStart(item)<Math.min(+windowEnd,+item.end)))
   );
   const groupedRelevant = groupBirthdayItems(relevant).flatMap(splitAllDayEventForLayout);
   const reservedBirthdays = mediumForecastLayout ? groupedRelevant.filter(isBirthdayGroup) : [];
@@ -5152,36 +5152,39 @@ function mediumAgendaFromItems(items) {
   });
 }
 
-function mediumWeekReminderDiameter(count) {
+function mediumWeekReminderDiameter({count,completed}) {
   const size=MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE;
-  return Math.ceil(Math.hypot(size*.62*String(count).length,size*.75)+4);
+  const checkSpace=completed&&count>1?.75:0;
+  return Math.ceil(Math.hypot(size*(.62*String(count).length+checkSpace),size*.75)+4);
 }
 
 function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
   const diameterOf=countInside?mediumWeekReminderDiameter:()=>size;
-  const widthOf=countInside?diameterOf:count=>size*(1+(count>1 ? .55+.9*String(count).length : 0));
-  let occupied=groups.reduce((width,group)=>width+widthOf(group.count)+gap,-gap);
+  const widthOf=countInside?diameterOf:({count})=>size*(1+(count>1 ? .55+.9*String(count).length : 0));
+  let occupied=groups.reduce((width,group)=>width+widthOf(group)+gap,-gap);
   while(groups.length>1 && occupied>right-left){
     let second=groups.length-1, first=-1;
     for(;second>0;second--){
-      for(first=second-1;first>=0;first--)if(groups[first].color===groups[second].color)break;
+      for(first=second-1;first>=0;first--){
+        if(groups[first].color===groups[second].color&&groups[first].completed===groups[second].completed)break;
+      }
       if(first>=0)break;
     }
     if(first<0)break;
     const [last]=groups.splice(second,1), preceding=groups[first];
-    occupied-=widthOf(last.count)+widthOf(preceding.count)+gap;
+    occupied-=widthOf(last)+widthOf(preceding)+gap;
     preceding.count+=last.count;
     preceding.untimed=preceding.untimed&&last.untimed;
-    occupied+=widthOf(preceding.count);
+    occupied+=widthOf(preceding);
   }
-  // Fit distinct colors without merging their counts.
+  // Fit distinct colors and states without merging their counts.
   const scale=occupied>0?Math.min(1,(right-left)/occupied):1;
   const fittedGap=gap*scale;
   occupied*=scale;
   let cursor=left;
   return groups.map(group=>{
-    const width=widthOf(group.count)*scale;
-    const diameter=diameterOf(group.count);
+    const width=widthOf(group)*scale;
+    const diameter=diameterOf(group);
     const fittedSize=diameter*scale;
     const edge=Math.max(cursor,Math.min(right-occupied,group.x+fittedSize/2-width));
     cursor=edge+width+fittedGap;
@@ -5253,14 +5256,15 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
       const displayAt=item.untimed
         ? +timelineItemDisplayStart({kind:'reminder',start:new Date(item.start),sourceIsAllDay:true})
         : item.start;
-      const continuing=!item.completed&&displayAt<visibleFrom&&visibleFrom<Math.min(item.end??end,end);
-      const key=(item.untimed?'untimed':item.start)+':'+color+':'+continuing;
+      const completed=item.completed===true;
+      const continuing=!completed&&displayAt<visibleFrom&&visibleFrom<Math.min(item.end??end,end);
+      const key=(item.untimed?'untimed':item.start)+':'+color+':'+completed+':'+continuing;
       if(!groups.has(key)){
-        groups.set(key,{x:xAt(continuing?visibleFrom:displayAt),count:0,untimed:!!item.untimed,color});
+        groups.set(key,{x:xAt(continuing?visibleFrom:displayAt),count:0,untimed:!!item.untimed,color,completed});
       }
       groups.get(key).count++;
     }
-    const markers=[...groups.values()].sort((a,b)=>a.x-b.x||a.color.localeCompare(b.color));
+    const markers=[...groups.values()].sort((a,b)=>a.x-b.x||a.color.localeCompare(b.color)||Number(a.completed)-Number(b.completed));
     // Fit markers independently on each side of the lens boundaries.
     const edges=[left,...[visibleFrom,visibleUntil].filter(time=>start<time&&time<end).map(xAt),right];
     for(let i=1;i<edges.length;i++){
