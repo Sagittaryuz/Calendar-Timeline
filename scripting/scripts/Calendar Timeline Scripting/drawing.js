@@ -420,20 +420,33 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
 
 function replayMediumDaylight(ctx,bands,tint=originalColor,obstacles=[]){
   ctx.save();
-  for(const {left,right,dawn,dusk,top,bottom} of bands){
+  const opacity=Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1;
+  for(const {left,right,dawn,dusk,top,bottom,solar} of bands){
     if(right<=left||bottom<=top)continue;
+    const color=strength=>tint('rgba(255,'+Math.round(205-22*strength)+','+
+      Math.round(91-32*strength)+','+(.22*Math.pow(strength,.85))+')');
+    const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
+    if(gradient?.addColorStop)
+      for(const {position,strength} of solar)gradient.addColorStop(position,color(strength));
     const steps=32,strip=(bottom-top)/steps;
     for(let i=0;i<steps;i++){
-      const t=(i+.5)/steps,a=.091*Math.min(1,t/.16,(1-t)/.16);
-      const gradient=ctx.createLinearGradient?.(dawn,0,dusk,0);
-      const sun=tint('rgba(250,196,63,'+a+')'),clear=tint('rgba(250,196,63,0)');
-      if(gradient?.addColorStop){
-        gradient.addColorStop(0,clear);gradient.addColorStop(.09,sun);
-        gradient.addColorStop(.91,sun);gradient.addColorStop(1,clear);
-      }
-      ctx.fillStyle=gradient?.addColorStop?gradient:sun;
+      const t=(i+.5)/steps;
+      ctx.globalAlpha=opacity*Math.min(1,t/.16,(1-t)/.16);
       const y0=Math.round(top+i*strip),y1=Math.round(top+(i+1)*strip);
-      if(y1>y0)ctx.fillRect(left,y0,right-left,y1-y0);
+      if(y1<=y0)continue;
+      if(gradient?.addColorStop){
+        ctx.fillStyle=gradient;
+        ctx.fillRect(left,y0,right-left,y1-y0);
+      }else{
+        for(let j=1;j<solar.length;j++){
+          const a=solar[j-1],b=solar[j];
+          const x0=Math.max(left,dawn+(dusk-dawn)*a.position);
+          const x1=Math.min(right,dawn+(dusk-dawn)*b.position);
+          if(x1<=x0)continue;
+          ctx.fillStyle=color((a.strength+b.strength)/2);
+          ctx.fillRect(x0,y0,x1-x0,y1-y0);
+        }
+      }
     }
   }
   ctx.restore();

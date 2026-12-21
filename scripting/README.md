@@ -1,3 +1,7 @@
+## Scripting 0.3.272 — fundo solar conforme a intensidade
+
+O fundo solar dos quadros e da timeline usa a radiação solar horária prevista pelo Open-Meteo. O brilho enfraquece com a redução da radiação e ganha um tom âmbar mais forte nas horas de sol intenso. Sem radiação disponível, o desenho estima a intensidade pelo intervalo entre nascer e pôr do sol e pela nebulosidade da previsão.
+
 ## Scripting 0.3.271 — feriados e lembretes concluídos
 
 O nome do dia de feriado recebe tinta amarela, com fundo amarelo translúcido no quadro e no trecho correspondente da timeline. O número da data mantém a tinta clara. Os círculos dos lembretes concluídos compartilham o mesmo diâmetro, com o ✓ e a quantidade ajustados ao espaço interno.

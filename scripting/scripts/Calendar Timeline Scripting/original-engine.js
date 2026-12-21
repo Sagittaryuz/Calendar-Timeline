@@ -1814,7 +1814,7 @@ async function loadOpenMeteoWeather(location) {
   const query = [
     `latitude=${encodeURIComponent(location.latitude)}`,
     `longitude=${encodeURIComponent(location.longitude)}`,
-    "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day",
+    "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day,shortwave_radiation",
     "daily=temperature_2m_min,temperature_2m_max,weather_code",
     `forecast_days=${forecastDays}`,
     `past_days=${WEATHER_HISTORY_DAYS}`,
@@ -1879,6 +1879,7 @@ async function loadOpenMeteoWeather(location) {
       cloudiness: Number.isFinite(cloudinessValue)
         ? Math.max(0, Math.min(100, cloudinessValue))
         : null,
+      solarRadiation: finiteWeatherNumber(hourly.shortwave_radiation?.[index]),
     });
   }
 
@@ -2095,6 +2096,7 @@ function fuseWeatherForecasts(providers, fetchedAt) {
           ? "moderada"
           : "baixa",
       cloudiness: weatherMedian(cloudValues),
+      solarRadiation: samples["open-meteo"]?.solarRadiation ?? null,
       fetchedAt,
     });
   }
@@ -2397,6 +2399,7 @@ function buildHourlyWeather(hours, dailyOverrides = {}) {
           : [],
         symbol: String(hour.symbol ?? ""),
         cloudiness,
+        solarRadiation: finiteWeatherNumber(hour?.solarRadiation),
         source: String(hour.source ?? "unknown"),
         sources: Array.isArray(hour.sources)
           ? hour.sources
@@ -5072,6 +5075,32 @@ function mediumTemperaturePoints(samples,from,to) {
   return points;
 }
 
+function mediumSolarProfile(rise,set,hours) {
+  const intervals=Math.ceil((set-rise)/(WEATHER_HOUR_MS/2));
+  const unit=value=>Math.max(0,Math.min(1,value));
+  return Array.from({length:intervals+1},(_,index)=>{
+    const position=index/intervals;
+    if(index===0||index===intervals)return {position,strength:0};
+    const time=rise+(set-rise)*position;
+    // Open-Meteo's hourly radiation describes the preceding hour. Compare
+    // the sample on its interval's midpoint with the next one.
+    const sampleTime=time+WEATHER_HOUR_MS/2;
+    const nextIndex=hours.findIndex(hour=>hour.timestamp>=sampleTime);
+    const next=hours[nextIndex], previous=hours[nextIndex-1];
+    const upcoming=finiteWeatherNumber(next?.solarRadiation);
+    const prior=finiteWeatherNumber(previous?.solarRadiation);
+    const gap=next?.timestamp-previous?.timestamp;
+    let radiation=null;
+    if(upcoming!==null&&next.timestamp===sampleTime)radiation=upcoming;
+    else if(prior!==null&&upcoming!==null&&gap>0&&gap<=WEATHER_HOUR_MS){
+      radiation=prior+(upcoming-prior)*(sampleTime-previous.timestamp)/gap;
+    }
+    const strength=radiation!==null ? unit(radiation/1000) :
+      Math.sin(Math.PI*position)*solarVisibilityAtTimestamp({hours},time);
+    return {position,strength};
+  });
+}
+
 function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScale) {
   const samples = orderedWeatherSamples(hourlyWeather?.hours)
     .filter((sample,i,all)=>!i||sample.timestamp!==all[i-1].timestamp);
@@ -5127,7 +5156,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
         moment.getHours(),moment.getMinutes(),moment.getSeconds()).getTime();
       const rise=local(sunrise), set=local(sunset);
       const left=Math.max(from,start,rise), right=Math.min(to,end,set);
-      if (left<right) daylight.push({left:xAt(left),right:xAt(right),dawn:xAt(rise),dusk:xAt(set),top,bottom});
+      if (left<right) daylight.push({left:xAt(left),right:xAt(right),dawn:xAt(rise),dusk:xAt(set),
+        top,bottom,solar:mediumSolarProfile(rise,set,hours)});
     }
     const seen = new Set();
     for (const record of hours) {

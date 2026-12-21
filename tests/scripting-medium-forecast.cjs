@@ -216,6 +216,38 @@ async function main() {
       displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},holidayDates,
     }));
     const model=await run(at(17,15,6));
+    if(width===364){
+      const readings=forecast.map(hour=>{
+        const time=new Date(hour.timestamp-hourMs/2);
+        const localHour=time.getHours()+time.getMinutes()/60;
+        const clear=time.getDate()===17&&localHour<14;
+        const strength=Math.max(0,Math.sin(Math.PI*(localHour-6)/13));
+        return {...hour,rainMM:0,rainChance:0,headerRainChance:0,cloudiness:clear?0:100,
+          solarRadiation:strength*(clear?1000:125)};
+      });
+      const solarModel=await run(at(17,9),readings);
+      const [upper,lower]=flatten(solarModel.image).filter(op=>op.type==='mediumDaylight');
+      const [clear,cloudy]=lower.bands;
+      const peak=band=>Math.max(...band.solar.map(stop=>stop.strength));
+      assert(peak(clear)>.9&&peak(cloudy)<.14,'Predicted irradiance controls both bright and muted daylight');
+      for(const [index,band] of lower.bands.entries()){
+        assert.deepEqual(band.solar,upper.bands[4+index].solar,
+          'A clipped timeline shares the full solar profile of its weekday');
+        assert.equal(band.solar[0].strength,0);
+        assert.equal(band.solar.at(-1).strength,0);
+      }
+      const {ctx:solarInk}=paintLabels([upper]);
+      const alpha=band=>{
+        const strongest=band.solar.reduce((a,b)=>a.strength>b.strength?a:b);
+        const x=Math.floor(band.dawn+strongest.position*(band.dusk-band.dawn));
+        return solarInk.getImageData(x,Math.floor((band.top+band.bottom)/2),1,1).data[3];
+      };
+      assert(alpha(upper.bands[4])>alpha(upper.bands[5])*3,'The stronger forecast yields a brighter tint on the canvas');
+      const legacy=await run(at(17,9),readings.map(({solarRadiation,...hour})=>hour));
+      const [,fallback]=flatten(legacy.image).filter(op=>op.type==='mediumDaylight');
+      assert(peak(fallback.bands[0])>peak(fallback.bands[1])*2,'Older weather records still use cloud-adjusted daylight');
+      if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-intensidade-solar-3x.png'),paint(solarModel.image).toBuffer('image/png'));
+    }
     const holiday=await run(at(17,15,6),forecast,crowdedItems,new Set(['2026-12-17','2026-12-19']));
     const holidayOps=holiday.image.ops;
     const holidayLabels=holidayOps.filter(op=>op.type==='weekdayCapsule'&&op.weekdayColor==='#FFDA55');
