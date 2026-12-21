@@ -1,3 +1,7 @@
+## Scripting 0.3.262 — marcadores preenchidos de lembretes
+
+Nos quadros, os lembretes têm círculos coloridos com o contador centralizado e a mesma fonte das temperaturas. Na timeline, o ponto mantém suas dimensões e passa a ser preenchido com a cor do lembrete.
+
 ## Scripting 0.3.261 — visual 4×2 no iPad extragrande
 
 O formato horizontal `systemExtraLarge` usa os mesmos quadros semanais, clima, moldura móvel e cartões da timeline do widget médio. A área de desenho segue a proporção informada pelo Scripting para cada iPad.

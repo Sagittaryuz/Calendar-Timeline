@@ -4,11 +4,16 @@ const {fixture,compile,raw,flatten}=require('./scripting-rolling.cjs');
 process.env.TZ='America/Sao_Paulo';
 
 function assertCenteredCounts({replay},week){
-  const {reminders,markerSize}=week.agenda;
+  const {reminders}=week.agenda;
   for(const nativeMetrics of [false,true]){
     const canvas=createCanvas(1092,510),ctx=canvas.getContext('2d');
+    const fonts=[];
     const bridge=new Proxy(ctx,{
       get(target,key){
+        if(key==='fillText')return (...args)=>{
+          fonts.push(target.font);
+          target.fillText(...args);
+        };
         if(key==='measureText'&&nativeMetrics)return text=>{
           const m=target.measureText(text);
           return {...m,actualBoundingBoxAscent:0,
@@ -25,19 +30,28 @@ function assertCenteredCounts({replay},week){
     const agenda={...week.agenda,events:[],allDayEvents:[],birthdays:[]};
     const op={...week,agenda,weekMask:undefined,curve:[],bars:[],lineMarks:[]};
     replay(bridge,[op],canvas.width,canvas.height,canvas.width,canvas.height,()=>null);
-    for(const {x,y,left,size=markerSize,count} of reminders){
-      const startX=Math.floor(left),startY=Math.floor(y-size*1.5);
-      const width=Math.ceil(x-size*.6)-startX,height=Math.ceil(size*3);
+    assert(fonts.every(font=>font.includes(week.temperatureLabelSize+'px')));
+    for(const {x,y,left,size,count,color} of reminders){
+      assert(size>week.temperatureLabelSize,'The solid marker accommodates the temperature-sized digit');
+      const startX=Math.floor(left),startY=Math.floor(y-size/2);
+      const width=Math.ceil(x+size/2)-startX,height=Math.ceil(size)+1;
       const {data}=ctx.getImageData(startX,startY,width,height);
-      let top=Infinity,bottom=-Infinity;
+      let top=Infinity,bottom=-Infinity,inkLeft=Infinity,inkRight=-Infinity;
       for(let i=0;i<data.length;i+=4){
-        if(data[i+3]<128||data[i]+data[i+1]+data[i+2]<260)continue;
+        if(data[i+3]<230||data[i]+data[i+1]+data[i+2]>125)continue;
         const row=startY+Math.floor(i/4/width);
+        const column=startX+i/4%width;
         top=Math.min(top,row);
         bottom=Math.max(bottom,row);
+        inkLeft=Math.min(inkLeft,column);
+        inkRight=Math.max(inkRight,column);
       }
       assert(Math.abs((top+bottom+1)/2-y)<1.75,
         `Count ${count} aligns with its circle (${nativeMetrics?'UIKit':'Canvas'} metrics)`);
+      assert(Math.abs((inkLeft+inkRight+1)/2-x)<2,'Count is centered horizontally inside the circle');
+      const fill=ctx.getImageData(Math.floor(x),Math.floor(y-size*.38),1,1).data;
+      const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+      assert.deepEqual([...fill],[...rgb,255],'The area between the count and ring is solid calendar color');
     }
   }
 }

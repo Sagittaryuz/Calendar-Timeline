@@ -196,7 +196,7 @@ const EVENT_ARRIVAL_GUIDE_LABEL_FONT_SIZE = 21;
 // escala vertical mantém a proporção da geometria-base enquanto amplia a
 // timeline até as duas extremidades do widget.
 // Identifica o código internamente; a versão não é desenhada no widget.
-const WIDGET_BUILD_VERSION = "2026.12.21.01";
+const WIDGET_BUILD_VERSION = "2026.12.21.02";
 const WIDGET_CANVAS_HEIGHT = 510;
 const LEGACY_CONTENT_TOP = 13;
 const LEGACY_CONTENT_BOTTOM_EDGE = 497;
@@ -207,6 +207,7 @@ const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
+const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
@@ -4947,7 +4948,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop) {
     centers:days.slice(1,-1).map(xAt),width:1.4,focusWidth:5.2,
     color:new Color("#B6C1D2", .19),focusColor:new Color("#B6C1D2", .58),
   });
-  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),weekly:true});
+  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),
+    weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
     const fields = weekHeaderFields(date);
@@ -5141,8 +5143,14 @@ function mediumAgendaFromItems(items) {
   });
 }
 
-function fitMediumWeekMarkers(groups, left, right, y, size, gap, showSingleCount) {
-  const widthOf=count=>size*(1+(count>1||showSingleCount ? .55+.9*String(count).length : 0));
+function mediumWeekReminderDiameter(count) {
+  const size=MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE;
+  return Math.ceil(Math.hypot(size*.62*String(count).length,size*.75)+4);
+}
+
+function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
+  const diameterOf=countInside?mediumWeekReminderDiameter:()=>size;
+  const widthOf=countInside?diameterOf:count=>size*(1+(count>1 ? .55+.9*String(count).length : 0));
   let occupied=groups.reduce((width,group)=>width+widthOf(group.count)+gap,-gap);
   while(groups.length>1 && occupied>right-left){
     let second=groups.length-1, first=-1;
@@ -5159,15 +5167,18 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, showSingleCount
   }
   // Keep distinct categories visible instead of changing the color of one.
   const scale=occupied>0?Math.min(1,(right-left)/occupied):1;
-  const fittedSize=size*scale,fittedGap=gap*scale;
+  const fittedGap=gap*scale;
   occupied*=scale;
   let cursor=left;
   return groups.map(group=>{
     const width=widthOf(group.count)*scale;
+    const fittedSize=diameterOf(group.count)*scale;
     const edge=Math.max(cursor,Math.min(right-occupied,group.x+fittedSize/2-width));
     cursor=edge+width+fittedGap;
     occupied-=width+fittedGap;
-    return {...group,x:edge+width-fittedSize/2,y,left:edge,...(scale<1?{size:fittedSize}:{})};
+    return {...group,x:edge+width-fittedSize/2,y,left:edge,
+      ...(countInside?{size:fittedSize,fontSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE*scale}:
+        scale<1?{size:fittedSize}:{})};
   });
 }
 
@@ -5176,7 +5187,7 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
   const completedKeys=new Set(completed.map(item=>item.occurrenceKey));
   const scheduled=loadResult.weekAgenda??mediumAgendaFromItems(loadResult.items??[]);
   const source=[...scheduled.filter(item=>!completedKeys.has(item.occurrenceKey)),...completed];
-  const center=(top+bottom)/2, rowGap=scaleVertical(18), markerSize=scaleVertical(12);
+  const center=(top+bottom)/2, rowGap=scaleVertical(20), markerSize=scaleVertical(12);
   const eventsY=center-rowGap*1.5, remindersY=center-rowGap*.5;
   const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;
   const events=[], reminders=[], allDayEvents=[], birthdays=[];

@@ -205,14 +205,14 @@ async function main() {
     assert.equal(dateOnly.count,2);
     assert(dateOnly.untimed&&Math.abs(dateOnly.x-mondayHour(6))<1e-6,
       'Monday date-only reminders share the visual 06:00 used by the timeline');
-    assert(dateOnly.left>upcomingLens.x&&dateOnly.x+upcomingWeek.agenda.markerSize/2<lensRight);
+    assert(dateOnly.left>upcomingLens.x&&dateOnly.x+dateOnly.size/2<lensRight);
     const nearBoundary=await run(at(20,13,11),nextWeek,[
       event('edge-reminder','Conferir material',at(21,13,10),at(22),'#82CE71',{kind:'reminder'}),
       event('afternoon-reminder','Confirmar entrega',at(21,13,12),at(22),'#82CE71',{kind:'reminder'})
     ]);
     const markers=weather(flatten(nearBoundary.image),true).agenda;
     const [edge,afternoon]=markers.reminders;
-    assert(edge.x+(edge.size??markers.markerSize)/2<=lensRight+1e-6,
+    assert(edge.x+edge.size/2<=lensRight+1e-6,
       'A reminder inside the window stays inside the lens even near its edge');
     assert(afternoon.left>=lensRight-1e-6,'The 13:12 reminder stays outside a window that ends at 13:11');
     const [edgeEvent,lateEvent]=upcomingWeek.agenda.events;
@@ -530,11 +530,10 @@ async function main() {
     const agenda=showcaseWeek.agenda;
     const dayWidth=showcaseWeek.rect.width/7;
     const dayLeft=showcaseWeek.rect.x+dayWidth*4, dayRight=dayLeft+dayWidth;
-    const {markerSize}=agenda;
     const inDay=agenda.reminders.filter(item=>item.x>=dayLeft&&item.x<dayRight);
     assert.deepEqual(inDay.map(item=>item.count),[9,1,3],'Individual time groups remain visible when they fit');
-    assert(inDay.every((item,i)=>item.left>=dayLeft&&item.x+markerSize/2<dayRight&&
-      (!i||inDay[i-1].x+markerSize/2<item.left)));
+    assert(inDay.every((item,i)=>item.left>=dayLeft&&item.x+item.size/2<dayRight&&
+      (!i||inDay[i-1].x+inDay[i-1].size/2<item.left)));
     assert(agenda.events.some(item=>Math.abs(item.left-dayLeft)<1e-7&&item.colors.includes('#2969E3')),
       'Short events at midnight stay in their own day');
     const overlap=agenda.events.find(item=>item.colors.includes('#DC5691')&&item.colors.length===2);
@@ -550,29 +549,10 @@ async function main() {
         overlapPixels[i+3]>=140&&rgb.every((value,j)=>Math.abs(value-overlapPixels[i+j])<=20)),
       'Each concurrent event keeps a distinct visible stripe: '+color+' '+JSON.stringify([...overlapPixels]));
     }
-    const reminderLayer={...showcaseWeek,weekMask:undefined,curve:[],cloudBands:[],bars:[],lineMarks:[],
-      agenda:{...agenda,events:[],reminders:[inDay[0]],allDayEvents:[],birthdays:[]}};
-    const reminderCanvas=paint({...showcase.image,ops:[reminderLayer]}).getContext('2d');
-    const {x:markerX,y:markerY,left:markerLeft}=inDay[0];
-    const lowY=Math.floor(markerY-markerSize/2)-1, highY=Math.ceil(markerY+markerSize/2)+1;
-    const greenBounds=(from,to)=>{
-      const left=Math.floor(from),w=Math.ceil(to)-left;
-      const pixels=reminderCanvas.getImageData(left,lowY,w,highY-lowY).data;
-      const rows=[];
-      for(let i=0;i<pixels.length;i+=4){
-        if(pixels[i+3]>=230&&Math.abs(pixels[i]-182)<=2&&Math.abs(pixels[i+1]-238)<=2&&Math.abs(pixels[i+2]-150)<=2)
-          rows.push(Math.floor(i/4/w)+lowY);
-      }
-      return [Math.min(...rows),Math.max(...rows)];
-    };
-    const [textTop,textBottom]=greenBounds(markerLeft,markerX-markerSize*.83);
-    const [dotTop,dotBottom]=greenBounds(markerX-markerSize*.49,markerX+markerSize*.49);
-    assert(Math.abs((textTop+textBottom)-(dotTop+dotBottom))<=2,'The number and dot are centered at the same height');
-    assert(Math.abs((textBottom-textTop)-(dotBottom-dotTop))<=2,'The number ink and dot have comparable height');
     const {texts:showcaseLabels}=paintLabels([showcaseWeek]);
     const maximum=showcaseLabels.find(label=>label.text==='29°');
-    assert(maximum&&inDay.every(mark=>maximum.right<=mark.left||maximum.left>=mark.x+markerSize/2||
-      maximum.bottom<=mark.y-markerSize/2||maximum.top>=mark.y+markerSize/2),
+    assert(maximum&&inDay.every(mark=>maximum.right<=mark.left||maximum.left>=mark.x+mark.size/2||
+      maximum.bottom<=mark.y-mark.size/2||maximum.top>=mark.y+mark.size/2),
       'The weekly temperature label clears the reminder groups');
     if(width===364&&out){
       const enlarged=paint(showcase.image), native=canvas.createCanvas(width,height);
@@ -766,8 +746,8 @@ async function main() {
   assert(packedMarks.length>1&&packedMarks.length<overflow.length);
   assert.equal(packedMarks.reduce((sum,mark)=>sum+mark.count,0),overflow.length,'Packing preserves every reminder in the count');
   assert(packedMarks.every((mark,i)=>mark.left>=packedDay&&
-    mark.x+packedWeek.agenda.markerSize/2<=packedDay+packedWeek.rect.width/7&&
-    (!i||packedMarks[i-1].x+packedWeek.agenda.markerSize/2<mark.left)));
+    mark.x+mark.size/2<=packedDay+packedWeek.rect.width/7&&
+    (!i||packedMarks[i-1].x+packedMarks[i-1].size/2<mark.left)));
 
   const edges=await render(host,options(at(17,15,6),[],{
     displaySize:atSize(364,170),hourlyWeather:{daily:{},hours:[

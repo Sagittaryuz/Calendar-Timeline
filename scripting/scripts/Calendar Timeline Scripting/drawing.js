@@ -490,7 +490,7 @@ function lensBend({lensRect:r,weekMask}){
 }
 
 function replayMediumWeather(ctx,op,tint=originalColor){
-  const {rect,bars,curve,agenda,lineMarks,weekly}=op;
+  const {rect,bars,curve,agenda,lineMarks,weekly,temperatureLabelSize}=op;
   ctx.save();
   ctx.beginPath();ctx.rect(rect.x,rect.y-22,rect.width,rect.height+30);ctx.clip();
   const bend=weekly&&tint===originalColor?lensBend(op):null;
@@ -522,7 +522,7 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   }
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
-    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,19,tint,agendaBounds,rect);
+    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,rect);
   }
   ctx.restore();
 }
@@ -640,37 +640,46 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     ctx.restore();
     bounds.push({x:left,y:top,width,height:barHeight});
   }
+  for(const {x,y,count,size,fontSize,color='#B6EE96'} of reminders){
+    const hex=new Color(color).hex;
+    const rgb=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))
+      .map(channel=>tint===originalColor?channel:Math.round(channel*.9+2.4));
+    const [red,green,blue]=rgb.map(channel=>{
+      const srgb=channel/255;
+      return srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4;
+    });
+    const luminance=.2126*red+.7152*green+.0722*blue;
+    const radius=size/2;
+    ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+    ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fill();
+    ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
+    centerCanvasInk(ctx,String(count),x,y,luminance>.179?'#000000':'#FFFFFF');
+    bounds.push({x:x-radius,y:y-radius,width:size,height:size});
+  }
+  const birthdayColor=tint('#EAA9E0');
   ctx.textAlign='left';
-  for(const [markers,ink,ring] of [[reminders,'#B6EE96',true],[birthdays,'#EAA9E0',false]]){
-    for(const {x,y,count,untimed,left,size=markerSize,color:categoryColor} of markers){
-      const color=tint(categoryColor??ink),radius=size/2,strokeWidth=size*.19;
+  for(const {x,y,count,left,size=markerSize} of birthdays){
+    const radius=size/2;
+    ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+    ctx.fillStyle=birthdayColor;ctx.fill();
+    if(count>1){
       ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*1.4));
-      ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-      ctx.fillStyle=!ring?color:tint(untimed?'rgba(23,27,33,0.93)':categoryColor?'#252B27':'#41643B');ctx.fill();
-      if(ring){
-        ctx.setLineDash?.(untimed?[2,1.25]:[]);
-        ctx.beginPath();ctx.arc(x,y,radius-strokeWidth/2,0,Math.PI*2);
-        ctx.strokeStyle=color;ctx.lineWidth=strokeWidth;ctx.stroke();
-        ctx.setLineDash?.([]);
-      }
-      if(ring||count>1){
-        const text=String(count),{metrics,offset}=measureMiddleCanvasInk(ctx,text);
-        const rise=metrics.actualBoundingBoxAscent??size,drop=metrics.actualBoundingBoxDescent??0;
-        const inkRight=metrics.actualBoundingBoxRight??metrics.width;
-        const inkWidth=(metrics.actualBoundingBoxLeft??0)+inkRight;
-        const scaleY=size/(rise+drop||size);
-        const right=x-radius-size*.5;
-        const scaleX=Math.min(scaleY,(right-left)/(inkWidth||size));
-        ctx.save();
-        ctx.translate(right,y);ctx.scale(scaleX,scaleY);
-        ctx.lineJoin='round';ctx.lineWidth=1.5;
-        ctx.strokeStyle=tint('rgba(23,27,33,0.92)');
-        ctx.strokeText(text,-inkRight,offset);
-        ctx.fillStyle=color;ctx.fillText(text,-inkRight,offset);
-        ctx.restore();
-      }
-      bounds.push({x:left,y:y-radius,width:x+radius-left,height:size});
+      const text=String(count),{metrics,offset}=measureMiddleCanvasInk(ctx,text);
+      const rise=metrics.actualBoundingBoxAscent??size,drop=metrics.actualBoundingBoxDescent??0;
+      const inkRight=metrics.actualBoundingBoxRight??metrics.width;
+      const inkWidth=(metrics.actualBoundingBoxLeft??0)+inkRight;
+      const scaleY=size/(rise+drop||size);
+      const right=x-radius-size*.5;
+      const scaleX=Math.min(scaleY,(right-left)/(inkWidth||size));
+      ctx.save();
+      ctx.translate(right,y);ctx.scale(scaleX,scaleY);
+      ctx.lineJoin='round';ctx.lineWidth=1.5;
+      ctx.strokeStyle=tint('rgba(23,27,33,0.92)');
+      ctx.strokeText(text,-inkRight,offset);
+      ctx.fillStyle=birthdayColor;ctx.fillText(text,-inkRight,offset);
+      ctx.restore();
     }
+    bounds.push({x:left,y:y-radius,width:x+radius-left,height:size});
   }
   return bounds;
 }
@@ -1026,11 +1035,11 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     ctx.textBaseline="alphabetic";const cap=ctx.measureText("H");ctx.textBaseline="middle";
     const extent=Number(cap.actualBoundingBoxAscent)+Number(cap.actualBoundingBoxDescent);
     const diameter=Math.min(rect.height,extent>0?extent:size*.73);
-    const start=rect.x+pad,stroke=Math.min(diameter*.25,Math.max(1,size*.12));
+    const start=rect.x+pad;
     if(start+diameter>=boundary){ctx.restore();return;}
-    ctx.globalAlpha=1;ctx.strokeStyle=ink.markerColor;ctx.lineWidth=stroke;
-    ctx.beginPath();ctx.ellipse(ink.markerCenterX??start+diameter/2,op.point.y,(diameter-stroke)/2,(diameter-stroke)/2,0,0,Math.PI*2);
-    ctx.stroke();
+    ctx.globalAlpha=1;ctx.fillStyle=ink.markerColor;
+    ctx.beginPath();ctx.ellipse(ink.markerCenterX??start+diameter/2,op.point.y,diameter/2,diameter/2,0,0,Math.PI*2);
+    ctx.fill();
     const textStart=start+diameter+(ink.markerGap??4),room=rightLimit-textStart-1;
     const shown=fitTimelineLabel(ctx,text,room,collision);
     if(shown){
