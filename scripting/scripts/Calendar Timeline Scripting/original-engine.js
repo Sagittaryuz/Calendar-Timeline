@@ -5373,16 +5373,22 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
     const seam = timelineGlassGeometry();
     const left = Math.max(seam.left,graph.rect.x);
     const right = Math.min(seam.right,graph.rect.x+graph.rect.width);
+    const labels=new DrawContext();
+    labels.size=ctx.size;
+    labels.opaque=false;
+    labels.respectScreenScale=false;
     const first=graph.curve[0];
     if(rollingToday && Math.abs(first.x-xAt(from))<.01){
       const temperature=graph.startTemperature;
       if(Number.isFinite(temperature)){
-        ctx.op('mediumCurrentTemperature',{x:left+5,y:first.y,value:Math.round(temperature)+'°',
+        labels.op('mediumCurrentTemperature',{x:left+5,y:first.y,value:Math.round(temperature)+'°',
           showValue:!graph.lineMarks.some(mark=>Math.abs(mark.x-first.x)<40 && mark.value===Math.round(temperature)+'°'),
           color:readingColor(temperature),bounds:graph.rect,obstacles});
       }
     }
-    ctx.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles});
+    labels.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles});
+    // Composite the ink separately so the solar gradient's opacity cannot tint it.
+    ctx.drawImageAtPoint(labels.getImage(),new Point(0,0));
   }
   return graph;
 }

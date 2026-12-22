@@ -1,3 +1,7 @@
+## Scripting 0.3.275 — contraste das temperaturas na timeline
+
+As temperaturas da timeline são compostas em uma camada própria acima do fundo solar e da curva. O conector de um rótulo deslocado usa sua própria transparência, enquanto a mínima, a máxima e a temperatura atual são desenhadas com opacidade total.
+
 ## Scripting 0.3.274 — feriados com destaque no nome
 
 O amarelo do feriado fica no nome do dia. Os quadros e a timeline usam o fundo normal de cada dia, com as cores habituais de sábado e domingo.

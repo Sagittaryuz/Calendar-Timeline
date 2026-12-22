@@ -160,6 +160,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
     else if(op.type==='mediumTimelineTemperatures'){
       ctx.save();
+      ctx.globalAlpha=1;
       replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles);
       ctx.restore();
     }
@@ -592,6 +593,7 @@ function coveredArea(x,y,width,height,obstacles){
 
 function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValue}){
   ctx.save();
+  ctx.globalAlpha=1;
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',22));
   const width=ctx.measureText(value).width+4;
   const left=x+8;
@@ -637,7 +639,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
       }
       if(!weekBounds&&Math.hypot(cx-x,top-base)>28){
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,maximum?top:top+height);
-        ctx.strokeStyle=color;ctx.globalAlpha*=.7;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha/=.7;
+        ctx.strokeStyle=new Color(color,.7).css();ctx.lineWidth=1;ctx.stroke();
       }
     }
     drawMediumTemperaturePoint(ctx,x,y,color);

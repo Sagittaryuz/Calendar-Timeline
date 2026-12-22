@@ -151,8 +151,9 @@ async function main() {
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
   const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
-  function paintLabels(ops,nativeMetrics=false) {
+  function paintLabels(ops,nativeMetrics=false,initialOpacity=1) {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
+    ctx.globalAlpha=initialOpacity;
     const texts=[],shadows=[];
     const strokeText=ctx.strokeText.bind(ctx);
     ctx.strokeText=(text,x,y)=>{
@@ -163,7 +164,7 @@ async function main() {
     const fillText=ctx.fillText.bind(ctx);
     ctx.fillText=(text,x,y)=>{
       const ink=measureText(text);
-      texts.push({text,color:ctx.fillStyle,left:x-ink.width/2,right:x+ink.width/2,
+      texts.push({text,color:ctx.fillStyle,opacity:ctx.globalAlpha,left:x-ink.width/2,right:x+ink.width/2,
         top:y-ink.actualBoundingBoxAscent,bottom:y+ink.actualBoundingBoxDescent});
       fillText(text,x,y);
     };
@@ -439,6 +440,15 @@ async function main() {
     const labelOp=timelineLabels(ops);
     assert.equal(labelOp.lineMarks,timeline.lineMarks);
     assert.equal(ops.filter(op=>op.type==='mediumTimelineTemperatures').length,1);
+    if(width===364){
+      const peak=labelOp.lineMarks.find(mark=>mark.maximum);
+      const obstacle={x:peak.x-38,y:peak.y,width:76,height:85};
+      const moved=paintLabels([{...labelOp,obstacles:[obstacle]}],false,.24).texts
+        .find(ink=>ink.text===peak.value);
+      assert(Math.abs((moved.left+moved.right)/2-peak.x)>28,'The fixture forces a connector to a shifted maximum');
+      assert.equal(moved.opacity,1,'The connector and a dimmed background leave the label fully opaque');
+      assert.equal(moved.color.toUpperCase(),'#FFD094');
+    }
     const birthdays=ops.filter(op=>op.role==='birthday-chart');
     assert.equal(birthdays.length,2);
     const {texts:paintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
@@ -479,6 +489,10 @@ async function main() {
     const midnight=midnightAt(model);
     assert(!allSun[1].bands.some(band=>band.left<midnight&&band.right>midnight));
     assert(ops.indexOf(allSun[1])<ops.indexOf(timeline));
+    const lowerLayers=model.image.ops.find(op=>op.image?.ops?.includes(allSun[1])).image.ops;
+    const inkLayer=lowerLayers.find(op=>op.image?.ops?.includes(labelOp));
+    assert(inkLayer&&lowerLayers.indexOf(inkLayer)>lowerLayers.indexOf(timeline),
+      'The timeline temperature ink is composited on its own canvas above the daylight and curve');
     assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'),'Weather is behind the event cards');
     const firstChart=ops.findIndex(op=>op.type==='translucentChart');
     const rainLayer=ops.find(op=>op.type==='mediumTimelineRain');
