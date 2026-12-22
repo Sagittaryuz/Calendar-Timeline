@@ -507,7 +507,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
       for(const {position,strength} of solar)
         bar.addColorStop(position,tint('rgba(255,202,35,'+Math.min(1,strength*.95)+')'));
       ctx.save();ctx.fillStyle=bar;
-      ctx.shadowColor='rgba(255,190,0,0.65)';ctx.shadowBlur=4;
+      ctx.shadowColor='rgba(255,190,0,0.95)';ctx.shadowBlur=8;
       ctx.fillRect(left,solarTop,right-left,3);
       ctx.restore();
     }

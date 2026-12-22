@@ -195,7 +195,7 @@ async function main() {
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
   const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
-  function paintLabels(ops,nativeMetrics=false,initialOpacity=1,unreadableAlpha=false,keepWeekMask=false) {
+  function paintLabels(ops,nativeMetrics=false,initialOpacity=1,unreadableAlpha=false,keepWeekMask=false,noSolarGlow=false) {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
     ctx.globalAlpha=initialOpacity;
     const texts=[],shadows=[],scales=[];
@@ -220,6 +220,7 @@ async function main() {
     const bridge=new Proxy(ctx,{
       set(o,k,v){
         if(k==='globalAlpha'&&unreadableAlpha)assert(Number.isFinite(v),'Canvas opacity must stay finite');
+        if(noSolarGlow&&k==='shadowBlur'&&v===8)v=0;
         o[k]=k==='font'&&typeof v!=='string'
           ? (typeof v==='number'?v+'px sans-serif':'bold '+v.size+'px sans-serif') : v;
         return true;
@@ -319,9 +320,13 @@ async function main() {
         const x=Math.floor(band.dawn+strongest.position*(band.dusk-band.dawn));
         return ctx.getImageData(x,y,1,1).data[3];
       };
-      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.solarTop)+6);
+      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.solarTop)+16);
       const bottom=(ctx,band)=>alpha(ctx,band,Math.round(band.bottom)-1);
       const sunnyTop=top(solarInk,upper.bands[4]), cloudyTop=top(solarInk,upper.bands[5]);
+      const withoutGlow=paintLabels([upper],false,1,false,false,true).ctx;
+      const glowY=Math.ceil(upper.bands[4].solarTop)+6;
+      assert(alpha(solarInk,upper.bands[4],glowY)>alpha(withoutGlow,upper.bands[4],glowY),
+        'The solar bar casts a visible glow around the strip');
       const sunnyBar=alpha(solarInk,upper.bands[4],Math.ceil(upper.bands[4].solarTop)+1);
       const cloudyBar=alpha(solarInk,upper.bands[5],Math.ceil(upper.bands[5].solarTop)+1);
       assert(sunnyBar>sunnyTop&&sunnyBar>cloudyBar*3,
@@ -332,7 +337,7 @@ async function main() {
       const cloudyBottom=bottom(solarInk,upper.bands[5]);
       assert(cloudyBottom>0&&cloudyBottom<cloudyTop*.5,'Weaker sunlight reaches the bottom with a faint tint');
       const outline=solarModel.image.ops.find(op=>op.type==='timelineGlass');
-      const timelineTop=alpha(timelineInk,clear,Math.ceil(clear.solarTop)+6), timelineBottom=bottom(timelineInk,clear);
+      const timelineTop=alpha(timelineInk,clear,Math.ceil(clear.solarTop)+16), timelineBottom=bottom(timelineInk,clear);
       assert(timelineTop>45&&timelineBottom>timelineTop*.75,'Strong sunlight fills the timeline from top to bottom');
       const rim=outline.rect;
       assert(Math.abs(clear.bottom-rim.y-rim.height)<1e-7,'The solar background stops at the lower rim');
