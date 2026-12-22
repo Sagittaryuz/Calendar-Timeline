@@ -1,3 +1,7 @@
+## Scripting 0.3.299 — representação solar e térmica
+
+Os quadros e a timeline exibem uma faixa solar proporcional à intensidade, nuvens delineadas e curva térmica em tons quentes. Máximas e mínimas aparecem em branco e cinza.
+
 ## Scripting 0.3.298 — divisória na moldura semanal
 
 A divisória de dia cobre toda a altura interna da moldura 1.

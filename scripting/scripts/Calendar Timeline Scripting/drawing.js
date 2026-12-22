@@ -501,13 +501,22 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
         }
       }
     }
+    ctx.globalAlpha=opacity;
+    const bar=ctx.createLinearGradient?.(dawn,0,dusk,0);
+    if(bar?.addColorStop){
+      for(const {position,strength} of solar)
+        bar.addColorStop(position,tint('rgba(255,202,35,'+Math.min(1,strength*.95)+')'));
+      ctx.save();ctx.fillStyle=bar;
+      ctx.shadowColor='rgba(255,190,0,0.65)';ctx.shadowBlur=4;
+      ctx.fillRect(left,top,right-left,3);
+      ctx.restore();
+    }
   }
   ctx.restore();
 }
 
-const thermalColors=[[0,[117,190,255]],[15,[140,206,252]],[21,[172,225,250]],
-  [23,[240,238,229]],[25,[255,212,128]],[28,[255,172,53]],[30,[255,133,24]],
-  [35,[244,81,41]],[40,[216,56,39]]];
+const thermalColors=[[0,[255,197,54]],[20,[255,180,34]],[25,[255,151,17]],
+  [28,[255,115,25]],[30,[255,83,41]],[33,[244,58,123]],[40,[223,50,151]]];
 function thermalColor(value){
   const v=Math.max(thermalColors[0][0],Math.min(thermalColors.at(-1)[0],value));
   const index=Math.max(1,thermalColors.findIndex(stop=>stop[0]>=v));
@@ -594,13 +603,36 @@ function replayMediumWeather(ctx,op,tint=originalColor){
 }
 
 function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
-  for(const {left,right,y,height,alpha} of bands){
-    const x0=bend?bend(left,y).x:left;
-    const x1=bend?bend(right,y).x:right;
+  const groups=[];
+  for(const band of bands){
+    const x0=bend?bend(band.left,band.y).x:band.left;
+    const x1=bend?bend(band.right,band.y).x:band.right;
     if(x1<=x0)continue;
-    ctx.fillStyle=tint('rgba(255,255,255,'+alpha+')');
-    ctx.fillRect(x0,y,x1-x0,height);
+    const part={left:x0,right:x1,base:band.y+5,depth:Math.max(1,band.height*.6),alpha:band.alpha};
+    const current=groups.at(-1);
+    if(current&&Math.abs(current.at(-1).right-x0)<1.5&&current.at(-1).base===part.base)current.push(part);
+    else groups.push([part]);
   }
+  ctx.save();
+  ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.5;
+  for(const group of groups){
+    const first=group[0],last=group.at(-1);
+    ctx.beginPath();ctx.moveTo(first.left,first.base);
+    for(const part of group){
+      const mid=(part.left+part.right)/2;
+      ctx.bezierCurveTo(part.left,part.base-part.depth,mid,part.base-part.depth,part.right,part.base-part.depth);
+    }
+    ctx.lineTo(last.right,last.base);
+    for(const part of group.slice().reverse()){
+      const mid=(part.left+part.right)/2;
+      ctx.bezierCurveTo(part.right,part.base+part.depth,mid,part.base+part.depth,part.left,part.base+part.depth);
+    }
+    ctx.closePath();
+    const alpha=group.reduce((sum,part)=>sum+part.alpha,0)/group.length;
+    ctx.strokeStyle=tint('rgba(255,255,255,'+Math.min(1,.42+alpha*.8)+')');
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
@@ -612,11 +644,6 @@ function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
     rainbowRoundedPath(ctx,left,y,width,height,Math.min(1,width/2,height/2));
     ctx.fill();
   }
-}
-
-function drawMediumTemperaturePoint(ctx,x,y,color){
-  ctx.beginPath();ctx.arc(x,y,3.3,0,Math.PI*2);ctx.fillStyle='#222222';ctx.fill();
-  ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
 }
 
 function coveredArea(x,y,width,height,obstacles){
@@ -660,12 +687,12 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   const height=size+1;
   const gap=7;
   for(const {x,y,value,maximum,left,right} of lineMarks){
-    const color=tint(maximum?'#FFD094':'#9FDFFF');
+    const color=tint(maximum?'#FFFFFF':'#ACACAC');
     const width=ctx.measureText(value).width+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
     const anchor=clampX(x);
-    const base=maximum?y+gap:y-gap-height;
+    const base=y-gap-height;
     let cx=anchor,top=base;
     if(obstacles.length){
       const score=(px,py)=>{
@@ -676,13 +703,12 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
       const step=3,maxX=Math.floor(size/step)*step,maxY=size*.75;
       let best=score(cx,top);
       for(let dy=0;dy<=maxY;dy+=step)for(let dx=-maxX;dx<=maxX;dx+=step){
-        const px=clampX(anchor+dx),py=base+(maximum?dy:-dy);
+        const px=clampX(anchor+dx),py=base-dy;
         if(weekBounds&&(py<weekBounds.y||py+height>weekBounds.y+weekBounds.height))continue;
         const candidate=score(px,py);
         if(candidate<best){best=candidate;cx=px;top=py;}
       }
     }
-    drawMediumTemperaturePoint(ctx,x,y,color);
     centerCanvasInk(ctx,value,cx,top+height/2,color,true);
   }
 }

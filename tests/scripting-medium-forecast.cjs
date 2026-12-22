@@ -242,7 +242,7 @@ async function main() {
     for (const [i,mark] of marks.entries()) {
       const {text,left,right,top,bottom}=labels[i];
       assert.equal(text,mark.value);
-      const gap=mark.maximum?top-mark.y:mark.y-bottom;
+      const gap=mark.y-bottom;
       assert(gap>=6 && gap<=33,text+' stays near the correct side of its curve point');
       const inset=(right-left)/2+4;
       const anchor=Math.max(mark.left+inset,Math.min(mark.right-inset,mark.x));
@@ -317,16 +317,20 @@ async function main() {
         const x=Math.floor(band.dawn+strongest.position*(band.dusk-band.dawn));
         return ctx.getImageData(x,y,1,1).data[3];
       };
-      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.top));
+      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.top)+6);
       const bottom=(ctx,band)=>alpha(ctx,band,Math.round(band.bottom)-1);
       const sunnyTop=top(solarInk,upper.bands[4]), cloudyTop=top(solarInk,upper.bands[5]);
+      const sunnyBar=alpha(solarInk,upper.bands[4],Math.ceil(upper.bands[4].top)+1);
+      const cloudyBar=alpha(solarInk,upper.bands[5],Math.ceil(upper.bands[5].top)+1);
+      assert(sunnyBar>sunnyTop&&sunnyBar>cloudyBar*3,
+        'The solar bar follows hourly radiation and stands above the daylight tint');
       assert(sunnyTop>45&&cloudyTop>=7,'Daylight starts with visible color at the top edge');
       assert(sunnyTop>cloudyTop*3,'The stronger forecast yields a brighter tint on the canvas');
       assert(bottom(solarInk,upper.bands[4])>sunnyTop*.75,'Strong sunlight reaches the bottom with a bright tint');
       const cloudyBottom=bottom(solarInk,upper.bands[5]);
       assert(cloudyBottom>0&&cloudyBottom<cloudyTop*.5,'Weaker sunlight reaches the bottom with a faint tint');
       const outline=solarModel.image.ops.find(op=>op.type==='timelineGlass');
-      const timelineTop=alpha(timelineInk,clear,Math.ceil(outline.rect.y)), timelineBottom=bottom(timelineInk,clear);
+      const timelineTop=alpha(timelineInk,clear,Math.ceil(outline.rect.y)+6), timelineBottom=bottom(timelineInk,clear);
       assert(timelineTop>45&&timelineBottom>timelineTop*.75,'Strong sunlight fills the timeline from top to bottom');
       const rim=outline.rect;
       assert(Math.abs(clear.bottom-rim.y-rim.height)<1e-7,'The solar background stops at the lower rim');
@@ -472,8 +476,8 @@ async function main() {
         y:weekly.rect.y,height:5,alpha:.7}]};
     const focusedCloud=paint({size:model.image.size,ops:[cloudOnly]}).getContext('2d');
     const cloudX=Math.floor(focusedFrame.x+focusedFrame.width/2);
-    const cloudY=Math.ceil(focusedFrame.y)+2;
-    assert(focusedCloud.getImageData(cloudX,cloudY,1,1).data[3]>100,
+    const cloudY=Math.ceil(focusedFrame.y)+1;
+    assert(focusedCloud.getImageData(cloudX-3,cloudY,7,12).data.some((v,i)=>i%4===3&&v>100),
       'A forecast cloud remains visible beneath the top of the magnifying lens');
     const clouds=ops.find(op=>op.type==='mediumTimelineClouds');
     const cloudFrame=ops.find(op=>op.type==='timelineGlass');
@@ -495,8 +499,8 @@ async function main() {
     const cloudInk=paintLabels([overcast]).ctx, scanY=Math.ceil(cloudTop)+1;
     assert.equal(cloudInk.getImageData(Math.ceil(cloudLeft)+2,scanY,1,1).data[3],0);
     assert.equal(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth)-3,scanY,1,1).data[3],0);
-    assert(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth/2),scanY,1,1).data[3]>175,
-      'The cloud band clears both rounded corners and stays visible in the middle');
+    assert(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth/2)-3,scanY,7,12).data.some((v,i)=>i%4===3&&v>100),
+      'The outlined cloud clears rounded corners and stays visible in the middle');
     const firstRain=ops.find(op=>op.type==='mediumTimelineRain');
     assert(ops.indexOf(clouds)<ops.indexOf(firstRain),'White clouds stay behind the blue rain bars');
     const rainColumns=[Math.ceil(cloudLeft)+2,Math.floor(cloudLeft+cloudWidth/2),Math.floor(cloudLeft+cloudWidth)-3];
@@ -573,12 +577,14 @@ async function main() {
       assert(Math.abs((moved.left+moved.right)/2-peak.x)<=22,'A crowded peak keeps its label close');
       assert.equal(movedLabels.pathStrokes,0,'Temperature markers never draw connectors');
       assert.equal(moved.opacity,1,'A dimmed background leaves the label fully opaque');
-      assert.equal(moved.color.toUpperCase(),'#FFD094');
+      assert.equal(moved.color.toUpperCase(),'#FFFFFF');
     }
     const birthdays=ops.filter(op=>op.role==='birthday-chart');
     assert.equal(birthdays.length,2);
     const {texts:paintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
+    assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['#ACACAC','#FFFFFF'],
+      'Minimum and maximum labels use the reference colors');
     for (const nativeMode of [false,true]) {
       assertThermalLabelSide(weekly.lineMarks,paintLabels([weekly],nativeMode).texts);
       assertThermalLabelSide(timeline.lineMarks,paintLabels([labelOp],nativeMode).texts);
@@ -914,7 +920,7 @@ async function main() {
       Math.ceil(frame.rect.width),Math.ceil(weekly.rect.height)).data;
     assert(inLens.some((v,i)=>i%4===0&&v===255&&inLens[i+1]===51&&inLens[i+2]===68&&inLens[i+3]===255),
       'Event colors remain opaque inside the magnifying lens');
-    const unmasked=paintLabels([weekly]).ctx;
+    const unmasked=paintLabels([{...weekly,cloudBands:[],curve:[],lineMarks:[],agenda:null}]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
     assert.deepEqual(upperColor,[141,223,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
