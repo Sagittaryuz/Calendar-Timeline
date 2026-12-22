@@ -414,8 +414,13 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     }
     ctx.save();ctx.beginPath();
     ctx.rect(focusLeft,y,Math.max(0,focusRight-focusLeft),height);ctx.clip();
-    ctx.font=canvasFont(new Font('AvenirNext-Bold',font.size));
-    centerCanvasInk(ctx,title,x+width/2,y+height/2,colorFor(true));
+    const focusedInk=colorFor(true);
+    ctx.textAlign='center';
+    const {offset}=measureMiddleCanvasInk(ctx,title);
+    ctx.lineJoin='round';ctx.lineWidth=1;
+    ctx.strokeStyle=focusedInk;
+    ctx.strokeText(title,x+width/2,y+height/2+offset);
+    centerCanvasInk(ctx,title,x+width/2,y+height/2,focusedInk);
     ctx.restore();
   }
   ctx.restore();

@@ -1,3 +1,7 @@
+## Scripting 0.3.297 — transição dos nomes na lente
+
+O destaque parcial usa a mesma geometria de letras, evitando cortes desalinhados quando a moldura atravessa um nome.
+
 ## Scripting 0.3.296 — lembretes na lente semanal
 
 Os indicadores de lembretes consideram a ampliação da lente e ganham uma pequena folga das laterais.

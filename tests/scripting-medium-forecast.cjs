@@ -213,7 +213,7 @@ async function main() {
     const fillText=ctx.fillText.bind(ctx);
     ctx.fillText=(text,x,y)=>{
       const ink=measureText(text);
-      texts.push({text,color:ctx.fillStyle,opacity:ctx.globalAlpha,left:x-ink.width/2,right:x+ink.width/2,
+      texts.push({text,font:ctx.font,color:ctx.fillStyle,opacity:ctx.globalAlpha,left:x-ink.width/2,right:x+ink.width/2,
         top:y-ink.actualBoundingBoxAscent,bottom:y+ink.actualBoundingBoxDescent});
       fillText(text,x,y);
     };
@@ -713,6 +713,13 @@ async function main() {
       }
     }
     assert(capsules.every(op=>!op.weekMask),'Weekday titles use the horizontal focus projection');
+    const wednesday=capsules.find(op=>op.title.startsWith('QUA '));
+    const splitQ=wednesday.rect.x+wednesday.rect.width*.32;
+    const partialQ=paintLabels([{...wednesday,focusLeft:splitQ-120,focusRight:splitQ}],true);
+    assert(partialQ.texts.length>=2&&partialQ.texts.every(ink=>ink.font===partialQ.texts[0].font),
+      'The focused and unfocused parts use the same glyph positions');
+    assert(partialQ.shadows.some(ink=>ink.text===wednesday.title),
+      'A subtle outline adds weight without changing the font geometry');
     const nextTitle=capsules.find(op=>op.title==='SEG 14');
     const splitAt=Math.floor(nextTitle.rect.x+nextTitle.rect.width/2);
     const nativeAlpha=paintLabels([{...nextTitle,focusLeft:-10,focusRight:-5}],true,1,true).ctx;
@@ -724,10 +731,6 @@ async function main() {
     const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined}],true).ctx;
     const bounds=nextTitle.rect;
     const focusedInk=fullTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
-    const boldOnly=paintLabels([{...nextTitle,font:new d.Font('AvenirNext-Bold',nextTitle.font.size),
-      focusLeft:undefined,focusRight:undefined}],true).ctx;
-    const boldOnlyInk=boldOnly.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
-    assert.deepEqual(focusedInk,boldOnlyInk,'Fully focused titles paint only once in bold');
     const regularInk=regularTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
     assert(focusedInk.some((value,index)=>index%4===3&&value>regularInk[index]+20),
       'The focused part uses a heavier font');
@@ -849,6 +852,8 @@ async function main() {
       const enlarged=paint(showcase.image), native=canvas.createCanvas(width,height);
       native.getContext('2d').drawImage(enlarged,0,0,width,height);
       fs.writeFileSync(path.join(out,'Calendar-Timeline-quatro-linhas-3x.png'),enlarged.toBuffer('image/png'));
+      const crossingQ=await run(at(15,6,15));
+      fs.writeFileSync(path.join(out,'Calendar-Timeline-transicao-QUA-3x.png'),paint(crossingQ.image).toBuffer('image/png'));
       fs.writeFileSync(path.join(out,'Calendar-Timeline-quatro-linhas-364x170.png'),native.toBuffer('image/png'));
     }
     assert.equal(model.image.ops[1].image.native,background);
