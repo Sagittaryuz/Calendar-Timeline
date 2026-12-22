@@ -5140,7 +5140,10 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const values = sharedScale ? [] : [...inRange,...visibleSamples].map(sample=>sample.temperature);
   const low = sharedScale?.low ?? (values.length ? Math.min(...values) : 0);
   const high = sharedScale?.high ?? (values.length ? Math.max(...values) : 0);
-  const curveTop=top+scaleVertical(weekly?13:22);
+  // Reserve distinct lanes for the solar strip, cloud outline and peak label.
+  const cloudHeight=scaleVertical(weekly?5:7);
+  const peakLabelHeight=(weekly?MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE:22)+1;
+  const curveTop=top+10+cloudHeight*.6+2+peakLabelHeight+7;
   const curveBottom=bottom-scaleVertical(weekly?4:8);
   const yAt = value=>{
     // Longer timelines may extend past the week. Keep those values within
@@ -5162,7 +5165,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const bars = [];
   const daylight = [];
   const hours = hourlyWeather?.hours ?? [];
-  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,top,scaleVertical(weekly?5:7));
+  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,top,cloudHeight);
   const marksForRange = (points,left,right)=>{
     if (!points.length) return [];
     const minimum = points.reduce((a,b)=>a.temperature<=b.temperature?a:b);
@@ -5413,7 +5416,7 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
   const daylight=outline ? graph.daylight.map(sun=>({...sun,bottom:outline.rect.y+outline.rect.height})) : graph.daylight;
   ctx.op('mediumDaylight',{rect:graph.rect,bands:daylight,clip:outline?.path,obstacles});
   if(graph.cloudBands.length){
-    const bands=outline ? graph.cloudBands.map(cloud=>({...cloud,y:outline.rect.y})) : graph.cloudBands;
+    const bands=graph.cloudBands;
     ctx.op('mediumTimelineClouds',{rect:graph.rect,bands,clip:outline?.path});
   }
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
@@ -5434,7 +5437,8 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
           color:readingColor(temperature),bounds:graph.rect,obstacles});
       }
     }
-    labels.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles});
+    labels.op('mediumTimelineTemperatures',{left,right,lineMarks:graph.lineMarks,obstacles,
+      minLabelTop:graph.temperatureScale.top-7-23});
     // Composite the ink separately so the solar gradient's opacity cannot tint it.
     ctx.drawImageAtPoint(labels.getImage(),new Point(0,0));
   }

@@ -492,8 +492,8 @@ async function main() {
     assert.equal(clipped.getImageData(Math.floor(clipFrame.x+clipFrame.width/2),Math.floor(clipFrame.y+clipFrame.height/2),1,1).data[3],255,
       'Timeline content stays visible in the interior');
     assert.equal(clouds.clip,cloudFrame.path);
-    assert(clouds.bands.every((band,index)=>band.y===cloudFrame.rect.y&&band.height===timeline.cloudBands[index].height),
-      'Cloud marks start inside the frame and keep their full thickness on the straight segment');
+    assert(clouds.bands.every((band,index)=>band.y===timeline.rect.y&&band.height===timeline.cloudBands[index].height),
+      'Cloud marks share the solar origin and keep their full thickness');
     const {x:cloudLeft,y:cloudTop,width:cloudWidth}=cloudFrame.rect;
     const overcast={...clouds,bands:[{left:cloudLeft,right:cloudLeft+cloudWidth,y:cloudTop,height:7,alpha:.7}]};
     const cloudInk=paintLabels([overcast]).ctx, scanY=Math.ceil(cloudTop)+1;
@@ -784,7 +784,15 @@ async function main() {
     assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image'],
       'Only the shared background is painted before the weekly content');
     for(const graph of [weekly,timeline]){
-      assert(graph.temperatureScale.top>graph.rect.y,'The peak has space below the cloud and rain baseline');
+      const cloudBottom=Math.max(...graph.cloudBands.map(band=>band.y+10+band.height*.6+.75));
+      const maxLabelHeight=(graph.weekly?graph.temperatureLabelSize:22)+1;
+      assert(graph.temperatureScale.top-7-maxLabelHeight>=cloudBottom,
+        'The weekly maximum label clears the clouds and solar strip');
+      assert(graph.cloudBands.every(band=>band.y+10-band.height*.6-.75>=graph.rect.y+3),
+        'Clouds stay below the solar strip');
+      const maxima=graph.lineMarks.filter(mark=>mark.maximum);
+      for(const mark of maxima)assert(mark.y>=graph.temperatureScale.top-1e-7,
+        'Daily maxima remain below the shared weekly peak');
     }
     assert(birthdays.every(op=>op.type==='mediumBirthdaySurface'));
     const eventSurface=ops.find(op=>op.type==='translucentChart'&&op.satin&&op.bands[0].fill.alpha<1);

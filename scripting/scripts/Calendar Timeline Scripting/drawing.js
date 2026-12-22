@@ -160,7 +160,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumTimelineTemperatures'){
       ctx.save();
       ctx.globalAlpha=1;
-      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles);
+      replayMediumTemperatureLabels(ctx,op.lineMarks,op.left,op.right,22,originalColor,op.obstacles,undefined,op.minLabelTop);
       ctx.restore();
     }
     else if(op.type==='titleGlass'||op.type==='timelineGlass')replayTitleGlass(ctx,op);
@@ -597,7 +597,7 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   }
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
-    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,rect);
+    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,rect,op.temperatureScale.top-7-(temperatureLabelSize+1));
   }
   ctx.restore();
 }
@@ -608,7 +608,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     const x0=bend?bend(band.left,band.y).x:band.left;
     const x1=bend?bend(band.right,band.y).x:band.right;
     if(x1<=x0)continue;
-    const part={left:x0,right:x1,base:band.y+5,depth:Math.max(1,band.height*.6),alpha:band.alpha};
+    const part={left:x0,right:x1,base:band.y+10,depth:Math.max(1,band.height*.6),alpha:band.alpha};
     const current=groups.at(-1);
     if(current&&Math.abs(current.at(-1).right-x0)<1.5&&current.at(-1).base===part.base)current.push(part);
     else groups.push([part]);
@@ -682,7 +682,7 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   ctx.restore();
 }
 
-function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[],weekBounds){
+function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[],weekBounds,minLabelTop=-Infinity){
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
@@ -692,7 +692,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
     const anchor=clampX(x);
-    const base=y-gap-height;
+    const base=Math.max(minLabelTop,y-gap-height);
     let cx=anchor,top=base;
     if(obstacles.length){
       const score=(px,py)=>{
@@ -704,7 +704,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
       let best=score(cx,top);
       for(let dy=0;dy<=maxY;dy+=step)for(let dx=-maxX;dx<=maxX;dx+=step){
         const px=clampX(anchor+dx),py=base-dy;
-        if(weekBounds&&(py<weekBounds.y||py+height>weekBounds.y+weekBounds.height))continue;
+        if(py<minLabelTop||(weekBounds&&(py<weekBounds.y||py+height>weekBounds.y+weekBounds.height)))continue;
         const candidate=score(px,py);
         if(candidate<best){best=candidate;cx=px;top=py;}
       }
