@@ -4966,6 +4966,9 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   }
   ctx.op('mediumDaylight',{rect:graph.rect,bands:graph.daylight});
   drawTitleWindow(ctx, backdrop);
+  const ruleHeight=scaleVertical(1.25);
+  ctx.setFillColor(new Color("#FFFFFF",.46));
+  ctx.fillRect(new Rect(graph.rect.x,bottom-ruleHeight,graph.rect.width,ruleHeight));
   ctx.op('mediumWeekDividers',{
     rect:graph.rect,
     centers:days.slice(1,-1).map(xAt),width:1.15,focusWidth:4.3,

@@ -1,3 +1,7 @@
+## Scripting 0.3.279 — linha de base dos quadros
+
+Uma linha fina marca o fim do gráfico semanal de uma lateral à outra, acima da folga que o separa da timeline.
+
 ## Scripting 0.3.278 — moldura centralizada e separação da timeline
 
 A moldura dos quadros ultrapassa a área do gráfico em 5 px acima e embaixo. A timeline começa 6 px abaixo da moldura, com a base do painel e a régua na altura anterior. As medidas são em pixels do canvas de referência.

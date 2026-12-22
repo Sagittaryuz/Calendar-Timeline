@@ -18,6 +18,11 @@ function assertTimelineOutline(model, timeline) {
   const weekly=layers.find(op=>op.type==='mediumWeather'&&op.weekly);
   const upper=lens(model).rect, upperBottom=upper.y+upper.height;
   const graphBottom=weekly.rect.y+weekly.rect.height;
+  const weekRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.46);
+  assert.equal(weekRule.rect.x,weekly.rect.x);
+  assert.equal(weekRule.rect.width,weekly.rect.width);
+  assert(weekRule.rect.height>0&&weekRule.rect.height<1.5);
+  assert(Math.abs(weekRule.rect.y+weekRule.rect.height-graphBottom)<1e-7,'The thin rule ends at the weekly graph bottom');
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
   assert(Math.abs(upperBottom-graphBottom-5)<1e-7,'The weekly lens extends equally above and below the graph');
   assert(Math.abs(timeline.rect.y-upperBottom-6)<1e-7,'The timeline leaves a visible gap after the weekly lens');
