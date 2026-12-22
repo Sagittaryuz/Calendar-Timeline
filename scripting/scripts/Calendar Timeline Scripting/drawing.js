@@ -147,7 +147,11 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineClouds'){
       ctx.save();
-      ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
+      ctx.beginPath();
+      if(op.clip){
+        for(const [method,...args] of op.clip)ctx[method](...args);
+      }else ctx.rect(r.x,r.y,r.width,r.height);
+      ctx.clip();
       replayMediumCloudBands(ctx,op.bands);
       ctx.restore();
     }

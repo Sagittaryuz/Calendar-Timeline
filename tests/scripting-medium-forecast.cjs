@@ -397,6 +397,17 @@ async function main() {
       assert(graph.cloudBands.every(band=>band.y===graph.rect.y&&band.height>0&&band.height<9));
     }
     const clouds=ops.find(op=>op.type==='mediumTimelineClouds');
+    const cloudFrame=ops.find(op=>op.type==='timelineGlass');
+    assert.equal(clouds.clip,cloudFrame.path);
+    assert(clouds.bands.every((band,index)=>band.y===cloudFrame.rect.y&&band.height===timeline.cloudBands[index].height),
+      'Cloud marks start inside the frame and keep their full thickness on the straight segment');
+    const {x:cloudLeft,y:cloudTop,width:cloudWidth}=cloudFrame.rect;
+    const overcast={...clouds,bands:[{left:cloudLeft,right:cloudLeft+cloudWidth,y:cloudTop,height:7,alpha:.7}]};
+    const cloudInk=paintLabels([overcast]).ctx, scanY=Math.ceil(cloudTop)+1;
+    assert.equal(cloudInk.getImageData(Math.ceil(cloudLeft)+2,scanY,1,1).data[3],0);
+    assert.equal(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth)-3,scanY,1,1).data[3],0);
+    assert(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth/2),scanY,1,1).data[3]>175,
+      'The cloud band clears both rounded corners and stays visible in the middle');
     const firstRain=ops.find(op=>op.type==='mediumTimelineRain');
     assert(ops.indexOf(clouds)<ops.indexOf(firstRain),'White clouds stay behind the blue rain bars');
     const controlled=forecast.map(hour=>{

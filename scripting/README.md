@@ -1,3 +1,7 @@
+## Scripting 0.3.280 — faixa de nuvens no contorno da timeline
+
+A faixa de nuvens inicia na borda interna da moldura 2 e é recortada pelo mesmo contorno arredondado do painel.
+
 ## Scripting 0.3.279 — linha de base dos quadros
 
 Uma linha fina marca o fim do gráfico semanal de uma lateral à outra, acima da folga que o separa da timeline.

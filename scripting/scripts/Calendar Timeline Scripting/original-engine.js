@@ -5374,7 +5374,10 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
   const obstacles=mediumWeatherObstacles(foreground,items);
   const daylight=outline ? graph.daylight.map(sun=>({...sun,bottom:outline.rect.y+outline.rect.height})) : graph.daylight;
   ctx.op('mediumDaylight',{rect:graph.rect,bands:daylight,clip:outline?.path,obstacles});
-  if(graph.cloudBands.length)ctx.op('mediumTimelineClouds',{rect:graph.rect,bands:graph.cloudBands});
+  if(graph.cloudBands.length){
+    const bands=outline ? graph.cloudBands.map(cloud=>({...cloud,y:outline.rect.y})) : graph.cloudBands;
+    ctx.op('mediumTimelineClouds',{rect:graph.rect,bands,clip:outline?.path});
+  }
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();
