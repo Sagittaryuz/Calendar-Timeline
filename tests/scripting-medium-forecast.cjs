@@ -37,7 +37,7 @@ function assertTimelineOutline(model, timeline) {
   assert(timelineContent.every(op=>layers.indexOf(op)<layers.indexOf(outline)),
     'The frame stays above weather, cards, birthdays, reminders and overflow badges');
   assert.equal(outline.frameBand.top,timeline.rect.y);
-  assert.equal(rulerTop-outline.frameBand.bottom,1,'The ruler moves one canvas pixel below the existing frame band');
+  assert.equal(rulerTop-outline.frameBand.bottom,3,'The ruler stays three canvas pixels below the existing frame band');
   const tickBottom=Math.max(...rulerMarks.map(op=>op.rect.y+op.rect.height));
   const labelTop=Math.min(...ops.filter(op=>op.type==='hourRulerNumber').map(op=>op.rect.y));
   assert(labelTop>tickBottom,'Hour numbers stay clear of the lowered ticks');
@@ -371,9 +371,9 @@ async function main() {
             ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
           assert(rulerMarks.length>0);
           const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
-          const bandBottom=rulerTop-1;
+          const bandBottom=rulerTop-3;
           assert(bands.every(({rect})=>Math.abs(rect.y+rect.height-bandBottom)<1e-6),
-            'Both weekend bands retain their edge one canvas pixel above the lowered ruler');
+            'Both weekend bands retain their edge above the lowered ruler');
           assert(Math.abs(saturday.rect.x+saturday.rect.width-midnightAt(weekend))<1e-6);
           assert.equal(saturday.rect.x+saturday.rect.width,sunday.rect.x);
           const ctx=paint({...weekend.image,ops:bands}).getContext('2d');

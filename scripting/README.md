@@ -1,3 +1,7 @@
+## Scripting 0.3.282 — régua de horas
+
+Os traços da régua de horas descem mais 2 px no canvas de referência.
+
 ## Scripting 0.3.281 — recorte das barras de chuva na timeline
 
 As barras de chuva partem da mesma altura da faixa de nuvens e acompanham o contorno arredondado da moldura 2.
