@@ -211,6 +211,7 @@ const MEDIUM_WEEK_LENS_OVERHANG = 5;
 const MEDIUM_GAP_BELOW_WEEK_LENS = 6;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
+const MEDIUM_HOUR_TICK_OFFSET = 1;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -4036,7 +4037,10 @@ async function renderWidget(items, loadError) {
   }
   lower.drawImageInRect(timeline.base, timelineRect);
   lower.drawImageInRect(timeline.foreground, timelineRect);
-  if (weather?.bars.length) lower.op('mediumTimelineRain',{rect:weather.rect,bars:weather.bars});
+  if (weather?.bars.length) {
+    const bars=timelineOutline ? weather.bars.map(bar=>({...bar,y:timelineOutline.rect.y})) : weather.bars;
+    lower.op('mediumTimelineRain',{rect:weather.rect,bars,clip:timelineOutline?.path});
+  }
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
   const timelineSize = new Size(timelineRect.width, timelineRect.height);
   if (!mediumForecastLayout) {
@@ -8026,7 +8030,7 @@ function drawMediumHourRuler(ctx) {
   const seam = timelineGlassGeometry();
   if (!seam) return;
   const {left, right} = seam;
-  const tickBottom = CANVAS.timelineTop + mediumHourTickTopY() + MEDIUM_HOUR_TICK_HEIGHT;
+  const tickBottom = CANVAS.timelineTop + mediumHourTickTopY() + MEDIUM_HOUR_TICK_HEIGHT + MEDIUM_HOUR_TICK_OFFSET;
   const labelBottom = CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN;
   const labelHeight = scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
   const labelTop = CANVAS.timelineTop + mediumHourLabelTopY();
@@ -12899,7 +12903,9 @@ function drawTimelineHourGuides(ctx, guides) {
     const {start} = anchors[0];
     const exactHour = start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0;
     const yEnd = mediumForecastLayout
-      ? mediumHourTickTopY() + (exactHour ? MEDIUM_HOUR_TICK_HEIGHT - mediumHourTickHeight(start.getHours()) : 0)
+      ? mediumHourTickTopY() + (exactHour
+        ? MEDIUM_HOUR_TICK_HEIGHT - mediumHourTickHeight(start.getHours()) + MEDIUM_HOUR_TICK_OFFSET
+        : 0)
       : bottomHourLegendTopY();
     const end = Math.min(frameBottom, yEnd);
     // Split shared minutes so each strip keeps its own color without stacking opacity.

@@ -1,3 +1,9 @@
+## Scripting 0.3.281 — recorte das barras de chuva na timeline
+
+As barras de chuva partem da mesma altura da faixa de nuvens e acompanham o contorno arredondado da moldura 2.
+
+Os traços da régua de horas descem 1 px no canvas de referência, mantendo a altura dos algarismos.
+
 ## Scripting 0.3.280 — faixa de nuvens no contorno da timeline
 
 A faixa de nuvens inicia na borda interna da moldura 2 e é recortada pelo mesmo contorno arredondado do painel.

@@ -145,20 +145,15 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     }
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.clip);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
-    else if(op.type==='mediumTimelineClouds'){
+    else if(op.type==='mediumTimelineClouds'||op.type==='mediumTimelineRain'){
       ctx.save();
       ctx.beginPath();
       if(op.clip){
         for(const [method,...args] of op.clip)ctx[method](...args);
       }else ctx.rect(r.x,r.y,r.width,r.height);
       ctx.clip();
-      replayMediumCloudBands(ctx,op.bands);
-      ctx.restore();
-    }
-    else if(op.type==='mediumTimelineRain'){
-      ctx.save();
-      ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
-      replayMediumRainBars(ctx,op.bars);
+      if(op.type==='mediumTimelineClouds')replayMediumCloudBands(ctx,op.bands);
+      else replayMediumRainBars(ctx,op.bars);
       ctx.restore();
     }
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
