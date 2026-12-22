@@ -26,6 +26,14 @@ function assertTimelineOutline(model, timeline) {
   assert(!weekRule.weekEdgeFade,'The weekly baseline remains visible to both edges');
   assert(weekRule.rect.height>0&&weekRule.rect.height<1.5);
   assert(Math.abs(weekRule.rect.y+weekRule.rect.height-graphBottom)<1e-7,'The thin rule ends at the weekly graph bottom');
+  const topRule=ops.find(op=>op.weeklyBaseline&&op.rect.y===weekly.rect.y);
+  assert(topRule,'A matching line starts at the weekly graph top');
+  assert.equal(topRule.rect.x,weekRule.rect.x);
+  assert.equal(topRule.rect.width,weekRule.rect.width);
+  assert.equal(topRule.rect.height,weekRule.rect.height);
+  assert.equal(topRule.state.fill.css(),weekRule.state.fill.css());
+  assert.equal(topRule.weekMask,lens(model).path,'The top line follows the moving lens');
+  assert.equal(topRule.lensGraphRect,weekly.rect);
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
   assert(Math.abs(upperBottom-graphBottom-5)<1e-7,'The weekly lens extends equally above and below the graph');
   assert(!lens(model).weekEdgeFade,'The weekly frame must not be clipped to the graph fade');

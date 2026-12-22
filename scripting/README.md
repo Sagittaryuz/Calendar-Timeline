@@ -1,3 +1,7 @@
+## Scripting 0.3.295 — linha superior dos quadros
+
+Uma linha igual à da base marca o limite superior do gráfico semanal.
+
 ## Scripting 0.3.294 — espaçamentos entre as molduras
 
 A distância entre as molduras acompanha a folga entre a cápsula do dia e a moldura semanal.

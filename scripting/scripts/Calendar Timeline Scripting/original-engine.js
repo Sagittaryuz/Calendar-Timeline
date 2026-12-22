@@ -4983,6 +4983,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const ruleHeight=scaleVertical(1.25);
   ctx.setFillColor(new Color("#FFFFFF",.46));
   ctx.op('fillRect',{rect:new Rect(graph.rect.x,bottom-ruleHeight,graph.rect.width,ruleHeight),weeklyBaseline:true});
+  ctx.op('fillRect',{rect:new Rect(graph.rect.x,graphTop,graph.rect.width,ruleHeight),weeklyBaseline:true});
   ctx.op('mediumWeekDividers',{
     rect:graph.rect,
     centers:days.slice(1,-1).map(xAt),width:1.15,focusWidth:4.3,
