@@ -677,8 +677,11 @@ async function main() {
       .filter((_,i)=>i%4===3);
     const totalAlpha=pixels=>pixels.reduce((sum,value)=>sum+value,0);
     const lensCenterY=glass.rect.y+glass.rect.height/2;
-    for(const x of dividers.centers)
-      assert.equal(totalAlpha(alphaAcross(x,weekly.rect.y-2)),0,'No day divider in the weekday header');
+    for(const x of dividers.centers.filter(x=>x<glass.rect.x||x>glass.rect.x+glass.rect.width))
+      assert.equal(totalAlpha(alphaAcross(x,weekly.rect.y-2)),0,'Outside dividers start at the graph');
+    assert(totalAlpha(alphaAcross(focusX,weekly.rect.y-2))>0&&
+      totalAlpha(alphaAcross(focusX,bottom+2))>0,
+      'The focused divider extends above and below the graph to the lens edges');
     const focused=alphaAcross(focusX,lensCenterY);
     const thin=alphaAcross(dividers.centers[0],lensCenterY);
     const focusedAlpha=totalAlpha(focused);

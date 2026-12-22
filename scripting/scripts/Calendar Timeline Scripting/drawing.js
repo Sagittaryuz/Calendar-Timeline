@@ -368,8 +368,10 @@ function replayMaskedWeek(ctx,op,width,height){
     }
     else if(op.type==='mediumWeekDividers'){
       const lineWidth=focused?op.focusWidth:op.width;
+      const top=focused&&op.lensRect?op.lensRect.y:op.rect.y;
+      const height=focused&&op.lensRect?op.lensRect.height:op.rect.height;
       ctx.fillStyle=tint(op.color.css());
-      for(const x of op.centers)ctx.fillRect(x-lineWidth/2,op.rect.y,lineWidth,op.rect.height);
+      for(const x of op.centers)ctx.fillRect(x-lineWidth/2,top,lineWidth,height);
     }
     ctx.restore();
   }

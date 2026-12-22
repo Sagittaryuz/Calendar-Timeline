@@ -1,3 +1,7 @@
+## Scripting 0.3.298 — divisória na moldura semanal
+
+A divisória de dia cobre toda a altura interna da moldura 1.
+
 ## Scripting 0.3.297 — transição dos nomes na lente
 
 O destaque parcial usa a mesma geometria de letras, evitando cortes desalinhados quando a moldura atravessa um nome.
