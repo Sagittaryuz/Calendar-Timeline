@@ -1,3 +1,7 @@
+## Scripting 0.3.290 — redistribuição vertical
+
+Os quadros semanais e sua moldura ficam 3 px mais baixos em altura, e a timeline cresce 3 px para cima. As medidas usam o canvas de referência.
+
 ## Scripting 0.3.289 — fade na linha de fundo semanal
 
 A linha de fundo dos quadros usa a mesma transparência gradual das extremidades do gráfico semanal. Os nomes dos dias são desenhados sem sobrepor as fontes normal e em negrito.

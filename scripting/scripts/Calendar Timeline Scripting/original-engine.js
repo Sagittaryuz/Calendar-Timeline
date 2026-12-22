@@ -207,6 +207,7 @@ const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
+const MEDIUM_WEEK_HEIGHT_REDUCTION = 3;
 const MEDIUM_WEEK_LENS_OVERHANG = 5;
 const MEDIUM_GAP_BELOW_WEEK_LENS = 6;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
@@ -4837,7 +4838,7 @@ function timelineTopBelowWeek(firstCard) {
 function mediumWeekVerticalBounds(firstCard) {
   const capsuleTop = firstCard.y - 5;
   const graphTop = firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
-  const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
+  const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT) - MEDIUM_WEEK_HEIGHT_REDUCTION;
   const lensTop = graphTop - MEDIUM_WEEK_LENS_OVERHANG;
   const lensBottom = bottom + MEDIUM_WEEK_LENS_OVERHANG;
   return {capsuleTop,graphTop,lensTop,lensBottom,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};

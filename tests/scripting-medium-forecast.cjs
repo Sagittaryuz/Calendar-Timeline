@@ -6,6 +6,8 @@ const {fixture,compile,raw,flatten} = require('./scripting-rolling.cjs');
 
 process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
+const previousRender = compile(require('node:child_process').execFileSync('git',
+  ['show','dbaaf62:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 const centerX = op => op.rect.x + op.rect.width / 2;
 const lens = model => flatten(model.image).find(op=>op.type==='titleGlass');
 const midnightAt = model => model.hourLegend.x+model.temporal.midnightX;
@@ -255,6 +257,23 @@ async function main() {
       displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:readings,daily},holidayDates,
     }));
     const model=await run(at(17,15,6));
+    const previous=await previousRender(host,options(at(17,15,6),crowdedItems,{
+      displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},
+      hourlyWeather:{hours:forecast,daily},holidayDates:new Set(),
+    }));
+    const beforeOps=flatten(previous.image),afterOps=flatten(model.image);
+    const weekBefore=weather(beforeOps,true),weekAfter=weather(afterOps,true);
+    const lowerBefore=beforeOps.find(op=>op.type==='timelineGlass');
+    const lowerAfter=afterOps.find(op=>op.type==='timelineGlass');
+    assert.equal(weekAfter.rect.y,weekBefore.rect.y,'The weekly chart keeps its upper edge');
+    assert(Math.abs(weekAfter.rect.height-(weekBefore.rect.height-3))<1e-8,'The weekly chart shrinks by 3 canvas pixels');
+    assert.equal(lens(model).rect.y,lens(previous).rect.y,'The moving lens keeps its upper edge');
+    assert(Math.abs(lens(model).rect.height-(lens(previous).rect.height-3))<1e-8,'The moving lens shrinks with the chart');
+    assert(Math.abs(lowerAfter.rect.y-(lowerBefore.rect.y-3))<1e-8,'The timeline expands upward by 3 canvas pixels');
+    assert(Math.abs(lowerAfter.rect.y+lowerAfter.rect.height-lowerBefore.rect.y-lowerBefore.rect.height)<1e-8,
+      'The timeline keeps its lower edge');
+    assert(model.touchSplit.charts.some((rect,i)=>rect.height>previous.touchSplit.charts[i]?.height),
+      'The agenda rows expand into the extra space');
     if(width===364){
       const readings=forecast.map(hour=>{
         const time=new Date(hour.timestamp-hourMs/2);
