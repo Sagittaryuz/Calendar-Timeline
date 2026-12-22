@@ -413,7 +413,7 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     ctx.save();ctx.beginPath();
     ctx.rect(x,y,Math.max(0,Math.min(width,focusLeft-x)),height);
     ctx.rect(Math.max(x,focusRight),y,Math.max(0,x+width-Math.max(x,focusRight)),height);
-    ctx.clip();ctx.globalAlpha*=.68;
+    ctx.clip();ctx.globalAlpha=(Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1)*.68;
     centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
     ctx.restore();
     ctx.save();ctx.beginPath();

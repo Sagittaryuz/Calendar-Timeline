@@ -1,3 +1,7 @@
+## Scripting 0.3.285 — legibilidade dos dias
+
+A opacidade dos nomes fora da moldura mantém um valor válido quando o Canvas do Scripting não permite ler a opacidade atual.
+
 ## Scripting 0.3.284 — destaque da moldura semanal
 
 Os quadros fora da moldura ficam mais suaves, inclusive os nomes dos dias. A parte dos nomes alcançada pela moldura ganha nitidez e negrito. As extremidades do gráfico semanal recebem um fade discreto. Os traços da régua de horas descem mais 2 px no canvas de referência.

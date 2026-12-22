@@ -173,7 +173,7 @@ async function main() {
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
   const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
-  function paintLabels(ops,nativeMetrics=false,initialOpacity=1) {
+  function paintLabels(ops,nativeMetrics=false,initialOpacity=1,unreadableAlpha=false) {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
     ctx.globalAlpha=initialOpacity;
     const texts=[],shadows=[];
@@ -195,11 +195,13 @@ async function main() {
     };
     const bridge=new Proxy(ctx,{
       set(o,k,v){
+        if(k==='globalAlpha'&&unreadableAlpha)assert(Number.isFinite(v),'Canvas opacity must stay finite');
         o[k]=k==='font'&&typeof v!=='string'
           ? (typeof v==='number'?v+'px sans-serif':'bold '+v.size+'px sans-serif') : v;
         return true;
       },
       get(o,k){
+        if(k==='globalAlpha'&&unreadableAlpha)return undefined;
         if(k==='measureText'&&nativeMetrics)return text=>{
           const m=measureText(text);
           return {...m,actualBoundingBoxAscent:0,actualBoundingBoxDescent:parseFloat(o.font.replace(/^bold /,''))*.72};
@@ -648,6 +650,10 @@ async function main() {
     assert(capsules.every(op=>!op.weekMask),'Weekday titles use the horizontal focus projection');
     const nextTitle=capsules.find(op=>op.title==='SEG 14');
     const splitAt=Math.floor(nextTitle.rect.x+nextTitle.rect.width/2);
+    const nativeAlpha=paintLabels([{...nextTitle,focusLeft:-10,focusRight:-5}],true,1,true).ctx;
+    assert(nativeAlpha.getImageData(Math.floor(nextTitle.rect.x),Math.floor(nextTitle.rect.y),
+      Math.ceil(nextTitle.rect.width),Math.ceil(nextTitle.rect.height)).data.some((v,i)=>i%4===3&&v>=160),
+      'Unfocused weekdays remain legible when native opacity cannot be read');
     const titleOpacity=(left,right)=>paintLabels([{...nextTitle,focusLeft:left,focusRight:right}],true).ctx;
     const fullTitle=titleOpacity(0,1092),dimTitle=titleOpacity(-10,-5),splitTitle=titleOpacity(0,splitAt);
     const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined}],true).ctx;
