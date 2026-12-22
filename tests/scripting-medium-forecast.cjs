@@ -25,6 +25,7 @@ function assertTimelineOutline(model, timeline) {
   assert(Math.abs(weekRule.rect.y+weekRule.rect.height-graphBottom)<1e-7,'The thin rule ends at the weekly graph bottom');
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
   assert(Math.abs(upperBottom-graphBottom-5)<1e-7,'The weekly lens extends equally above and below the graph');
+  assert(!lens(model).weekEdgeFade,'The weekly frame must not be clipped to the graph fade');
   assert(Math.abs(timeline.rect.y-upperBottom-6)<1e-7,'The timeline leaves a visible gap after the weekly lens');
   const timelineContent=layers.filter(op=>op===timeline||op.type==='mediumTimelineRain'||
     op.type==='translucentChart'||op.role==='birthday-chart'||op.ink?.markerColor||
@@ -682,6 +683,15 @@ async function main() {
       }
     }
     assert(focusedPixels>0&&dimmedPixels>0,'The advancing frame can highlight part of a weekday title');
+    const frameSegment=d.segments(model.image).find(part=>part.ops?.includes(glass));
+    assert(frameSegment&&!frameSegment.edgeFade,'The weekly lens stays on a canvas outside the graph mask');
+    const frameInk=paint({...model.image,outerClip:undefined,ops:[glass]}).getContext('2d');
+    const frameX=Math.floor(glass.rect.x+glass.rect.width/2);
+    const frameTop=Math.ceil(glass.rect.y),frameBottom=Math.floor(glass.rect.y+glass.rect.height)-1;
+    assert(frameTop<weekly.rect.y&&frameBottom>weekly.rect.y+weekly.rect.height);
+    assert(frameInk.getImageData(frameX,frameTop,1,1).data[3]>0&&
+      frameInk.getImageData(frameX,frameBottom,1,1).data[3]>0,
+      'Both horizontal frame edges remain visible beyond the weekly graph');
     const fade=weekly.weekEdgeFade;
     assert.deepEqual(fade,weekly.rect);
     const fadeCanvas=canvas.createCanvas(1092,510),fadeCtx=fadeCanvas.getContext('2d');

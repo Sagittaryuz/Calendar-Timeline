@@ -1,3 +1,7 @@
+## Scripting 0.3.288 — contorno da moldura semanal
+
+A moldura semanal é desenhada fora da máscara do gráfico e mantém o contorno completo acima e abaixo dele.
+
 ## Scripting 0.3.287 — fade apenas no gráfico
 
 A transparência das extremidades fica restrita ao gráfico semanal e cresce até ficar sólida no centro. Os nomes e as datas usam uma base legível, com o destaque da moldura sobreposto.
