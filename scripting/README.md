@@ -1,3 +1,7 @@
+## Scripting 0.3.294 — espaçamentos entre as molduras
+
+A distância entre as molduras acompanha a folga entre a cápsula do dia e a moldura semanal.
+
 ## Scripting 0.3.293 — ampliação centralizada
 
 A lente amplia o gráfico a partir do centro até coincidir com os limites superior e inferior da moldura.

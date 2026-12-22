@@ -29,7 +29,10 @@ function assertTimelineOutline(model, timeline) {
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
   assert(Math.abs(upperBottom-graphBottom-5)<1e-7,'The weekly lens extends equally above and below the graph');
   assert(!lens(model).weekEdgeFade,'The weekly frame must not be clipped to the graph fade');
-  assert(Math.abs(timeline.rect.y-upperBottom-6)<1e-7,'The timeline leaves a visible gap after the weekly lens');
+  const capsule=ops.find(op=>op.type==='weekdayCapsule');
+  const upperGap=upper.y-(capsule.rect.y+capsule.rect.height);
+  assert(Math.abs(outline.rect.y-upperBottom-upperGap)<1e-7,
+    'The two frame gaps match the distance beneath the weekday capsule');
   const timelineContent=layers.filter(op=>op===timeline||op.type==='mediumTimelineRain'||
     op.type==='translucentChart'||op.role==='birthday-chart'||op.ink?.markerColor||
     /^\+\d+ [ELA]\.$/.test(op.text??''));
@@ -271,7 +274,11 @@ async function main() {
     assert(Math.abs(weekAfter.rect.height-(weekBefore.rect.height-3))<1e-8,'The weekly chart shrinks by 3 canvas pixels');
     assert.equal(lens(model).rect.y,lens(previous).rect.y,'The moving lens keeps its upper edge');
     assert(Math.abs(lens(model).rect.height-(lens(previous).rect.height-3))<1e-8,'The moving lens shrinks with the chart');
-    assert(Math.abs(lowerAfter.rect.y-(lowerBefore.rect.y-3))<1e-8,'The timeline expands upward by 3 canvas pixels');
+    const capsuleAfter=afterOps.find(op=>op.type==='weekdayCapsule');
+    const capsuleGap=lens(model).rect.y-(capsuleAfter.rect.y+capsuleAfter.rect.height);
+    assert(Math.abs(lowerAfter.rect.y-lens(model).rect.y-lens(model).rect.height-capsuleGap)<1e-8,
+      'The timeline frame starts one capsule gap below the weekly lens');
+    assert(lowerAfter.rect.y<lowerBefore.rect.y-3,'The timeline expands upward to match the capsule gap');
     assert(Math.abs(lowerAfter.rect.y+lowerAfter.rect.height-lowerBefore.rect.y-lowerBefore.rect.height)<1e-8,
       'The timeline keeps its lower edge');
     assert(model.touchSplit.charts.some((rect,i)=>rect.height>previous.touchSplit.charts[i]?.height),
