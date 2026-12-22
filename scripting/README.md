@@ -1,3 +1,7 @@
+## Scripting 0.3.277 — encontro das molduras
+
+A moldura dos quadros avança 2,5 px do canvas para baixo, mantendo a posição superior. O topo da timeline começa nesse novo limite, com a base do painel e a régua na altura anterior.
+
 ## Scripting 0.3.276 — temperaturas junto aos pontos da curva
 
 Os rótulos da máxima e da mínima ficam perto dos seus pontos nos quadros e na timeline. O desenho prioriza pequenos ajustes para evitar sobreposições e mantém os pontos sem linhas de ligação.

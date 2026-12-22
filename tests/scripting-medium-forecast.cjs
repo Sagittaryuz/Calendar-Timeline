@@ -15,6 +15,12 @@ function assertTimelineOutline(model, timeline) {
   const {ops}=model.image;
   const layers=flatten(model.image);
   const outline=layers.find(op=>op.type==='timelineGlass');
+  const weekly=layers.find(op=>op.type==='mediumWeather'&&op.weekly);
+  const upper=lens(model).rect, upperBottom=upper.y+upper.height;
+  const graphBottom=weekly.rect.y+weekly.rect.height;
+  assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
+  assert(Math.abs(upperBottom-graphBottom-2.5)<1e-7,'Only the weekly lens extends 2.5 px below the graph');
+  assert(Math.abs(timeline.rect.y-upperBottom)<1e-7,'The timeline starts exactly at the new weekly lens bottom');
   const timelineContent=layers.filter(op=>op===timeline||op.type==='mediumTimelineRain'||
     op.type==='translucentChart'||op.role==='birthday-chart'||op.ink?.markerColor||
     /^\+\d+ [ELA]\.$/.test(op.text??''));
@@ -542,7 +548,6 @@ async function main() {
       const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;
       assert(pixels.every(channel=>channel===0),'The weather panel does not draw horizontal guides');
     }
-    assert(Math.abs(timeline.rect.y-bottom)<1e-7,'Timeline rain starts at the bottom of the weekly solar background');
     assert.equal(dividers.centers.length,6);
     assert.equal(dividers.rect.y,weekly.rect.y,'Day dividers start at the weekly rain baseline');
     assert(weekly.bars.length>0&&weekly.bars.every(({y})=>y===dividers.rect.y));
@@ -570,8 +575,6 @@ async function main() {
     assert(midnightRule&&midnightRule.rect.width>dividers.width);
     assert(Math.abs(midnightRule.rect.x+midnightRule.rect.width/2+model.hourLegend.x-midnight)<1e-7);
     assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
-    assert.equal(glass.rect.y,weekly.rect.y-5);
-    assert(Math.abs(lens(model).rect.y+lens(model).rect.height-bottom)<1e-7);
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));
     for(const nativeMode of [false,true]){
       const {texts,ctx}=paintLabels(capsules,nativeMode);

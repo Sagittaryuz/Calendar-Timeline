@@ -207,6 +207,7 @@ const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
+const MEDIUM_WEEK_LENS_BOTTOM_EXTENSION = 2.5;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
@@ -4719,7 +4720,7 @@ function drawTitleWindow(ctx, backdrop) {
     lowerTop - (window.y + window.height) - point));
   const week = mediumForecastLayout ? mediumWeekVerticalBounds(titleDayCardRect(0)) : null;
   const y = week ? week.lensTop : window.y-expand;
-  const height = week ? week.bottom-y : window.height + 2 * expand;
+  const height = week ? week.lensBottom-y : window.height + 2 * expand;
   const end=x+width, right=Math.min(end,clipRight);
   if(right-x<.25 || height<=0)return;
   // Match the lower frame's continuous contour. In the shorter weekly
@@ -4824,7 +4825,8 @@ function mediumWeekVerticalBounds(firstCard) {
   const capsuleTop = firstCard.y - 5;
   const graphTop = firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
   const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
-  return {capsuleTop,graphTop,lensTop:graphTop-5,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
+  const lensBottom = bottom + MEDIUM_WEEK_LENS_BOTTOM_EXTENSION;
+  return {capsuleTop,graphTop,lensTop:graphTop-5,lensBottom,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
 }
 
 function mediumWeekendContour() {
@@ -4852,7 +4854,7 @@ function mediumWeekendContour() {
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
-    ? mediumWeekVerticalBounds(firstCard).bottom
+    ? mediumWeekVerticalBounds(firstCard).lensBottom
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();
@@ -4888,7 +4890,7 @@ function mediumTimelineOutline() {
   const week=mediumWeekVerticalBounds(titleDayCardRect(0));
   const lensWidth=titleWindowGeometry()?.width??right-left;
   // Use the weekly lens's nominal corners before trimming at the end of the week.
-  const reference=fitGlassCorners(timelineGlassReferenceCorners(),lensWidth,week.bottom-week.lensTop,.30);
+  const reference=fitGlassCorners(timelineGlassReferenceCorners(),lensWidth,week.lensBottom-week.lensTop,.30);
   const corners=fitGlassCorners(reference,right-left,end-start);
   const path=glassFramePath(left,start,right,end,corners);
   return {
