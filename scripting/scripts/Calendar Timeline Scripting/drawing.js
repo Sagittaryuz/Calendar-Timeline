@@ -515,7 +515,8 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
   ctx.restore();
 }
 
-const thermalColors=[[0,[255,197,54]],[20,[255,180,34]],[25,[255,151,17]],
+const thermalColors=[[-20,[24,75,170]],[0,[43,135,239]],[13,[137,215,255]],[13.999999,[137,215,255]],
+  [14,[255,197,54]],[20,[255,180,34]],[25,[255,151,17]],
   [28,[255,115,25]],[30,[255,83,41]],[33,[244,58,123]],[40,[223,50,151]]];
 function thermalColor(value){
   const v=Math.max(thermalColors[0][0],Math.min(thermalColors.at(-1)[0],value));
@@ -614,7 +615,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     else groups.push([part]);
   }
   ctx.save();
-  ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=1.5;
+  ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.2;
   for(const group of groups){
     const first=group[0],last=group.at(-1);
     ctx.beginPath();ctx.moveTo(first.left,first.base);
@@ -629,7 +630,8 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     }
     ctx.closePath();
     const alpha=group.reduce((sum,part)=>sum+part.alpha,0)/group.length;
-    ctx.strokeStyle=tint('rgba(255,255,255,'+Math.min(1,.42+alpha*.8)+')');
+    ctx.fillStyle=tint('rgba(255,255,255,0.82)');ctx.fill();
+    ctx.strokeStyle=tint('rgba(255,255,255,'+Math.min(1,.60+alpha*.6)+')');
     ctx.stroke();
   }
   ctx.restore();
@@ -686,8 +688,9 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
-  for(const {x,y,value,maximum,left,right} of lineMarks){
-    const color=tint(maximum?'#FFFFFF':'#ACACAC');
+  for(const {x,y,value,temperature,left,right} of lineMarks){
+    const numeric=Number.isFinite(temperature)?temperature:parseFloat(value);
+    const color=tint(thermalColor(numeric));
     const width=ctx.measureText(value).width+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));

@@ -5172,7 +5172,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
     const maximum = points.reduce((a,b)=>a.temperature>=b.temperature?a:b);
     const extremes = minimum.temperature===maximum.temperature ? [maximum] : [minimum,maximum];
     return extremes.map(sample=>({x:xAt(sample.timestamp),y:yAt(sample.temperature),
-      value:Math.round(sample.temperature)+'°',maximum:sample===maximum,left,right}));
+      value:Math.round(sample.temperature)+'°',temperature:sample.temperature,maximum:sample===maximum,left,right}));
   };
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])

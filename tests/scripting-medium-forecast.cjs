@@ -577,14 +577,20 @@ async function main() {
       assert(Math.abs((moved.left+moved.right)/2-peak.x)<=22,'A crowded peak keeps its label close');
       assert.equal(movedLabels.pathStrokes,0,'Temperature markers never draw connectors');
       assert.equal(moved.opacity,1,'A dimmed background leaves the label fully opaque');
-      assert.equal(moved.color.toUpperCase(),'#FFFFFF');
+      assert.equal(moved.color.toUpperCase(),'RGB(255,83,41)');
     }
     const birthdays=ops.filter(op=>op.role==='birthday-chart');
     assert.equal(birthdays.length,2);
     const {texts:paintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
-    assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['#ACACAC','#FFFFFF'],
-      'Minimum and maximum labels use the reference colors');
+    assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['RGB(255,174,31)','RGB(255,83,41)'],
+      'Minimum and maximum labels follow their curve colors');
+    const coldMarks=[0,8,13,13.9,14].map((temperature,i)=>({x:200+i*90,y:200,
+      value:temperature+'°',temperature,maximum:true,left:0,right:1092}));
+    const coldInk=paintLabels([{...labelOp,lineMarks:coldMarks,obstacles:[]}]).texts;
+    assert.deepEqual(coldInk.map(mark=>mark.color.toUpperCase()),
+      ['RGB(43,135,239)','RGB(101,184,249)','RGB(137,215,255)','RGB(137,215,255)','RGB(255,197,54)'],
+      'Cold readings use blue tones that deepen as temperature drops');
     for (const nativeMode of [false,true]) {
       assertThermalLabelSide(weekly.lineMarks,paintLabels([weekly],nativeMode).texts);
       assertThermalLabelSide(timeline.lineMarks,paintLabels([labelOp],nativeMode).texts);
