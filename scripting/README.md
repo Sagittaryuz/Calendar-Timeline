@@ -1,3 +1,7 @@
+## Scripting 0.3.274 — feriados com destaque no nome
+
+O amarelo do feriado fica no nome do dia. Os quadros e a timeline usam o fundo normal de cada dia, com as cores habituais de sábado e domingo.
+
 ## Scripting 0.3.273 — alcance vertical do fundo solar
 
 O fundo solar parte do topo dos dois painéis. A intensidade prevista controla quanto do brilho chega à base, de um tom difuso em horas fracas a um âmbar mais presente sob sol forte. Na timeline o fundo termina na borda inferior da segunda moldura.

@@ -4527,15 +4527,14 @@ function restoreWidgetBackgroundSpan(ctx, x, y, width) {
 }
 
 function timelineBackgroundColorForDate(date, holidayDates = loadResult.holidayDates) {
-  if (holidayDates?.has(dateKey(date))) return SETTINGS.holidayTimelineBackgroundColor;
+  if (!mediumForecastLayout && holidayDates?.has(dateKey(date))) return SETTINGS.holidayTimelineBackgroundColor;
   if (date.getDay() === 6) return SETTINGS.saturdayTimelineBackgroundColor;
   if (date.getDay() === 0) return SETTINGS.sundayTimelineBackgroundColor;
   if (dateKey(date) === dateKey(now)) return SETTINGS.timelineBackgroundColor;
   return SETTINGS.nonTodayTimelineOverlayColor;
 }
 
-function calendarDayBandTint(day, holidayDates) {
-  if(mediumForecastLayout && holidayDates.has(dateKey(day))) return new Color(HOLIDAY_COLOR,0.14);
+function weekendBandTint(day) {
   const weekday=day.getDay();
   if(weekday===0)return new Color(SUNDAY_COLOR,0.09);
   if(weekday===6)return mediumForecastLayout
@@ -4555,7 +4554,7 @@ function drawCalendarDayBands(ctx) {
   // Keep fractional midnight boundaries out of the solar bitmap's pixel rounding.
   ctx.flushRects?.();
   for (let day = startOfDay(windowStart); day < windowEnd; day = addDays(day, 1)) {
-    const tint=calendarDayBandTint(day,loadResult.holidayDates);
+    const tint=weekendBandTint(day);
     if(!tint)continue;
     const end=addDays(day,1);
     const left=frame&&day<=windowStart?frame.left:CANVAS.plotLeft+Math.max(0,timeToX(day));
@@ -4956,7 +4955,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const firstWeeklyOp=ctx.ops.length;
   const weekendContour=mediumWeekendContour();
   for(let index=0;index<count;index++){
-    const tint=calendarDayBandTint(new Date(days[index]),holidayDates);
+    const tint=weekendBandTint(new Date(days[index]));
     if(!tint)continue;
     const left=xAt(days[index]),right=xAt(days[index+1]);
     ctx.op('weekendBand',{rect:new Rect(left,graphTop,right-left,bottom-graphTop),path:weekendContour,color:tint});

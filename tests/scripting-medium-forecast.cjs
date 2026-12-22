@@ -270,12 +270,10 @@ async function main() {
     const {x,y,width:labelWidth}=holidayLabels[0].rect;
     assert.deepEqual([...holidayInk.getImageData(Math.floor(x+labelWidth/2),Math.floor(y+4),1,1).data],
       [218,52,69,255],'A holiday changes the lettering without changing today’s capsule');
-    const holidayBands=holidayOps.filter(op=>op.type==='weekendBand'&&op.color.hex==='FFDA55');
-    assert.equal(holidayBands.length,3,'Two holiday tiles and today’s visible timeline use the same tint');
-    const lowerHoliday=holidayBands.at(-1).rect;
-    const holidayFrame=holidayOps.find(op=>op.type==='timelineGlass');
-    assert(Math.abs(lowerHoliday.x+lowerHoliday.width-midnightAt(holiday))<1e-7);
-    assert.equal(lowerHoliday.y+lowerHoliday.height,holidayFrame.frameBand.bottom);
+    assert.deepEqual(holidayOps.filter(op=>op.type==='weekendBand'),
+      model.image.ops.filter(op=>op.type==='weekendBand'),
+      'A holiday keeps the regular day background and the normal weekend bands');
+    assert.equal(holiday.timelineBackground,model.timelineBackground);
     if(out&&width===364){
       const completedExamples=[[16,9,1],[17,16,5],[18,8,12]].flatMap(([day,hour,count])=>
         Array.from({length:count},(_,index)=>event('preview-complete-'+day+'-'+index,'Concluído',
