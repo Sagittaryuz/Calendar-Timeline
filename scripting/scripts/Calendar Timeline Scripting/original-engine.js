@@ -4981,7 +4981,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   drawTitleWindow(ctx, backdrop);
   const ruleHeight=scaleVertical(1.25);
   ctx.setFillColor(new Color("#FFFFFF",.46));
-  ctx.op('fillRect',{rect:new Rect(graph.rect.x,bottom-ruleHeight,graph.rect.width,ruleHeight),weekEdgeFade:graph.rect});
+  ctx.op('fillRect',{rect:new Rect(graph.rect.x,bottom-ruleHeight,graph.rect.width,ruleHeight)});
   ctx.op('mediumWeekDividers',{
     rect:graph.rect,
     centers:days.slice(1,-1).map(xAt),width:1.15,focusWidth:4.3,
@@ -5019,7 +5019,6 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     }
     if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'||op.type==='weekendBand'){
       op.weekMask=frame?.path??[];
-      op.weekEdgeFade=graph.rect;
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
     }
   }

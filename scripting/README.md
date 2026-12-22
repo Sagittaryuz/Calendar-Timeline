@@ -1,3 +1,7 @@
+## Scripting 0.3.291 — ampliação na lente semanal
+
+A lente amplia os elementos meteorológicos e da agenda no trecho enquadrado. Os quadros recuperam a intensidade de suas cores, sem fade lateral.
+
 ## Scripting 0.3.290 — redistribuição vertical
 
 Os quadros semanais e sua moldura ficam 3 px mais baixos em altura, e a timeline cresce 3 px para cima. As medidas usam o canvas de referência.

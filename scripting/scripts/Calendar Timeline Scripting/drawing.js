@@ -334,20 +334,25 @@ function grayscale(css){
 }
 
 const originalColor=color=>color;
-const mutedColor=color=>new Color(color,.60).css();
+
 
 function replayMaskedWeek(ctx,op,width,height){
   // The clockwise lens and the counterclockwise canvas form complementary clips.
-  for(const tint of [mutedColor,originalColor]){
-    if(tint===originalColor&&!op.weekMask.length)continue;
+  for(const focused of [false,true]){
+    const tint=originalColor;
+    if(focused&&!op.weekMask.length)continue;
     ctx.save();
     ctx.beginPath();
-    if(tint===mutedColor){
+    if(!focused){
       ctx.moveTo(0,0);ctx.lineTo(0,height);ctx.lineTo(width,height);ctx.lineTo(width,0);ctx.closePath();
     }
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
-    if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
+    if(focused&&op.type==='mediumWeather'&&op.lensRect){
+      const r=op.lensRect,cx=r.x+r.width/2,cy=r.y+r.height/2;
+      ctx.translate(cx,cy);ctx.scale(1.12,1.12);ctx.translate(-cx,-cy);
+    }
+    if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
     else if(op.type==='weekendBand'){
       ctx.save();ctx.beginPath();
@@ -356,7 +361,6 @@ function replayMaskedWeek(ctx,op,width,height){
       ctx.fillRect(op.rect.x,op.rect.y,op.rect.width,op.rect.height);ctx.restore();
     }
     else if(op.type==='mediumWeekDividers'){
-      const focused=tint===originalColor;
       const lineWidth=focused?op.focusWidth:op.width;
       ctx.fillStyle=tint(op.color.css());
       for(const x of op.centers)ctx.fillRect(x-lineWidth/2,op.rect.y,lineWidth,op.rect.height);
@@ -380,18 +384,14 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     }
   }
   const dateColor=filled?'#FFFFFF':'#E4E9F0';
-  const dimColor=color=>{
-    const hex=new Color(color).hex;
-    return '#'+[0,2,4].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*.78).toString(16).padStart(2,'0')).join('');
-  };
   const colorFor=(focused)=>{
-    const date=focused||filled?dateColor:dimColor(dateColor);
+    const date=dateColor;
     if(!weekdayColor)return date;
     const day=title.slice(0,title.indexOf(' '));
     const split=x+(width-titleWidth)/2+(ctx.measureText(day).width+ctx.measureText(' ').width/2);
     const gradient=ctx.createLinearGradient?.(split-.5,0,split+.5,0);
     if(!gradient)return date;
-    gradient.addColorStop(0,focused?weekdayColor:dimColor(weekdayColor));
+    gradient.addColorStop(0,weekdayColor);
     gradient.addColorStop(1,date);
     return gradient;
   };

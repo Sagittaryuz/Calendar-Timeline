@@ -23,7 +23,7 @@ function assertTimelineOutline(model, timeline) {
   const weekRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.46);
   assert.equal(weekRule.rect.x,weekly.rect.x);
   assert.equal(weekRule.rect.width,weekly.rect.width);
-  assert.deepEqual(weekRule.weekEdgeFade,weekly.rect,'The bottom line uses the weekly graph edge mask');
+  assert(!weekRule.weekEdgeFade,'The weekly baseline remains visible to both edges');
   assert(weekRule.rect.height>0&&weekRule.rect.height<1.5);
   assert(Math.abs(weekRule.rect.y+weekRule.rect.height-graphBottom)<1e-7,'The thin rule ends at the weekly graph bottom');
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
@@ -722,19 +722,9 @@ async function main() {
     const lineAlpha=x=>ruleInk.getImageData(Math.floor(x),lineY,1,1).data[3];
     const lineLeft=lineAlpha(rule.rect.x+1),lineMiddle=lineAlpha(rule.rect.x+rule.rect.width/2);
     const lineRight=lineAlpha(rule.rect.x+rule.rect.width-2);
-    assert(lineLeft<lineMiddle&&lineRight<lineMiddle&&lineMiddle>0,
-      'The bottom line fades at both sides and stays visible in the center');
-    const fade=weekly.weekEdgeFade;
-    assert.deepEqual(fade,weekly.rect);
-    const fadeCanvas=canvas.createCanvas(1092,510),fadeCtx=fadeCanvas.getContext('2d');
-    d.drawWeeklyEdgeMask(fadeCtx,fade);
-    const fadeY=Math.floor(fade.y+fade.height/2);
-    const alphaAt=x=>fadeCtx.getImageData(Math.floor(x),fadeY,1,1).data[3];
-    const left=alphaAt(fade.x+1),leftMiddle=alphaAt(fade.x+fade.width*.03);
-    const center=alphaAt(fade.x+fade.width/2);
-    const rightMiddle=alphaAt(fade.x+fade.width*.97),right=alphaAt(fade.x+fade.width-2);
-    assert(left<leftMiddle&&leftMiddle<center&&center===255&&right<rightMiddle&&rightMiddle<center,
-      'Both chart edges gradually become transparent while the center remains solid');
+    assert(Math.abs(lineLeft-lineMiddle)<=1&&Math.abs(lineRight-lineMiddle)<=1&&lineMiddle>0,
+      'The weekly baseline stays fully visible at both sides');
+    assert(!weekly.weekEdgeFade,'The weekly graph has no side fade');
     assert(capsules.every(op=>!op.weekEdgeFade),'Weekday titles do not receive the side fade');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     const firstBand=model.image.ops.findIndex(op=>op.type==='weekendBand');
@@ -870,8 +860,11 @@ async function main() {
         reminders:[],allDayEvents:[],birthdays:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
-    assert(grayPixel[3]>=145&&grayPixel[3]<=160&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible with a softer emphasis');
-    assert.deepEqual([...split.getImageData(splitX+8,splitY,1,1).data],[255,51,68,255]);
+    assert(grayPixel[3]===255&&grayPixel[0]>grayPixel[1], 'Outside the lens event colors stay opaque');
+    const inLens=split.getImageData(Math.max(0,splitX),Math.floor(weekly.rect.y),
+      Math.ceil(frame.rect.width),Math.ceil(weekly.rect.height)).data;
+    assert(inLens.some((v,i)=>i%4===0&&v===255&&inLens[i+1]===51&&inLens[i+2]===68&&inLens[i+3]===255),
+      'Event colors remain opaque inside the magnifying lens');
     const unmasked=paintLabels([weekly]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
     assert.deepEqual(upperColor,[141,223,255,255]);
@@ -896,7 +889,7 @@ async function main() {
     for(let i=0;i<bent.length;i+=4){
       if(bent[i]===straight[i]&&bent[i+1]===straight[i+1]&&bent[i+2]===straight[i+2]&&bent[i+3]===straight[i+3])continue;
       const x=i/4%bitmap.width,y=Math.floor(i/4/bitmap.width);
-      assert(x>=frame.rect.x-1&&x<=frame.rect.x+frame.rect.width+1&&y>=weekly.rect.y-3&&y<=bottom+1);
+      assert(x>=frame.rect.x-1&&x<=frame.rect.x+frame.rect.width+1&&y>=frame.rect.y-1&&y<=frame.rect.y+frame.rect.height+1);
       changed++;
     }
     assert(changed>10,'Refraction changes the weather inside the lens');
