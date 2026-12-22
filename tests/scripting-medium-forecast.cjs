@@ -184,10 +184,12 @@ async function main() {
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
   const timelineLabels = ops=>ops.find(op=>op.type==='mediumTimelineTemperatures');
-  function paintLabels(ops,nativeMetrics=false,initialOpacity=1,unreadableAlpha=false) {
+  function paintLabels(ops,nativeMetrics=false,initialOpacity=1,unreadableAlpha=false,keepWeekMask=false) {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
     ctx.globalAlpha=initialOpacity;
-    const texts=[],shadows=[];
+    const texts=[],shadows=[],scales=[];
+    const scale=ctx.scale.bind(ctx);
+    ctx.scale=(x,y)=>{scales.push([x,y]);scale(x,y);};
     let pathStrokes=0;
     const stroke=ctx.stroke.bind(ctx);
     ctx.stroke=(...args)=>{pathStrokes++;stroke(...args);};
@@ -220,8 +222,8 @@ async function main() {
         return typeof o[k]==='function'?o[k].bind(o):o[k];
       },
     });
-    d.replay(bridge,ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
-    return {texts,ctx,shadows,pathStrokes};
+    d.replay(bridge,keepWeekMask?ops:ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
+    return {texts,ctx,shadows,pathStrokes,scales};
   }
   function assertThermalLabelSide(marks,texts) {
     const labels=texts.filter(({text})=>text.endsWith('°'));
@@ -438,6 +440,21 @@ async function main() {
       assert(graph.cloudBands.length>0);
       assert(graph.cloudBands.every(band=>band.y===graph.rect.y&&band.height>0&&band.height<9));
     }
+    const focusedFrame=lens(model).rect;
+    const zoom=(focusedFrame.height-2)/weekly.rect.height;
+    const {scales}=paintLabels([weekly],false,1,false,true);
+    const actualZoom=scales.find(([x])=>x>1.001)?.[0];
+    assert(Math.abs(actualZoom-zoom)<1e-9,'The lens zoom is derived from the available height');
+    assert(Math.abs(focusedFrame.y+1+weekly.rect.height*zoom-(focusedFrame.y+focusedFrame.height-1))<1e-7,
+      'The zoomed graph fits inside both lens edges with a one-pixel inset');
+    const cloudOnly={...weekly,bars:[],curve:[],agenda:null,lineMarks:[],
+      cloudBands:[{left:focusedFrame.x,right:focusedFrame.x+focusedFrame.width,
+        y:weekly.rect.y,height:5,alpha:.7}]};
+    const focusedCloud=paint({size:model.image.size,ops:[cloudOnly]}).getContext('2d');
+    const cloudX=Math.floor(focusedFrame.x+focusedFrame.width/2);
+    const cloudY=Math.ceil(focusedFrame.y)+2;
+    assert(focusedCloud.getImageData(cloudX,cloudY,1,1).data[3]>100,
+      'A forecast cloud remains visible beneath the top of the magnifying lens');
     const clouds=ops.find(op=>op.type==='mediumTimelineClouds');
     const cloudFrame=ops.find(op=>op.type==='timelineGlass');
     const weatherContainer=model.image.ops.find(op=>op.image?.ops?.includes(timeline));

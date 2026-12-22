@@ -349,8 +349,9 @@ function replayMaskedWeek(ctx,op,width,height){
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
     if(focused&&op.type==='mediumWeather'&&op.lensRect){
-      const r=op.lensRect,cx=r.x+r.width/2,cy=r.y+r.height/2;
-      ctx.translate(cx,cy);ctx.scale(1.12,1.12);ctx.translate(-cx,-cy);
+      const r=op.lensRect,cx=r.x+r.width/2;
+      const zoom=Math.max(1,(r.height-2)/op.rect.height);
+      ctx.translate(cx,r.y+1);ctx.scale(zoom,zoom);ctx.translate(-cx,-op.rect.y);
     }
     if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
@@ -529,7 +530,7 @@ function lensBend({lensRect:r,weekMask}){
   const points=weekMask.filter(([m])=>m==='moveTo'||m==='lineTo');
   return (x,y)=>{
     if(x<r.x||x>r.x+r.width||y<r.y||y>r.y+r.height)return {x,y};
-    let best=13,dx=0,dy=0;
+    let best=16,dx=0,dy=0;
     for(let i=0;i<points.length;i++){
       const [,ax,ay]=points[i],[,bx,by]=points[(i+1)%points.length];
       const u=bx-ax,v=by-ay;
@@ -537,7 +538,7 @@ function lensBend({lensRect:r,weekMask}){
       const sx=ax+t*u-x,sy=ay+t*v-y,d=Math.hypot(sx,sy);
       if(d<best){best=d;dx=sx;dy=sy;}
     }
-    const scale=best>0?3.7*Math.sin(Math.PI*best/13)*(1-best/13)/best:0;
+    const scale=best>0?4.5*Math.sin(Math.PI*best/16)*(1-best/16)/best:0;
     return {x:x+dx*scale,y:y+dy*scale};
   };
 }

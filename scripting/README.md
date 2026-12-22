@@ -1,3 +1,7 @@
+## Scripting 0.3.292 — lente ajustada à altura dos quadros
+
+A ampliação é calculada pela altura da moldura, com espaço interno para as nuvens. A distorção nas bordas da lente ficou mais perceptível.
+
 ## Scripting 0.3.291 — ampliação na lente semanal
 
 A lente amplia os elementos meteorológicos e da agenda no trecho enquadrado. Os quadros recuperam a intensidade de suas cores, sem fade lateral.
