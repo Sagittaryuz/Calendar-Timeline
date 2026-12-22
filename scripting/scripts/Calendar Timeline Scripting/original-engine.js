@@ -4039,7 +4039,7 @@ async function renderWidget(items, loadError) {
   lower.drawImageInRect(timeline.base, timelineRect);
   lower.drawImageInRect(timeline.foreground, timelineRect);
   if (weather?.bars.length) {
-    const bars=timelineOutline ? weather.bars.map(bar=>({...bar,y:timelineOutline.rect.y})) : weather.bars;
+    const bars=weather.bars;
     lower.op('mediumTimelineRain',{rect:weather.rect,bars,clip:timelineOutline?.path});
   }
   if (lowerClip) contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
@@ -5141,9 +5141,10 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const low = sharedScale?.low ?? (values.length ? Math.min(...values) : 0);
   const high = sharedScale?.high ?? (values.length ? Math.max(...values) : 0);
   // Reserve distinct lanes for the solar strip, cloud outline and peak label.
+  const solarInset=scaleVertical(weekly?2:7);
   const cloudHeight=scaleVertical(weekly?5:7);
   const peakLabelHeight=(weekly?MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE:22)+1;
-  const curveTop=top+10+cloudHeight*.6+2+peakLabelHeight+7;
+  const curveTop=top+solarInset+10+cloudHeight*.6+2+peakLabelHeight+7;
   const curveBottom=bottom-scaleVertical(weekly?4:8);
   const yAt = value=>{
     // Longer timelines may extend past the week. Keep those values within
@@ -5165,7 +5166,12 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const bars = [];
   const daylight = [];
   const hours = hourlyWeather?.hours ?? [];
-  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,top,cloudHeight);
+  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,top+solarInset,cloudHeight);
+  // Keep forecast rain even when cloud data is absent or inconsistent.
+  const rainOrigin=x=>{
+    const cloud=cloudBands.find(band=>band.left<=x&&x<band.right);
+    return top+solarInset+10+Math.max(1,(cloud?.height??cloudHeight)*.6)+1.1;
+  };
   const marksForRange = (points,left,right)=>{
     if (!points.length) return [];
     const minimum = points.reduce((a,b)=>a.temperature<=b.temperature?a:b);
@@ -5188,7 +5194,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       const rise=local(sunrise), set=local(sunset);
       const left=Math.max(from,start,rise), right=Math.min(to,end,set);
       if (left<right) daylight.push({left:xAt(left),right:xAt(right),dawn:xAt(rise),dusk:xAt(set),
-        top,bottom,solar:mediumSolarProfile(rise,set,hours)});
+        top,bottom,solarTop:top+solarInset,solar:mediumSolarProfile(rise,set,hours)});
     }
     const seen = new Set();
     for (const record of hours) {
@@ -5211,7 +5217,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
         seen.add(time);
         const x=xAt(left), slotWidth=xAt(right)-x;
         const inset=Math.min(1,slotWidth*.24);
-        bars.push({x:x+inset,width:slotWidth-2*inset,y:top,height,color});
+        bars.push({x:x+inset,width:slotWidth-2*inset,y:rainOrigin(x+slotWidth/2),height,color});
         continue;
       }
       // All six marks describe the same hourly forecast.
@@ -5220,7 +5226,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       for (let tick=start+Math.ceil((left-start)/step)*step; tick<right; tick+=step) {
         if (seen.has(tick)) continue;
         seen.add(tick);
-        bars.push({x:xAt(tick)-width/2,width,y:top,height,color});
+        const x=xAt(tick);
+        bars.push({x:x-width/2,width,y:rainOrigin(x),height,color});
       }
     }
   }

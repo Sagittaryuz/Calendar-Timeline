@@ -303,6 +303,8 @@ async function main() {
       const solarModel=await run(at(17,9),readings);
       const [upper,lower]=flatten(solarModel.image).filter(op=>op.type==='mediumDaylight');
       const [clear,cloudy]=lower.bands;
+      assert(clear.solarTop-clear.top>upper.bands[4].solarTop-upper.bands[4].top,
+        'The timeline has a larger solar inset than the weekly cards');
       const peak=band=>Math.max(...band.solar.map(stop=>stop.strength));
       assert(peak(clear)>.9&&peak(cloudy)<.14,'Predicted irradiance controls both bright and muted daylight');
       for(const [index,band] of lower.bands.entries()){
@@ -317,11 +319,11 @@ async function main() {
         const x=Math.floor(band.dawn+strongest.position*(band.dusk-band.dawn));
         return ctx.getImageData(x,y,1,1).data[3];
       };
-      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.top)+6);
+      const top=(ctx,band)=>alpha(ctx,band,Math.round(band.solarTop)+6);
       const bottom=(ctx,band)=>alpha(ctx,band,Math.round(band.bottom)-1);
       const sunnyTop=top(solarInk,upper.bands[4]), cloudyTop=top(solarInk,upper.bands[5]);
-      const sunnyBar=alpha(solarInk,upper.bands[4],Math.ceil(upper.bands[4].top)+1);
-      const cloudyBar=alpha(solarInk,upper.bands[5],Math.ceil(upper.bands[5].top)+1);
+      const sunnyBar=alpha(solarInk,upper.bands[4],Math.ceil(upper.bands[4].solarTop)+1);
+      const cloudyBar=alpha(solarInk,upper.bands[5],Math.ceil(upper.bands[5].solarTop)+1);
       assert(sunnyBar>sunnyTop&&sunnyBar>cloudyBar*3,
         'The solar bar follows hourly radiation and stands above the daylight tint');
       assert(sunnyTop>45&&cloudyTop>=7,'Daylight starts with visible color at the top edge');
@@ -330,7 +332,7 @@ async function main() {
       const cloudyBottom=bottom(solarInk,upper.bands[5]);
       assert(cloudyBottom>0&&cloudyBottom<cloudyTop*.5,'Weaker sunlight reaches the bottom with a faint tint');
       const outline=solarModel.image.ops.find(op=>op.type==='timelineGlass');
-      const timelineTop=alpha(timelineInk,clear,Math.ceil(outline.rect.y)+6), timelineBottom=bottom(timelineInk,clear);
+      const timelineTop=alpha(timelineInk,clear,Math.ceil(clear.solarTop)+6), timelineBottom=bottom(timelineInk,clear);
       assert(timelineTop>45&&timelineBottom>timelineTop*.75,'Strong sunlight fills the timeline from top to bottom');
       const rim=outline.rect;
       assert(Math.abs(clear.bottom-rim.y-rim.height)<1e-7,'The solar background stops at the lower rim');
@@ -457,7 +459,7 @@ async function main() {
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
     for(const graph of [weekly,timeline]){
       assert(graph.cloudBands.length>0);
-      assert(graph.cloudBands.every(band=>band.y===graph.rect.y&&band.height>0&&band.height<9));
+      assert(graph.cloudBands.every(band=>band.y>graph.rect.y&&band.height>0&&band.height<9));
     }
     const focusedFrame=lens(model).rect;
     const zoom=focusedFrame.height/weekly.rect.height;
@@ -492,7 +494,7 @@ async function main() {
     assert.equal(clipped.getImageData(Math.floor(clipFrame.x+clipFrame.width/2),Math.floor(clipFrame.y+clipFrame.height/2),1,1).data[3],255,
       'Timeline content stays visible in the interior');
     assert.equal(clouds.clip,cloudFrame.path);
-    assert(clouds.bands.every((band,index)=>band.y===timeline.rect.y&&band.height===timeline.cloudBands[index].height),
+    assert(clouds.bands.every((band,index)=>band.y===timeline.cloudBands[index].y&&band.height===timeline.cloudBands[index].height),
       'Cloud marks share the solar origin and keep their full thickness');
     const {x:cloudLeft,y:cloudTop,width:cloudWidth}=cloudFrame.rect;
     const overcast={...clouds,bands:[{left:cloudLeft,right:cloudLeft+cloudWidth,y:cloudTop,height:7,alpha:.7}]};
@@ -531,6 +533,14 @@ async function main() {
         const grid=(x-graph.rect.x)/step;
         return Math.abs(grid-Math.round(grid))<1e-6;
       })));
+    }
+    const absentClouds=forecast.map(hour=>({...hour,cloudiness:null}));
+    const rainWithoutCloudData=flatten((await run(at(17,16),absentClouds,[])).image);
+    for(const isWeekly of [true,false]){
+      const graph=weather(rainWithoutCloudData,isWeekly);
+      assert.equal(graph.cloudBands.length,0,'Missing cloud data must not invent clouds');
+      assert(graph.bars.length>0&&graph.bars.every(bar=>bar.y>graph.rect.y),
+        'Predicted rain remains visible when cloud data is missing');
     }
     const current=ops.find(op=>op.type==='mediumCurrentTemperature');
     assert.equal(current.value,'29°');
@@ -615,7 +625,11 @@ async function main() {
     assert(rainSteps.filter(step=>Math.abs(step-1)<1e-7).length>40);
     assert(rainCenters.every(x=>Math.abs((x-midnightAt(model))/tenMinutes-Math.round((x-midnightAt(model))/tenMinutes))<1e-7));
     for(const graph of [weekly,timeline]){
-      assert(graph.bars.every(({y})=>y===graph.rect.y),'Rain bars share one baseline across all days in the panel');
+      assert(graph.bars.every(({x,y,width})=>{
+        const center=x+width/2;
+        const cloud=graph.cloudBands.find(band=>band.left<=center&&center<band.right);
+        return !cloud||y>=cloud.y+10+Math.max(1,cloud.height*.6);
+      }),'Rain starts below the forecast cloud at its hour');
     }
     assert(timeline.bars.every(bar=>bar.height>0 && bar.y>=timeline.rect.y && bar.y+bar.height<=timeline.rect.y+timeline.rect.height+1e-7));
     const allSun=ops.filter(op=>op.type==='mediumDaylight');
@@ -635,7 +649,7 @@ async function main() {
     const firstChart=ops.findIndex(op=>op.type==='translucentChart');
     const rainLayer=ops.find(op=>op.type==='mediumTimelineRain');
     assert.equal(rainLayer.clip,cloudFrame.path);
-    assert.deepEqual(rainLayer.bars,timeline.bars.map(bar=>({...bar,y:cloudFrame.rect.y})),
+    assert.deepEqual(rainLayer.bars,timeline.bars,
       'Timeline rain shares the cloud baseline and keeps its timing, height and color');
     assert(ops.indexOf(timeline)<ops.indexOf(labelOp)&&ops.indexOf(labelOp)<firstChart,
       'Temperature labels sit above their curve and behind the agenda');
@@ -678,7 +692,7 @@ async function main() {
     }
     assert.equal(dividers.centers.length,6);
     assert.equal(dividers.rect.y,weekly.rect.y,'Day dividers start at the weekly rain baseline');
-    assert(weekly.bars.length>0&&weekly.bars.every(({y})=>y===dividers.rect.y));
+    assert(weekly.bars.length>0&&weekly.bars.every(({y})=>y>dividers.rect.y));
     assert(Math.abs(dividers.rect.y+dividers.rect.height-bottom)<1e-7);
     assert(dividers.centers.every((x,index)=>Math.abs(x-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
     assert.equal(dividers.weekMask,glass.path);
@@ -790,11 +804,15 @@ async function main() {
     assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image'],
       'Only the shared background is painted before the weekly content');
     for(const graph of [weekly,timeline]){
-      const cloudBottom=Math.max(...graph.cloudBands.map(band=>band.y+10+band.height*.6+.75));
+      const sun=graph.daylight[0];
+      assert(sun.solarTop>sun.top,'The solar strip is inset from the frame');
+      assert(graph.cloudBands.every(band=>Math.abs(band.y-sun.solarTop)<1e-6),
+        'Clouds move with the solar strip');
+      const cloudBottom=Math.max(...graph.cloudBands.map(band=>band.y+10+band.height*.6+1.1));
       const maxLabelHeight=(graph.weekly?graph.temperatureLabelSize:22)+1;
       assert(graph.temperatureScale.top-7-maxLabelHeight>=cloudBottom,
         'The weekly maximum label clears the clouds and solar strip');
-      assert(graph.cloudBands.every(band=>band.y+10-band.height*.6-.75>=graph.rect.y+3),
+      assert(graph.cloudBands.every(band=>band.y+10-band.height*.6-1.1>=sun.solarTop+3),
         'Clouds stay below the solar strip');
       const maxima=graph.lineMarks.filter(mark=>mark.maximum);
       for(const mark of maxima)assert(mark.y>=graph.temperatureScale.top-1e-7,
@@ -902,7 +920,7 @@ async function main() {
     const eveningMinimum=eveningLabels.lineMarks.find(point=>!point.maximum);
     const minimumInk=eveningTemperatures.find(label=>label.text===eveningMinimum.value);
     assert(eveningMinimum.y-minimumInk.bottom<20,'The minimum stays near its point even behind a full agenda');
-    assert(weather(eveningOps,false).bars.every(({y})=>y===weather(eveningOps,false).rect.y));
+    assert(weather(eveningOps,false).bars.every(({y})=>y>weather(eveningOps,false).rect.y));
     const missing=await run(at(17,15,6),forecast.filter(hour=>hour.timestamp<+at(16,12)||hour.timestamp>+at(16,18)));
     assert(weather(flatten(missing.image),true).curve.filter(point=>point.move).length>=2);
     const noWeather=await run(at(17,15,6),[]);

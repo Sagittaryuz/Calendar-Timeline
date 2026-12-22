@@ -472,7 +472,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
     {alpha:(total,strength)=>total*(1-strength)/(1-total*strength),
       depth:t=>.24+.76*Math.pow(1-t,3)},
   ];
-  for(const {left,right,dawn,dusk,top,bottom,solar} of bands){
+  for(const {left,right,dawn,dusk,top,bottom,solarTop=top,solar} of bands){
     if(right<=left||bottom<=top)continue;
     for(const layer of layers){
       const color=strength=>tint('rgba(255,'+Math.round(205-22*strength)+','+
@@ -508,7 +508,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
         bar.addColorStop(position,tint('rgba(255,202,35,'+Math.min(1,strength*.95)+')'));
       ctx.save();ctx.fillStyle=bar;
       ctx.shadowColor='rgba(255,190,0,0.65)';ctx.shadowBlur=4;
-      ctx.fillRect(left,top,right-left,3);
+      ctx.fillRect(left,solarTop,right-left,3);
       ctx.restore();
     }
   }
