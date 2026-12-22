@@ -1,3 +1,7 @@
+## Scripting 0.3.276 — temperaturas junto aos pontos da curva
+
+Os rótulos da máxima e da mínima ficam perto dos seus pontos nos quadros e na timeline. O desenho prioriza pequenos ajustes para evitar sobreposições e mantém os pontos sem linhas de ligação.
+
 ## Scripting 0.3.275 — contraste das temperaturas na timeline
 
 As temperaturas da timeline são compostas em uma camada própria acima do fundo solar e da curva. O conector de um rótulo deslocado usa sua própria transparência, enquanto a mínima, a máxima e a temperatura atual são desenhadas com opacidade total.

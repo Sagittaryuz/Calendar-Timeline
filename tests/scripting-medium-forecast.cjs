@@ -155,6 +155,9 @@ async function main() {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
     ctx.globalAlpha=initialOpacity;
     const texts=[],shadows=[];
+    let pathStrokes=0;
+    const stroke=ctx.stroke.bind(ctx);
+    ctx.stroke=(...args)=>{pathStrokes++;stroke(...args);};
     const strokeText=ctx.strokeText.bind(ctx);
     ctx.strokeText=(text,x,y)=>{
       shadows.push({text,x,y});
@@ -183,7 +186,7 @@ async function main() {
       },
     });
     d.replay(bridge,ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
-    return {texts,ctx,shadows};
+    return {texts,ctx,shadows,pathStrokes};
   }
   function assertThermalLabelSide(marks,texts) {
     const labels=texts.filter(({text})=>text.endsWith('°'));
@@ -192,8 +195,10 @@ async function main() {
       const {text,left,right,top,bottom}=labels[i];
       assert.equal(text,mark.value);
       const gap=mark.maximum?top-mark.y:mark.y-bottom;
-      assert(gap>=6 && gap<=40,text+' stays near the correct side of its curve point');
-      assert(Math.abs((left+right)/2-mark.x)<105,text+' stays by the correct time on the curve');
+      assert(gap>=6 && gap<=33,text+' stays near the correct side of its curve point');
+      const inset=(right-left)/2+4;
+      const anchor=Math.max(mark.left+inset,Math.min(mark.right-inset,mark.x));
+      assert(Math.abs((left+right)/2-anchor)<=22,text+' stays by the correct time on the curve');
     }
   }
   function assertWeekdayAndDateInk(op,ctx,expected){
@@ -443,10 +448,11 @@ async function main() {
     if(width===364){
       const peak=labelOp.lineMarks.find(mark=>mark.maximum);
       const obstacle={x:peak.x-38,y:peak.y,width:76,height:85};
-      const moved=paintLabels([{...labelOp,obstacles:[obstacle]}],false,.24).texts
-        .find(ink=>ink.text===peak.value);
-      assert(Math.abs((moved.left+moved.right)/2-peak.x)>28,'The fixture forces a connector to a shifted maximum');
-      assert.equal(moved.opacity,1,'The connector and a dimmed background leave the label fully opaque');
+      const movedLabels=paintLabels([{...labelOp,obstacles:[obstacle]}],false,.24);
+      const moved=movedLabels.texts.find(ink=>ink.text===peak.value);
+      assert(Math.abs((moved.left+moved.right)/2-peak.x)<=22,'A crowded peak keeps its label close');
+      assert.equal(movedLabels.pathStrokes,0,'Temperature markers never draw connectors');
+      assert.equal(moved.opacity,1,'A dimmed background leaves the label fully opaque');
       assert.equal(moved.color.toUpperCase(),'#FFD094');
     }
     const birthdays=ops.filter(op=>op.role==='birthday-chart');

@@ -602,7 +602,7 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   for(const rect of obstacles){
     if(rect.x>=left+width||rect.x+rect.width<=left)continue;
     for(const edge of [rect.y-9,rect.y+rect.height+9]){
-      if(Math.abs(edge-y)<=rect.height+12)candidates.push(edge);
+      if(Math.abs(edge-y)<=18)candidates.push(edge);
     }
   }
   const positions=candidates.map(cy=>Math.min(limit,Math.max(bounds.y+12,cy)));
@@ -626,20 +626,22 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
     const width=ctx.measureText(value).width+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
-    let cx=clampX(x);
-    let top=maximum?y+gap:y-gap-height;
+    const anchor=clampX(x);
+    const base=maximum?y+gap:y-gap-height;
+    let cx=anchor,top=base;
     if(obstacles.length){
-      const base=top;
-      const score=(px,py)=>coveredArea(px-width/2,py,width,height,obstacles)*20+Math.hypot(px-x,(py-base)*2);
-      const maxY=weekBounds?36:24,maxX=weekBounds?44:96;
-      for(let dy=0;dy<=maxY;dy+=4)for(let shift=-maxX;shift<=maxX;shift+=4){
-        const px=clampX(x+shift),py=base+(maximum?dy:-dy);
+      const score=(px,py)=>{
+        const overlap=coveredArea(px-width/2,py,width,height,obstacles)/(width*height);
+        const obstruction=overlap>0?size*(1+2*Math.min(1,overlap)):0;
+        return Math.hypot((px-anchor)*1.5,py-base)+obstruction;
+      };
+      const step=3,maxX=Math.floor(size/step)*step,maxY=size*.75;
+      let best=score(cx,top);
+      for(let dy=0;dy<=maxY;dy+=step)for(let dx=-maxX;dx<=maxX;dx+=step){
+        const px=clampX(anchor+dx),py=base+(maximum?dy:-dy);
         if(weekBounds&&(py<weekBounds.y||py+height>weekBounds.y+weekBounds.height))continue;
-        if(score(px,py)<score(cx,top)){cx=px;top=py;}
-      }
-      if(!weekBounds&&Math.hypot(cx-x,top-base)>28){
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,maximum?top:top+height);
-        ctx.strokeStyle=new Color(color,.7).css();ctx.lineWidth=1;ctx.stroke();
+        const candidate=score(px,py);
+        if(candidate<best){best=candidate;cx=px;top=py;}
       }
     }
     drawMediumTemperaturePoint(ctx,x,y,color);
