@@ -383,7 +383,7 @@ function replayWeeklyEdgeFade(ctx,{rect,focusPath}) {
   ctx.restore();
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth,fillColor,focusLeft,focusRight}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth,fillColor,focusLeft,focusRight,edgeRect}){
   ctx.save();
   ctx.font=canvasFont(font);
   const titleWidth=ctx.measureText(title).width;
@@ -399,9 +399,23 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
   }
   const dateColor=filled?'#FFFFFF':'#E4E9F0';
   let ink=dateColor;
-  if(weekdayColor){
-    const day=title.slice(0,title.indexOf(' '));
-    const split=x+(width-titleWidth)/2+(ctx.measureText(day).width+ctx.measureText(' ').width/2);
+  const day=title.slice(0,title.indexOf(' '));
+  const split=x+(width-titleWidth)/2+(ctx.measureText(day).width+ctx.measureText(' ').width/2);
+  if(edgeRect){
+    const left=edgeRect.x,right=left+edgeRect.width,fadeWidth=edgeRect.width*.045;
+    const gradient=ctx.createLinearGradient?.(left,0,right,0);
+    if(gradient){
+      const positions=[left,left+fadeWidth,right-fadeWidth,right];
+      if(weekdayColor)positions.push(Math.max(left,Math.min(right,split-.5)),Math.max(left,Math.min(right,split+.5)));
+      positions.sort((a,b)=>a-b);
+      for(const px of positions){
+        const edge=Math.min(1,Math.max(0,(px-left)/fadeWidth),Math.max(0,(right-px)/fadeWidth));
+        const color=weekdayColor&&px<=split?weekdayColor:dateColor;
+        gradient.addColorStop((px-left)/edgeRect.width,new Color(color,.55+.45*edge).css());
+      }
+      ink=gradient;
+    }
+  } else if(weekdayColor){
     const gradient=ctx.createLinearGradient?.(split-.5,0,split+.5,0);
     if(gradient){
       gradient.addColorStop(0,weekdayColor);

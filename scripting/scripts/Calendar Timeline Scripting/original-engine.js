@@ -5017,6 +5017,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     if(op.type==='weekdayCapsule'&&frame){
       op.focusLeft=frame.rect.x;
       op.focusRight=frame.rect.x+frame.rect.width;
+      op.edgeRect=graph.rect;
     }
     if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'||op.type==='weekendBand'){
       op.weekMask=frame?.path??[];

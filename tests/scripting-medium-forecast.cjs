@@ -295,7 +295,7 @@ async function main() {
     const holidayOps=holiday.image.ops;
     const holidayLabels=holidayOps.filter(op=>op.type==='weekdayCapsule'&&op.weekdayColor==='#FFDA55');
     assert.deepEqual(holidayLabels.map(op=>op.title),['QUI 17','SAB 19']);
-    const {ctx:holidayInk}=paintLabels(holidayLabels.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),true);
+    const {ctx:holidayInk}=paintLabels(holidayLabels.map(op=>({...op,focusLeft:undefined,focusRight:undefined,edgeRect:undefined})),true);
     for(const label of holidayLabels)assertWeekdayAndDateInk(label,holidayInk,[255,218,85]);
     const {x,y,width:labelWidth}=holidayLabels[0].rect;
     assert.deepEqual([...holidayInk.getImageData(Math.floor(x+labelWidth/2),Math.floor(y+4),1,1).data],
@@ -628,7 +628,7 @@ async function main() {
     assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));
     for(const nativeMode of [false,true]){
-      const {texts,ctx}=paintLabels(capsules.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),nativeMode);
+      const {texts,ctx}=paintLabels(capsules.map(op=>({...op,focusLeft:undefined,focusRight:undefined,edgeRect:undefined})),nativeMode);
       assert.equal(texts.length,7);
       for (const [{text,color,left,right,top,bottom},{title,rect,filled,weekdayColor}] of texts.map((ink,i)=>[ink,capsules[i]])) {
         assert.equal(text,title);
@@ -650,13 +650,27 @@ async function main() {
     assert(capsules.every(op=>!op.weekMask),'Weekday titles use the horizontal focus projection');
     const nextTitle=capsules.find(op=>op.title==='SEG 14');
     const splitAt=Math.floor(nextTitle.rect.x+nextTitle.rect.width/2);
+    const edgeTitle={...nextTitle,focusLeft:-10,focusRight:-5,
+      edgeRect:{x:nextTitle.rect.x,width:nextTitle.rect.width*10}};
+    const transparentEdge=paintLabels([edgeTitle],true).ctx;
+    const plainEdge=paintLabels([{...edgeTitle,edgeRect:undefined}],true).ctx;
+    let fadedInk=0,clearInk=0;
+    for(let y=Math.ceil(nextTitle.rect.y);y<Math.floor(nextTitle.rect.y+nextTitle.rect.height);y++){
+      for(let x=Math.ceil(nextTitle.rect.x);x<Math.floor(nextTitle.rect.x+nextTitle.rect.width);x++){
+        const plain=plainEdge.getImageData(x,y,1,1).data[3];
+        const faded=transparentEdge.getImageData(x,y,1,1).data[3];
+        if(plain>=150&&faded<plain-10)fadedInk++;
+        if(plain>=150&&Math.abs(faded-plain)<=2)clearInk++;
+      }
+    }
+    assert(fadedInk>0&&clearInk>0,'Edge weekday text fades gradually into normal opacity');
     const nativeAlpha=paintLabels([{...nextTitle,focusLeft:-10,focusRight:-5}],true,1,true).ctx;
     assert(nativeAlpha.getImageData(Math.floor(nextTitle.rect.x),Math.floor(nextTitle.rect.y),
       Math.ceil(nextTitle.rect.width),Math.ceil(nextTitle.rect.height)).data.some((v,i)=>i%4===3&&v>=160),
       'Unfocused weekdays remain legible when native opacity cannot be read');
     const titleOpacity=(left,right)=>paintLabels([{...nextTitle,focusLeft:left,focusRight:right}],true).ctx;
     const fullTitle=titleOpacity(0,1092),dimTitle=titleOpacity(-10,-5),splitTitle=titleOpacity(0,splitAt);
-    const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined}],true).ctx;
+    const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined,edgeRect:undefined}],true).ctx;
     const bounds=nextTitle.rect;
     const focusedInk=fullTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
     const regularInk=regularTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;

@@ -1,3 +1,7 @@
+## Scripting 0.3.286 — transparência nas laterais
+
+Os nomes e números dos dias ganham transparência gradativa nas extremidades do quadro semanal.
+
 ## Scripting 0.3.285 — legibilidade dos dias
 
 A opacidade dos nomes fora da moldura mantém um valor válido quando o Canvas do Scripting não permite ler a opacidade atual.
