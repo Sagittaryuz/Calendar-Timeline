@@ -45,7 +45,7 @@ function assertTimelineOutline(model, timeline) {
   assert(timelineContent.every(op=>layers.indexOf(op)<layers.indexOf(outline)),
     'The frame stays above weather, cards, birthdays, reminders and overflow badges');
   assert.equal(outline.frameBand.top,timeline.rect.y);
-  assert.equal(rulerTop-outline.frameBand.bottom,3,'The ruler stays three canvas pixels below the existing frame band');
+  assert.equal(rulerTop-outline.frameBand.bottom,5,'The ruler stays five canvas pixels below the existing frame band');
   const tickBottom=Math.max(...rulerMarks.map(op=>op.rect.y+op.rect.height));
   const labelTop=Math.min(...ops.filter(op=>op.type==='hourRulerNumber').map(op=>op.rect.y));
   assert(labelTop>tickBottom,'Hour numbers stay clear of the lowered ticks');
@@ -293,7 +293,7 @@ async function main() {
     const holidayOps=holiday.image.ops;
     const holidayLabels=holidayOps.filter(op=>op.type==='weekdayCapsule'&&op.weekdayColor==='#FFDA55');
     assert.deepEqual(holidayLabels.map(op=>op.title),['QUI 17','SAB 19']);
-    const {ctx:holidayInk}=paintLabels(holidayLabels,true);
+    const {ctx:holidayInk}=paintLabels(holidayLabels.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),true);
     for(const label of holidayLabels)assertWeekdayAndDateInk(label,holidayInk,[255,218,85]);
     const {x,y,width:labelWidth}=holidayLabels[0].rect;
     assert.deepEqual([...holidayInk.getImageData(Math.floor(x+labelWidth/2),Math.floor(y+4),1,1).data],
@@ -379,7 +379,7 @@ async function main() {
             ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
           assert(rulerMarks.length>0);
           const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
-          const bandBottom=rulerTop-3;
+          const bandBottom=rulerTop-5;
           assert(bands.every(({rect})=>Math.abs(rect.y+rect.height-bandBottom)<1e-6),
             'Both weekend bands retain their edge above the lowered ruler');
           assert(Math.abs(saturday.rect.x+saturday.rect.width-midnightAt(weekend))<1e-6);
@@ -626,7 +626,7 @@ async function main() {
     assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));
     for(const nativeMode of [false,true]){
-      const {texts,ctx}=paintLabels(capsules,nativeMode);
+      const {texts,ctx}=paintLabels(capsules.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),nativeMode);
       assert.equal(texts.length,7);
       for (const [{text,color,left,right,top,bottom},{title,rect,filled,weekdayColor}] of texts.map((ink,i)=>[ink,capsules[i]])) {
         assert.equal(text,title);
@@ -645,7 +645,36 @@ async function main() {
         }
       }
     }
-    assert(capsules.every(op=>!op.weekMask),'Weekday ink keeps its full contrast');
+    assert(capsules.every(op=>!op.weekMask),'Weekday titles use the horizontal focus projection');
+    const nextTitle=capsules.find(op=>op.title==='SEG 14');
+    const splitAt=Math.floor(nextTitle.rect.x+nextTitle.rect.width/2);
+    const titleOpacity=(left,right)=>paintLabels([{...nextTitle,focusLeft:left,focusRight:right}],true).ctx;
+    const fullTitle=titleOpacity(0,1092),dimTitle=titleOpacity(-10,-5),splitTitle=titleOpacity(0,splitAt);
+    const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined}],true).ctx;
+    const bounds=nextTitle.rect;
+    const focusedInk=fullTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
+    const regularInk=regularTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
+    assert(focusedInk.some((value,index)=>index%4===3&&value>regularInk[index]+20),
+      'The focused part uses a heavier font');
+    let focusedPixels=0,dimmedPixels=0;
+    const titleRect=nextTitle.rect;
+    for(let y=Math.ceil(titleRect.y);y<Math.floor(titleRect.y+titleRect.height);y++){
+      for(let x=Math.ceil(titleRect.x);x<Math.floor(titleRect.x+titleRect.width);x++){
+        const full=fullTitle.getImageData(x,y,1,1).data[3];
+        if(full<200||Math.abs(x-splitAt)<2)continue;
+        const actual=splitTitle.getImageData(x,y,1,1).data[3];
+        const expected=(x<splitAt?fullTitle:dimTitle).getImageData(x,y,1,1).data[3];
+        assert(Math.abs(actual-expected)<=1,'The title is clipped at the moving focus boundary');
+        if(x<splitAt)focusedPixels++;else dimmedPixels++;
+      }
+    }
+    assert(focusedPixels>0&&dimmedPixels>0,'The advancing frame can highlight part of a weekday title');
+    const fade=ops.find(op=>op.type==='weeklyEdgeFade');
+    assert.equal(fade.focusPath,glass.path);
+    const fadeCtx=paintLabels([fade]).ctx,fadeY=Math.floor(fade.rect.y+fade.rect.height/2);
+    const edgeAlpha=fadeCtx.getImageData(Math.ceil(fade.rect.x)+1,fadeY,1,1).data[3];
+    const middleAlpha=fadeCtx.getImageData(Math.floor(fade.rect.x+fade.rect.width/2),fadeY,1,1).data[3];
+    assert(edgeAlpha>0&&middleAlpha===0,'The weekly edge fade is limited to the sides');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     const firstBand=model.image.ops.findIndex(op=>op.type==='weekendBand');
     assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image'],
@@ -780,7 +809,7 @@ async function main() {
         reminders:[],allDayEvents:[],birthdays:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
-    assert(grayPixel[3]>=190&&grayPixel[3]<=205&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible with a softer emphasis');
+    assert(grayPixel[3]>=145&&grayPixel[3]<=160&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible with a softer emphasis');
     assert.deepEqual([...split.getImageData(splitX+8,splitY,1,1).data],[255,51,68,255]);
     const unmasked=paintLabels([weekly]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];

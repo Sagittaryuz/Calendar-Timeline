@@ -211,7 +211,8 @@ const MEDIUM_WEEK_LENS_OVERHANG = 5;
 const MEDIUM_GAP_BELOW_WEEK_LENS = 6;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
-const MEDIUM_HOUR_TICK_OFFSET = 3;
+const MEDIUM_HOUR_TICK_OFFSET = 5;
+const MEDIUM_HOUR_GUIDE_OFFSET = 3;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -4987,6 +4988,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   });
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
+  ctx.op('weeklyEdgeFade',{rect:graph.rect});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
     const fields = weekHeaderFields(date);
@@ -5011,6 +5013,11 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
   }
   for(const op of weeklyOps){
+    if(op.type==='weeklyEdgeFade')op.focusPath=frame?.path;
+    if(op.type==='weekdayCapsule'&&frame){
+      op.focusLeft=frame.rect.x;
+      op.focusRight=frame.rect.x+frame.rect.width;
+    }
     if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'||op.type==='weekendBand'){
       op.weekMask=frame?.path??[];
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
@@ -12911,7 +12918,7 @@ function drawTimelineHourGuides(ctx, guides) {
     const exactHour = start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0;
     const yEnd = mediumForecastLayout
       ? mediumHourTickTopY() + (exactHour
-        ? MEDIUM_HOUR_TICK_HEIGHT - mediumHourTickHeight(start.getHours()) + MEDIUM_HOUR_TICK_OFFSET
+        ? MEDIUM_HOUR_TICK_HEIGHT - mediumHourTickHeight(start.getHours()) + MEDIUM_HOUR_GUIDE_OFFSET
         : 0)
       : bottomHourLegendTopY();
     const end = Math.min(frameBottom, yEnd);

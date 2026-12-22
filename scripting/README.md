@@ -1,3 +1,7 @@
+## Scripting 0.3.284 — destaque da moldura semanal
+
+Os quadros fora da moldura ficam mais suaves, inclusive os nomes dos dias. A parte dos nomes alcançada pela moldura ganha nitidez e negrito. As extremidades do gráfico semanal recebem um fade discreto. Os traços da régua de horas descem mais 2 px no canvas de referência.
+
 ## Scripting 0.3.283 — conteúdo dentro da moldura 2
 
 A agenda, os indicadores de excesso, as divisórias e os fundos da timeline acompanham o contorno arredondado da moldura.

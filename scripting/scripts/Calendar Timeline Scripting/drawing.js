@@ -133,6 +133,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.strokeStyle='rgba(255,255,255,0.13)';ctx.lineWidth=1;ctx.stroke();
       ctx.restore();
     }
+    else if(op.type==='weeklyEdgeFade')replayWeeklyEdgeFade(ctx,op);
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
@@ -334,7 +335,7 @@ function grayscale(css){
 }
 
 const originalColor=color=>color;
-const mutedColor=color=>new Color(color,.78).css();
+const mutedColor=color=>new Color(color,.60).css();
 
 function replayMaskedWeek(ctx,op,width,height){
   // The clockwise lens and the counterclockwise canvas form complementary clips.
@@ -365,7 +366,24 @@ function replayMaskedWeek(ctx,op,width,height){
   }
 }
 
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth,fillColor}){
+function replayWeeklyEdgeFade(ctx,{rect,focusPath}) {
+  const {x,y,width,height}=rect, fadeWidth=width*.045;
+  ctx.save();ctx.beginPath();
+  ctx.moveTo(x,y);ctx.lineTo(x,y+height);ctx.lineTo(x+width,y+height);ctx.lineTo(x+width,y);ctx.closePath();
+  if(focusPath)for(const [method,...args] of focusPath)ctx[method](...args);
+  ctx.clip();
+  for(const [start,end] of [[x,x+fadeWidth],[x+width,x+width-fadeWidth]]) {
+    const gradient=ctx.createLinearGradient?.(start,0,end,0);
+    if(!gradient)continue;
+    gradient.addColorStop(0,'rgba(0,0,0,0.38)');
+    gradient.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(Math.min(start,end),y,fadeWidth,height);
+  }
+  ctx.restore();
+}
+
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth,fillColor,focusLeft,focusRight}){
   ctx.save();
   ctx.font=canvasFont(font);
   const titleWidth=ctx.measureText(title).width;
@@ -391,7 +409,19 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
       ink=gradient;
     }
   }
-  centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+  if(Number.isFinite(focusLeft)&&Number.isFinite(focusRight)){
+    ctx.save();ctx.beginPath();
+    ctx.rect(x,y,Math.max(0,Math.min(width,focusLeft-x)),height);
+    ctx.rect(Math.max(x,focusRight),y,Math.max(0,x+width-Math.max(x,focusRight)),height);
+    ctx.clip();ctx.globalAlpha*=.68;
+    centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+    ctx.restore();
+    ctx.save();ctx.beginPath();
+    ctx.rect(focusLeft,y,Math.max(0,focusRight-focusLeft),height);ctx.clip();
+    ctx.font=canvasFont(new Font('AvenirNext-Bold',font.size));
+    centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+    ctx.restore();
+  } else centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
   ctx.restore();
 }
 

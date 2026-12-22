@@ -75,8 +75,8 @@ async function main() {
       const tick = ops.find(op => op.type === 'fillRect' && op.state.fill?.hex === 'AFBBCD' &&
         close(op.rect.x + op.rect.width / 2,x));
       const line = lines.find(({rect}) => close(rect.x + rect.width / 2, axis(model,next)));
-      assert(tick && close(line.rect.y+line.rect.height+model.timelineTop,tick.rect.y),
-        'A whole-hour guide joins its existing ruler tick');
+      assert(tick && close(line.rect.y+line.rect.height+model.timelineTop+2,tick.rect.y),
+        'A whole-hour guide retains its position while the ruler tick moves down');
     }
     assert(ops.indexOf(lines[0]) < ops.findIndex(op => op.type === 'translucentChart' || op.type === 'text' && op.text === 'REUNIÃO'),
       'Guides paint before card content');
