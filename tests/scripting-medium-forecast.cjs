@@ -19,8 +19,8 @@ function assertTimelineOutline(model, timeline) {
   const upper=lens(model).rect, upperBottom=upper.y+upper.height;
   const graphBottom=weekly.rect.y+weekly.rect.height;
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
-  assert(Math.abs(upperBottom-graphBottom-2.5)<1e-7,'Only the weekly lens extends 2.5 px below the graph');
-  assert(Math.abs(timeline.rect.y-upperBottom)<1e-7,'The timeline starts exactly at the new weekly lens bottom');
+  assert(Math.abs(upperBottom-graphBottom-5)<1e-7,'The weekly lens extends equally above and below the graph');
+  assert(Math.abs(timeline.rect.y-upperBottom-6)<1e-7,'The timeline leaves a visible gap after the weekly lens');
   const timelineContent=layers.filter(op=>op===timeline||op.type==='mediumTimelineRain'||
     op.type==='translucentChart'||op.role==='birthday-chart'||op.ink?.markerColor||
     /^\+\d+ [ELA]\.$/.test(op.text??''));

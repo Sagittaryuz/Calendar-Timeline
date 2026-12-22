@@ -207,7 +207,8 @@ const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
-const MEDIUM_WEEK_LENS_BOTTOM_EXTENSION = 2.5;
+const MEDIUM_WEEK_LENS_OVERHANG = 5;
+const MEDIUM_GAP_BELOW_WEEK_LENS = 6;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
 const MEDIUM_HOUR_TICK_HEIGHT = 10;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
@@ -4825,8 +4826,9 @@ function mediumWeekVerticalBounds(firstCard) {
   const capsuleTop = firstCard.y - 5;
   const graphTop = firstCard.y + scaleVertical(MEDIUM_WEEK_THERMAL_TOP);
   const bottom = graphTop + scaleVertical(MEDIUM_WEEK_THERMAL_HEIGHT);
-  const lensBottom = bottom + MEDIUM_WEEK_LENS_BOTTOM_EXTENSION;
-  return {capsuleTop,graphTop,lensTop:graphTop-5,lensBottom,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
+  const lensTop = graphTop - MEDIUM_WEEK_LENS_OVERHANG;
+  const lensBottom = bottom + MEDIUM_WEEK_LENS_OVERHANG;
+  return {capsuleTop,graphTop,lensTop,lensBottom,top:capsuleTop-MEDIUM_WEEK_CAPSULE_OUTLINE/2,bottom};
 }
 
 function mediumWeekendContour() {
@@ -4854,7 +4856,7 @@ function mediumWeekendContour() {
 function timelineGlassGeometry() {
   const firstCard = titleDayCardRect(0);
   const top = mediumForecastLayout
-    ? mediumWeekVerticalBounds(firstCard).lensBottom
+    ? mediumWeekVerticalBounds(firstCard).lensBottom + MEDIUM_GAP_BELOW_WEEK_LENS
     : timelineTopBelowWeek(firstCard);
   // Preserve the established clearance above the hour legend.
   const legendTop = CANVAS.timelineTop + bottomHourLegendTopY();

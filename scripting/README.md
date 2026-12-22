@@ -1,3 +1,7 @@
+## Scripting 0.3.278 — moldura centralizada e separação da timeline
+
+A moldura dos quadros ultrapassa a área do gráfico em 5 px acima e embaixo. A timeline começa 6 px abaixo da moldura, com a base do painel e a régua na altura anterior. As medidas são em pixels do canvas de referência.
+
 ## Scripting 0.3.277 — encontro das molduras
 
 A moldura dos quadros avança 2,5 px do canvas para baixo, mantendo a posição superior. O topo da timeline começa nesse novo limite, com a base do painel e a régua na altura anterior.
