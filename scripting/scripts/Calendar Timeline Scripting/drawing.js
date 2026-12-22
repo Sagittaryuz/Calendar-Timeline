@@ -396,8 +396,16 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     return gradient;
   };
   const hasFocus=Number.isFinite(focusLeft)&&Number.isFinite(focusRight);
-  centerCanvasInk(ctx,title,x+width/2,y+height/2,colorFor(!hasFocus));
-  if(hasFocus){
+  if(!hasFocus||focusRight<=x||focusLeft>=x+width){
+    centerCanvasInk(ctx,title,x+width/2,y+height/2,colorFor(!hasFocus));
+  }else{
+    const dimInk=colorFor(false);
+    for(const [left,right] of [[x,Math.min(x+width,focusLeft)],[Math.max(x,focusRight),x+width]]){
+      if(right<=left)continue;
+      ctx.save();ctx.beginPath();ctx.rect(left,y,right-left,height);ctx.clip();
+      centerCanvasInk(ctx,title,x+width/2,y+height/2,dimInk);
+      ctx.restore();
+    }
     ctx.save();ctx.beginPath();
     ctx.rect(focusLeft,y,Math.max(0,focusRight-focusLeft),height);ctx.clip();
     ctx.font=canvasFont(new Font('AvenirNext-Bold',font.size));

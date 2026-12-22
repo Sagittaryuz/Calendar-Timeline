@@ -21,6 +21,7 @@ function assertTimelineOutline(model, timeline) {
   const weekRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.46);
   assert.equal(weekRule.rect.x,weekly.rect.x);
   assert.equal(weekRule.rect.width,weekly.rect.width);
+  assert.deepEqual(weekRule.weekEdgeFade,weekly.rect,'The bottom line uses the weekly graph edge mask');
   assert(weekRule.rect.height>0&&weekRule.rect.height<1.5);
   assert(Math.abs(weekRule.rect.y+weekRule.rect.height-graphBottom)<1e-7,'The thin rule ends at the weekly graph bottom');
   assert(Math.abs(upper.y-(weekly.rect.y-5))<1e-7,'The weekly lens keeps its original top');
@@ -667,6 +668,10 @@ async function main() {
     const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined}],true).ctx;
     const bounds=nextTitle.rect;
     const focusedInk=fullTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
+    const boldOnly=paintLabels([{...nextTitle,font:new d.Font('AvenirNext-Bold',nextTitle.font.size),
+      focusLeft:undefined,focusRight:undefined}],true).ctx;
+    const boldOnlyInk=boldOnly.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
+    assert.deepEqual(focusedInk,boldOnlyInk,'Fully focused titles paint only once in bold');
     const regularInk=regularTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
     assert(focusedInk.some((value,index)=>index%4===3&&value>regularInk[index]+20),
       'The focused part uses a heavier font');
@@ -692,6 +697,14 @@ async function main() {
     assert(frameInk.getImageData(frameX,frameTop,1,1).data[3]>0&&
       frameInk.getImageData(frameX,frameBottom,1,1).data[3]>0,
       'Both horizontal frame edges remain visible beyond the weekly graph');
+    const rule=model.image.ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.46);
+    const ruleInk=paint({...model.image,outerClip:undefined,ops:[rule]}).getContext('2d');
+    const lineY=Math.floor(rule.rect.y+rule.rect.height/2);
+    const lineAlpha=x=>ruleInk.getImageData(Math.floor(x),lineY,1,1).data[3];
+    const lineLeft=lineAlpha(rule.rect.x+1),lineMiddle=lineAlpha(rule.rect.x+rule.rect.width/2);
+    const lineRight=lineAlpha(rule.rect.x+rule.rect.width-2);
+    assert(lineLeft<lineMiddle&&lineRight<lineMiddle&&lineMiddle>0,
+      'The bottom line fades at both sides and stays visible in the center');
     const fade=weekly.weekEdgeFade;
     assert.deepEqual(fade,weekly.rect);
     const fadeCanvas=canvas.createCanvas(1092,510),fadeCtx=fadeCanvas.getContext('2d');

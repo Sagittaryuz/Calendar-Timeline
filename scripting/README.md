@@ -1,3 +1,7 @@
+## Scripting 0.3.289 — fade na linha de fundo semanal
+
+A linha de fundo dos quadros usa a mesma transparência gradual das extremidades do gráfico semanal. Os nomes dos dias são desenhados sem sobrepor as fontes normal e em negrito.
+
 ## Scripting 0.3.288 — contorno da moldura semanal
 
 A moldura semanal é desenhada fora da máscara do gráfico e mantém o contorno completo acima e abaixo dele.
