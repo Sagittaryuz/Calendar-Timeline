@@ -348,13 +348,18 @@ function replayMaskedWeek(ctx,op,width,height){
     }
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
-    if(focused&&op.type==='mediumWeather'&&op.lensRect){
-      const r=op.lensRect,cx=r.x+r.width/2;
-      const zoom=Math.max(1,(r.height-2)/op.rect.height);
-      ctx.translate(cx,r.y+1);ctx.scale(zoom,zoom);ctx.translate(-cx,-op.rect.y);
+    if(focused&&op.type!=='mediumWeekDividers'&&op.lensRect&&op.lensGraphRect){
+      const r=op.lensRect,cx=r.x+r.width/2,cy=r.y+r.height/2;
+      const graphCenter=op.lensGraphRect.y+op.lensGraphRect.height/2;
+      const zoom=r.height/op.lensGraphRect.height;
+      ctx.translate(cx,cy);ctx.scale(zoom,zoom);ctx.translate(-cx,-graphCenter);
     }
     if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
+    else if(op.type==='fillRect'){
+      ctx.fillStyle=op.state.fill.css();
+      ctx.fillRect(op.rect.x,op.rect.y,op.rect.width,op.rect.height);
+    }
     else if(op.type==='weekendBand'){
       ctx.save();ctx.beginPath();
       for(const [method,...args] of op.path)ctx[method](...args);

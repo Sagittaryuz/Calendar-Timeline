@@ -441,12 +441,17 @@ async function main() {
       assert(graph.cloudBands.every(band=>band.y===graph.rect.y&&band.height>0&&band.height<9));
     }
     const focusedFrame=lens(model).rect;
-    const zoom=(focusedFrame.height-2)/weekly.rect.height;
+    const zoom=focusedFrame.height/weekly.rect.height;
     const {scales}=paintLabels([weekly],false,1,false,true);
     const actualZoom=scales.find(([x])=>x>1.001)?.[0];
     assert(Math.abs(actualZoom-zoom)<1e-9,'The lens zoom is derived from the available height');
-    assert(Math.abs(focusedFrame.y+1+weekly.rect.height*zoom-(focusedFrame.y+focusedFrame.height-1))<1e-7,
-      'The zoomed graph fits inside both lens edges with a one-pixel inset');
+    const graphCenter=weekly.rect.y+weekly.rect.height/2;
+    const lensCenter=focusedFrame.y+focusedFrame.height/2;
+    const zoomedTop=lensCenter+(weekly.rect.y-graphCenter)*zoom;
+    const zoomedBottom=lensCenter+(weekly.rect.y+weekly.rect.height-graphCenter)*zoom;
+    assert(Math.abs(zoomedTop-focusedFrame.y)<1e-7&&
+      Math.abs(zoomedBottom-focusedFrame.y-focusedFrame.height)<1e-7,
+      'Centered magnification aligns both graph edges with the lens');
     const cloudOnly={...weekly,bars:[],curve:[],agenda:null,lineMarks:[],
       cloudBands:[{left:focusedFrame.x,right:focusedFrame.x+focusedFrame.width,
         y:weekly.rect.y,height:5,alpha:.7}]};
@@ -735,6 +740,10 @@ async function main() {
       'Both horizontal frame edges remain visible beyond the weekly graph');
     const rule=model.image.ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.46);
     const ruleInk=paint({...model.image,outerClip:undefined,ops:[rule]}).getContext('2d');
+    const lensBottomY=Math.floor(glass.rect.y+glass.rect.height)-1;
+    const lensCenterX=Math.floor(glass.rect.x+glass.rect.width/2);
+    assert(ruleInk.getImageData(lensCenterX,lensBottomY,1,1).data[3]>0,
+      'The magnified baseline reaches the bottom of the lens');
     const lineY=Math.floor(rule.rect.y+rule.rect.height/2);
     const lineAlpha=x=>ruleInk.getImageData(Math.floor(x),lineY,1,1).data[3];
     const lineLeft=lineAlpha(rule.rect.x+1),lineMiddle=lineAlpha(rule.rect.x+rule.rect.width/2);

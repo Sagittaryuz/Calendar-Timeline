@@ -1,3 +1,7 @@
+## Scripting 0.3.293 — ampliação centralizada
+
+A lente amplia o gráfico a partir do centro até coincidir com os limites superior e inferior da moldura.
+
 ## Scripting 0.3.292 — lente ajustada à altura dos quadros
 
 A ampliação é calculada pela altura da moldura, com espaço interno para as nuvens. A distorção nas bordas da lente ficou mais perceptível.
