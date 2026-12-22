@@ -1,5 +1,5 @@
 import { Canvas, ZStack } from 'scripting'
-import { replay, segments, childViewport, weekdayContentBounds } from './drawing'
+import { replay, segments, childViewport, weekdayContentBounds, drawWeeklyEdgeMask } from './drawing'
 import { runCanvasDraw } from './diagnostics'
 
 const symbols = new Map<string,UIImage|null>()
@@ -28,8 +28,17 @@ export function GraphView({image,width,height,viewport}:{image:any;width:number;
     })}/>:undefined}
     blur={image.blurRadius ? image.blurRadius*Math.min(sx,sy) : undefined}>
     {segments(image,visible).map((part:any,index:number)=>{
-      if(part.type==='canvas')return <Canvas key={String(index)} frame={{width,height}} opaque={false}
-        draw={(ctx,size)=>runCanvasDraw(()=>replay(ctx,part.ops,image.size.width,image.size.height,size.width,size.height,resolveSymbol))} />
+      if(part.type==='canvas'){
+        const canvas=<Canvas frame={{width,height}} opaque={false}
+          draw={(ctx,size)=>runCanvasDraw(()=>replay(ctx,part.ops,image.size.width,image.size.height,size.width,size.height,resolveSymbol))} />
+        if(!part.edgeFade)return <Canvas key={String(index)} frame={{width,height}} opaque={false}
+          draw={(ctx,size)=>runCanvasDraw(()=>replay(ctx,part.ops,image.size.width,image.size.height,size.width,size.height,resolveSymbol))} />
+        return <ZStack key={String(index)} frame={{width,height}} mask={<Canvas frame={{width,height}} opaque={false}
+          draw={(ctx,size)=>runCanvasDraw(()=>{
+            ctx.scale(size.width/image.size.width,size.height/image.size.height)
+            drawWeeklyEdgeMask(ctx,part.edgeFade)
+          })}/>}>{canvas}</ZStack>
+      }
       const r=part.rect
       const child=childViewport(part.image,r,visible)
       if(!child)return null

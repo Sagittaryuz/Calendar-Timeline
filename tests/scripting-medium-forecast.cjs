@@ -92,9 +92,16 @@ async function main() {
       },
     });
     for(const part of d.segments(image)){
-      if(part.type==='canvas')
-        d.replay(bridge,part.ops.filter(o=>o.type!=='weekdayDividers'),width,height,width,height,()=>null);
-      else ctx.drawImage(paint(part.image),part.rect.x,part.rect.y,part.rect.width,part.rect.height);
+      if(part.type==='canvas'){
+        if(part.edgeFade){
+          const layer=paint({size:image.size,ops:part.ops.map(op=>({...op,weekEdgeFade:undefined}))});
+          const mask=canvas.createCanvas(output.width,output.height),maskCtx=mask.getContext('2d');
+          d.drawWeeklyEdgeMask(maskCtx,part.edgeFade);
+          const layerCtx=layer.getContext('2d');
+          layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0);
+          ctx.drawImage(layer,0,0);
+        }else d.replay(bridge,part.ops.filter(o=>o.type!=='weekdayDividers'),width,height,width,height,()=>null);
+      }else ctx.drawImage(paint(part.image),part.rect.x,part.rect.y,part.rect.width,part.rect.height);
     }
     if(image.outerClip){
       ctx.globalCompositeOperation='destination-in';
@@ -295,7 +302,7 @@ async function main() {
     const holidayOps=holiday.image.ops;
     const holidayLabels=holidayOps.filter(op=>op.type==='weekdayCapsule'&&op.weekdayColor==='#FFDA55');
     assert.deepEqual(holidayLabels.map(op=>op.title),['QUI 17','SAB 19']);
-    const {ctx:holidayInk}=paintLabels(holidayLabels.map(op=>({...op,focusLeft:undefined,focusRight:undefined,edgeRect:undefined})),true);
+    const {ctx:holidayInk}=paintLabels(holidayLabels.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),true);
     for(const label of holidayLabels)assertWeekdayAndDateInk(label,holidayInk,[255,218,85]);
     const {x,y,width:labelWidth}=holidayLabels[0].rect;
     assert.deepEqual([...holidayInk.getImageData(Math.floor(x+labelWidth/2),Math.floor(y+4),1,1).data],
@@ -628,7 +635,7 @@ async function main() {
     assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));
     for(const nativeMode of [false,true]){
-      const {texts,ctx}=paintLabels(capsules.map(op=>({...op,focusLeft:undefined,focusRight:undefined,edgeRect:undefined})),nativeMode);
+      const {texts,ctx}=paintLabels(capsules.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),nativeMode);
       assert.equal(texts.length,7);
       for (const [{text,color,left,right,top,bottom},{title,rect,filled,weekdayColor}] of texts.map((ink,i)=>[ink,capsules[i]])) {
         assert.equal(text,title);
@@ -650,27 +657,13 @@ async function main() {
     assert(capsules.every(op=>!op.weekMask),'Weekday titles use the horizontal focus projection');
     const nextTitle=capsules.find(op=>op.title==='SEG 14');
     const splitAt=Math.floor(nextTitle.rect.x+nextTitle.rect.width/2);
-    const edgeTitle={...nextTitle,focusLeft:-10,focusRight:-5,
-      edgeRect:{x:nextTitle.rect.x,width:nextTitle.rect.width*10}};
-    const transparentEdge=paintLabels([edgeTitle],true).ctx;
-    const plainEdge=paintLabels([{...edgeTitle,edgeRect:undefined}],true).ctx;
-    let fadedInk=0,clearInk=0;
-    for(let y=Math.ceil(nextTitle.rect.y);y<Math.floor(nextTitle.rect.y+nextTitle.rect.height);y++){
-      for(let x=Math.ceil(nextTitle.rect.x);x<Math.floor(nextTitle.rect.x+nextTitle.rect.width);x++){
-        const plain=plainEdge.getImageData(x,y,1,1).data[3];
-        const faded=transparentEdge.getImageData(x,y,1,1).data[3];
-        if(plain>=150&&faded<plain-10)fadedInk++;
-        if(plain>=150&&Math.abs(faded-plain)<=2)clearInk++;
-      }
-    }
-    assert(fadedInk>0&&clearInk>0,'Edge weekday text fades gradually into normal opacity');
     const nativeAlpha=paintLabels([{...nextTitle,focusLeft:-10,focusRight:-5}],true,1,true).ctx;
     assert(nativeAlpha.getImageData(Math.floor(nextTitle.rect.x),Math.floor(nextTitle.rect.y),
       Math.ceil(nextTitle.rect.width),Math.ceil(nextTitle.rect.height)).data.some((v,i)=>i%4===3&&v>=160),
       'Unfocused weekdays remain legible when native opacity cannot be read');
     const titleOpacity=(left,right)=>paintLabels([{...nextTitle,focusLeft:left,focusRight:right}],true).ctx;
     const fullTitle=titleOpacity(0,1092),dimTitle=titleOpacity(-10,-5),splitTitle=titleOpacity(0,splitAt);
-    const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined,edgeRect:undefined}],true).ctx;
+    const regularTitle=paintLabels([{...nextTitle,focusLeft:undefined,focusRight:undefined}],true).ctx;
     const bounds=nextTitle.rect;
     const focusedInk=fullTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
     const regularInk=regularTitle.getImageData(Math.floor(bounds.x),Math.floor(bounds.y),Math.ceil(bounds.width),Math.ceil(bounds.height)).data;
@@ -689,12 +682,18 @@ async function main() {
       }
     }
     assert(focusedPixels>0&&dimmedPixels>0,'The advancing frame can highlight part of a weekday title');
-    const fade=ops.find(op=>op.type==='weeklyEdgeFade');
-    assert.equal(fade.focusPath,glass.path);
-    const fadeCtx=paintLabels([fade]).ctx,fadeY=Math.floor(fade.rect.y+fade.rect.height/2);
-    const edgeAlpha=fadeCtx.getImageData(Math.ceil(fade.rect.x)+1,fadeY,1,1).data[3];
-    const middleAlpha=fadeCtx.getImageData(Math.floor(fade.rect.x+fade.rect.width/2),fadeY,1,1).data[3];
-    assert(edgeAlpha>0&&middleAlpha===0,'The weekly edge fade is limited to the sides');
+    const fade=weekly.weekEdgeFade;
+    assert.deepEqual(fade,weekly.rect);
+    const fadeCanvas=canvas.createCanvas(1092,510),fadeCtx=fadeCanvas.getContext('2d');
+    d.drawWeeklyEdgeMask(fadeCtx,fade);
+    const fadeY=Math.floor(fade.y+fade.height/2);
+    const alphaAt=x=>fadeCtx.getImageData(Math.floor(x),fadeY,1,1).data[3];
+    const left=alphaAt(fade.x+1),leftMiddle=alphaAt(fade.x+fade.width*.03);
+    const center=alphaAt(fade.x+fade.width/2);
+    const rightMiddle=alphaAt(fade.x+fade.width*.97),right=alphaAt(fade.x+fade.width-2);
+    assert(left<leftMiddle&&leftMiddle<center&&center===255&&right<rightMiddle&&rightMiddle<center,
+      'Both chart edges gradually become transparent while the center remains solid');
+    assert(capsules.every(op=>!op.weekEdgeFade),'Weekday titles do not receive the side fade');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     const firstBand=model.image.ops.findIndex(op=>op.type==='weekendBand');
     assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image'],

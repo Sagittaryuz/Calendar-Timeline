@@ -133,7 +133,6 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.strokeStyle='rgba(255,255,255,0.13)';ctx.lineWidth=1;ctx.stroke();
       ctx.restore();
     }
-    else if(op.type==='weeklyEdgeFade')replayWeeklyEdgeFade(ctx,op);
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
@@ -366,24 +365,7 @@ function replayMaskedWeek(ctx,op,width,height){
   }
 }
 
-function replayWeeklyEdgeFade(ctx,{rect,focusPath}) {
-  const {x,y,width,height}=rect, fadeWidth=width*.045;
-  ctx.save();ctx.beginPath();
-  ctx.moveTo(x,y);ctx.lineTo(x,y+height);ctx.lineTo(x+width,y+height);ctx.lineTo(x+width,y);ctx.closePath();
-  if(focusPath)for(const [method,...args] of focusPath)ctx[method](...args);
-  ctx.clip();
-  for(const [start,end] of [[x,x+fadeWidth],[x+width,x+width-fadeWidth]]) {
-    const gradient=ctx.createLinearGradient?.(start,0,end,0);
-    if(!gradient)continue;
-    gradient.addColorStop(0,'rgba(0,0,0,0.38)');
-    gradient.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=gradient;
-    ctx.fillRect(Math.min(start,end),y,fadeWidth,height);
-  }
-  ctx.restore();
-}
-
-function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth,fillColor,focusLeft,focusRight,edgeRect}){
+function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,weekday,weekdayColor,strokeWidth,fillColor,focusLeft,focusRight}){
   ctx.save();
   ctx.font=canvasFont(font);
   const titleWidth=ctx.measureText(title).width;
@@ -398,44 +380,30 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     }
   }
   const dateColor=filled?'#FFFFFF':'#E4E9F0';
-  let ink=dateColor;
-  const day=title.slice(0,title.indexOf(' '));
-  const split=x+(width-titleWidth)/2+(ctx.measureText(day).width+ctx.measureText(' ').width/2);
-  if(edgeRect){
-    const left=edgeRect.x,right=left+edgeRect.width,fadeWidth=edgeRect.width*.045;
-    const gradient=ctx.createLinearGradient?.(left,0,right,0);
-    if(gradient){
-      const positions=[left,left+fadeWidth,right-fadeWidth,right];
-      if(weekdayColor)positions.push(Math.max(left,Math.min(right,split-.5)),Math.max(left,Math.min(right,split+.5)));
-      positions.sort((a,b)=>a-b);
-      for(const px of positions){
-        const edge=Math.min(1,Math.max(0,(px-left)/fadeWidth),Math.max(0,(right-px)/fadeWidth));
-        const color=weekdayColor&&px<=split?weekdayColor:dateColor;
-        gradient.addColorStop((px-left)/edgeRect.width,new Color(color,.55+.45*edge).css());
-      }
-      ink=gradient;
-    }
-  } else if(weekdayColor){
+  const dimColor=color=>{
+    const hex=new Color(color).hex;
+    return '#'+[0,2,4].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*.78).toString(16).padStart(2,'0')).join('');
+  };
+  const colorFor=(focused)=>{
+    const date=focused||filled?dateColor:dimColor(dateColor);
+    if(!weekdayColor)return date;
+    const day=title.slice(0,title.indexOf(' '));
+    const split=x+(width-titleWidth)/2+(ctx.measureText(day).width+ctx.measureText(' ').width/2);
     const gradient=ctx.createLinearGradient?.(split-.5,0,split+.5,0);
-    if(gradient){
-      gradient.addColorStop(0,weekdayColor);
-      gradient.addColorStop(1,dateColor);
-      ink=gradient;
-    }
-  }
-  if(Number.isFinite(focusLeft)&&Number.isFinite(focusRight)){
-    ctx.save();ctx.beginPath();
-    ctx.rect(x,y,Math.max(0,Math.min(width,focusLeft-x)),height);
-    ctx.rect(Math.max(x,focusRight),y,Math.max(0,x+width-Math.max(x,focusRight)),height);
-    ctx.clip();ctx.globalAlpha=(Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1)*.68;
-    centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
-    ctx.restore();
+    if(!gradient)return date;
+    gradient.addColorStop(0,focused?weekdayColor:dimColor(weekdayColor));
+    gradient.addColorStop(1,date);
+    return gradient;
+  };
+  const hasFocus=Number.isFinite(focusLeft)&&Number.isFinite(focusRight);
+  centerCanvasInk(ctx,title,x+width/2,y+height/2,colorFor(!hasFocus));
+  if(hasFocus){
     ctx.save();ctx.beginPath();
     ctx.rect(focusLeft,y,Math.max(0,focusRight-focusLeft),height);ctx.clip();
     ctx.font=canvasFont(new Font('AvenirNext-Bold',font.size));
-    centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+    centerCanvasInk(ctx,title,x+width/2,y+height/2,colorFor(true));
     ctx.restore();
-  } else centerCanvasInk(ctx,title,x+width/2,y+height/2,ink);
+  }
   ctx.restore();
 }
 
@@ -919,12 +887,22 @@ export function childViewport(image,rect,viewport){
   const sx=image.size.width/rect.width,sy=image.size.height/rect.height;
   return {x:(visible.x-rect.x)*sx,y:(visible.y-rect.y)*sy,width:visible.width*sx,height:visible.height*sy};
 }
+export function drawWeeklyEdgeMask(ctx,rect){
+  const {x,y,width,height}=rect;
+  const gradient=ctx.createLinearGradient(x,0,x+width,0);
+  gradient.addColorStop(0,'rgba(255,255,255,0)');
+  gradient.addColorStop(.06,'rgba(255,255,255,1)');
+  gradient.addColorStop(.94,'rgba(255,255,255,1)');
+  gradient.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=gradient;
+  ctx.fillRect(x,y,width,height);
+}
 const segmentCache=new WeakMap();
 export function segments(image,viewport={x:0,y:0,width:image.size.width,height:image.size.height}){
   const key=[viewport.x,viewport.y,viewport.width,viewport.height].join(',');
   let cached=segmentCache.get(image);if(cached?.has(key))return cached.get(key);
-  const result=[];let run=[];
-  function flush(){if(run.length){result.push({type:'canvas',ops:run});run=[];}}
+  const result=[];let run=[],runEdgeFade;
+  function flush(){if(run.length){result.push({type:'canvas',ops:run,edgeFade:runEdgeFade});run=[];runEdgeFade=undefined;}}
   for(const op of image.ops){
     const box=bounds(op);
     if(box&&!intersect(box,viewport))continue;
@@ -933,6 +911,8 @@ export function segments(image,viewport={x:0,y:0,width:image.size.width,height:i
       else if(op.image.native)run.push({type:'raster',image:op.image.native,rect:op.rect});
       else {flush();result.push(op);}
     }else {
+      if(run.length&&runEdgeFade!==op.weekEdgeFade)flush();
+      runEdgeFade=op.weekEdgeFade;
       // Merge adjacent equal-color scanline fills without altering their union.
       const previous=run.at(-1),a=previous?.rect,b=op.rect;
       if(previous?.type==='fillRect'&&op.type==='fillRect'&&previous.state.fill.css()===op.state.fill.css()

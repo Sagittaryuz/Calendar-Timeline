@@ -4981,6 +4981,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const ruleHeight=scaleVertical(1.25);
   ctx.setFillColor(new Color("#FFFFFF",.46));
   ctx.fillRect(new Rect(graph.rect.x,bottom-ruleHeight,graph.rect.width,ruleHeight));
+  ctx.ops.at(-1).weekEdgeFade=graph.rect;
   ctx.op('mediumWeekDividers',{
     rect:graph.rect,
     centers:days.slice(1,-1).map(xAt),width:1.15,focusWidth:4.3,
@@ -4988,7 +4989,6 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   });
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
-  ctx.op('weeklyEdgeFade',{rect:graph.rect});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
     const fields = weekHeaderFields(date);
@@ -5013,14 +5013,13 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
   }
   for(const op of weeklyOps){
-    if(op.type==='weeklyEdgeFade')op.focusPath=frame?.path;
     if(op.type==='weekdayCapsule'&&frame){
       op.focusLeft=frame.rect.x;
       op.focusRight=frame.rect.x+frame.rect.width;
-      op.edgeRect=graph.rect;
     }
     if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'||op.type==='weekendBand'){
       op.weekMask=frame?.path??[];
+      op.weekEdgeFade=graph.rect;
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
     }
   }

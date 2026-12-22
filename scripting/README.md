@@ -1,3 +1,7 @@
+## Scripting 0.3.287 — fade apenas no gráfico
+
+A transparência das extremidades fica restrita ao gráfico semanal e cresce até ficar sólida no centro. Os nomes e as datas usam uma base legível, com o destaque da moldura sobreposto.
+
 ## Scripting 0.3.286 — transparência nas laterais
 
 Os nomes e números dos dias ganham transparência gradativa nas extremidades do quadro semanal.
