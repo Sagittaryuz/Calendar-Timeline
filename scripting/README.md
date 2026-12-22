@@ -1,3 +1,9 @@
+## Scripting 0.3.283 — conteúdo dentro da moldura 2
+
+A agenda, os indicadores de excesso, as divisórias e os fundos da timeline acompanham o contorno arredondado da moldura.
+
+Nos quadros, os gráficos e fundos fora da moldura 1 ficam mais discretos, preservando a legibilidade das datas.
+
 ## Scripting 0.3.282 — régua de horas
 
 Os traços da régua de horas descem mais 2 px no canvas de referência.

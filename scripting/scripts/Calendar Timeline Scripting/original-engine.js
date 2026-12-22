@@ -4009,7 +4009,8 @@ async function renderWidget(items, loadError) {
   if (SETTINGS.showSolarGlow && !mediumForecastLayout) {
     drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
   }
-  const lowerClip = timelineContentClip();
+  const timelineOutline = mediumForecastLayout ? mediumTimelineOutline() : null;
+  const lowerClip = timelineOutline?.path ?? timelineContentClip();
   if(mediumForecastLayout && lowerClip){
     if(!backdrop){
       contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
@@ -4018,11 +4019,10 @@ async function renderWidget(items, loadError) {
       lower.opaque=false;
       lower.respectScreenScale=false;
     }
-    drawCalendarDayBands(contentCtx);
+    drawCalendarDayBands(contentCtx,timelineOutline?.path);
   }else if(!mediumForecastLayout)drawCalendarDayBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
   const timeline = await renderTimelinePanel(items, loadError, astroTicks);
-  const timelineOutline = mediumForecastLayout && lowerClip ? mediumTimelineOutline() : null;
   const weather = mediumForecastLayout && lowerClip
     ? drawMediumTimelineWeather(lower,timeline.foreground,items,weeklyTemperatureScale,timelineOutline)
     : null;
@@ -4065,7 +4065,14 @@ async function renderWidget(items, loadError) {
     overlay.respectScreenScale = false;
     for (const item of badges) drawTimelineOverflowBadgeSurface(overlay, item);
     for (const item of badges) drawTimelineOverflowBadgeText(overlay, item);
-    contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
+    if (timelineOutline) {
+      const clippedOverlay = new DrawContext();
+      clippedOverlay.size = contentCtx.size;
+      clippedOverlay.opaque = false;
+      clippedOverlay.respectScreenScale = false;
+      clippedOverlay.drawImageInRect(overlay.getImage(), timelineRect);
+      contentCtx.drawImageAtPoint({...clippedOverlay.getImage(),outerClip:lowerClip},new Point(0,0));
+    } else contentCtx.drawImageInRect(overlay.getImage(), timelineRect);
   }
 
   if (mediumForecastLayout) drawMediumHourRuler(contentCtx);
@@ -4549,13 +4556,13 @@ function weekendBandTint(day) {
   return null;
 }
 
-function drawCalendarDayBands(ctx) {
+function drawCalendarDayBands(ctx, clip = null) {
   const frame=mediumForecastLayout?timelineGlassGeometry():null;
   const top=frame?.top??CANVAS.timelineTop+timelineChartTop();
   const bottom=CANVAS.timelineTop+(frame?mediumHourTickTopY():timelineChartBottom());
   const height=bottom-top;
   if (height <= 0) return;
-  const contour=frame?mediumWeekendContour():null;
+  const contour=frame?(clip??mediumWeekendContour()):null;
   const saved = ctx.state.fill;
   // Keep fractional midnight boundaries out of the solar bitmap's pixel rounding.
   ctx.flushRects?.();
@@ -5004,7 +5011,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     ctx.ops.splice(ctx.ops.indexOf(frame),0,todayCapsule);
   }
   for(const op of weeklyOps){
-    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'){
+    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'||op.type==='weekendBand'){
       op.weekMask=frame?.path??[];
       if(op.type==='mediumWeather')op.lensRect=frame?.rect;
     }

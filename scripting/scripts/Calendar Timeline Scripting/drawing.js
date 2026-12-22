@@ -334,7 +334,7 @@ function grayscale(css){
 }
 
 const originalColor=color=>color;
-const mutedColor=color=>new Color(color,.9).css();
+const mutedColor=color=>new Color(color,.78).css();
 
 function replayMaskedWeek(ctx,op,width,height){
   // The clockwise lens and the counterclockwise canvas form complementary clips.
@@ -349,10 +349,16 @@ function replayMaskedWeek(ctx,op,width,height){
     ctx.clip();
     if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
+    else if(op.type==='weekendBand'){
+      ctx.save();ctx.beginPath();
+      for(const [method,...args] of op.path)ctx[method](...args);
+      ctx.clip();ctx.fillStyle=tint(op.color.css());
+      ctx.fillRect(op.rect.x,op.rect.y,op.rect.width,op.rect.height);ctx.restore();
+    }
     else if(op.type==='mediumWeekDividers'){
       const focused=tint===originalColor;
       const lineWidth=focused?op.focusWidth:op.width;
-      ctx.fillStyle=op.color.css();
+      ctx.fillStyle=tint(op.color.css());
       for(const x of op.centers)ctx.fillRect(x-lineWidth/2,op.rect.y,lineWidth,op.rect.height);
     }
     ctx.restore();
@@ -698,8 +704,7 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
   for(const {x,y,count,size,fontSize,color='#B6EE96',completed} of reminders){
     const hex=new Color(color).hex;
     const rgb=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))
-      .map(channel=>completed?Math.round(channel*.54+7):channel)
-      .map(channel=>tint===originalColor?channel:Math.round(channel*.9+2.4));
+      .map(channel=>completed?Math.round(channel*.54+7):channel);
     const [red,green,blue]=rgb.map(channel=>{
       const srgb=channel/255;
       return srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4;
@@ -707,9 +712,9 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     const luminance=.2126*red+.7152*green+.0722*blue;
     const radius=size/2;
     ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-    ctx.fillStyle='rgb('+rgb.join(',')+')';ctx.fill();
+    ctx.fillStyle=tint('rgb('+rgb.join(',')+')');ctx.fill();
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
-    const ink=luminance>.179?'#000000':'#FFFFFF';
+    const ink=tint(luminance>.179?'#000000':'#FFFFFF');
     if(completed)drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink);
     else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});

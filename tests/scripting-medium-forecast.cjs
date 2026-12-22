@@ -34,6 +34,14 @@ function assertTimelineOutline(model, timeline) {
   const rulerTop=Math.min(...rulerMarks.map(op=>op.rect.y));
   assert.equal(outline.path.at(-1)[0],'closePath');
   assert(outline.lightRim&&lens(model).lightRim);
+  const weatherLayer=ops.find(op=>op.image?.ops?.includes(timeline));
+  assert.deepEqual(weatherLayer?.image.outerClip,outline.path,'The weather and agenda share the frame contour');
+  const badgeLayer=ops.find(op=>op.image?.ops&&flatten(op.image).some(child=>/^\+\d+ [ELA]\.$/.test(child.text??'')));
+  if(badgeLayer)assert.deepEqual(badgeLayer.image.outerClip,outline.path,'Overflow badges share the frame contour');
+  const dayRules=ops.find(op=>op.image?.dayBoundaryOverlay);
+  if(dayRules)assert.deepEqual(dayRules.image.outerClip,outline.path,'Day dividers share the frame contour');
+  for(const band of ops.filter(op=>op.type==='weekendBand'&&op.rect.y>=timeline.rect.y))
+    assert.deepEqual(band.path,outline.path,'Weekend colors stay inside the frame contour');
   assert(timelineContent.every(op=>layers.indexOf(op)<layers.indexOf(outline)),
     'The frame stays above weather, cards, birthdays, reminders and overflow badges');
   assert.equal(outline.frameBand.top,timeline.rect.y);
@@ -402,6 +410,16 @@ async function main() {
     }
     const clouds=ops.find(op=>op.type==='mediumTimelineClouds');
     const cloudFrame=ops.find(op=>op.type==='timelineGlass');
+    const weatherContainer=model.image.ops.find(op=>op.image?.ops?.includes(timeline));
+    const solidLayer={...weatherContainer,image:{...weatherContainer.image,ops:[model.image.ops[0]]}};
+    const clipped=paint({...model.image,outerClip:undefined,ops:[solidLayer]}).getContext('2d');
+    const clipFrame=cloudFrame.rect;
+    for(const x of [Math.ceil(clipFrame.x)+1,Math.floor(clipFrame.x+clipFrame.width)-2]){
+      for(const y of [Math.ceil(clipFrame.y)+1,Math.floor(clipFrame.y+clipFrame.height)-2])
+        assert.equal(clipped.getImageData(x,y,1,1).data[3],0,'Timeline content clears all rounded corners');
+    }
+    assert.equal(clipped.getImageData(Math.floor(clipFrame.x+clipFrame.width/2),Math.floor(clipFrame.y+clipFrame.height/2),1,1).data[3],255,
+      'Timeline content stays visible in the interior');
     assert.equal(clouds.clip,cloudFrame.path);
     assert(clouds.bands.every((band,index)=>band.y===cloudFrame.rect.y&&band.height===timeline.cloudBands[index].height),
       'Cloud marks start inside the frame and keep their full thickness on the straight segment');
@@ -762,7 +780,7 @@ async function main() {
         reminders:[],allDayEvents:[],birthdays:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
-    assert(grayPixel[3]>=225&&grayPixel[3]<255&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible and slightly muted');
+    assert(grayPixel[3]>=190&&grayPixel[3]<=205&&grayPixel[0]>grayPixel[1], 'Outside the lens colors remain visible with a softer emphasis');
     assert.deepEqual([...split.getImageData(splitX+8,splitY,1,1).data],[255,51,68,255]);
     const unmasked=paintLabels([weekly]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
