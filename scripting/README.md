@@ -1,3 +1,7 @@
+## Scripting 0.3.296 — lembretes na lente semanal
+
+Os indicadores de lembretes consideram a ampliação da lente e ganham uma pequena folga das laterais.
+
 ## Scripting 0.3.295 — linha superior dos quadros
 
 Uma linha igual à da base marca o limite superior do gráfico semanal.

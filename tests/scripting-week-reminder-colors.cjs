@@ -83,12 +83,36 @@ function assertCenteredCounts({replay},week){
     assert(week);
     const left=week.rect.x,dayWidth=week.rect.width/7;
     const marks=week.agenda.reminders;
+    const frame=flatten(model.image).find(op=>op.type==='titleGlass').rect;
+    const zoom=frame.height/week.rect.height,cx=frame.x+frame.width/2;
+    for(const mark of marks.filter(mark=>mark.x>=frame.x&&mark.x<=frame.x+frame.width)){
+      const projected=cx+(mark.x-cx)*zoom, radius=mark.size*zoom/2;
+      assert(projected-radius>=frame.x+2&&projected+radius<=frame.x+frame.width-2,
+        'A focused reminder clears the magnifying lens edges');
+    }
     // The rendered weekly strip ends on the following day at this time.
     assert.deepEqual(countsByColor(week),expected);
     assert(marks.slice(1).every((m,i)=>marks[i].x+marks[i].size/2<m.left));
     assert.equal(marks[0].y,marks[1].y);
     assert.deepEqual(marks.map(m=>Math.floor((m.x-left)/dayWidth)),[5,5,5,6]);
     assertCenteredCounts(drawing,week);
+  }
+  for(const hour of Array.from({length:24},(_,i)=>i)){
+    const model=await render(host,options(d(19,hour),tasks,{displaySize:{width:364,height:170,family:'systemMedium'}}));
+    const ops=flatten(model.image),week=ops.find(op=>op.type==='mediumWeather'&&op.weekly);
+    const frame=ops.find(op=>op.type==='titleGlass').rect;
+    const zoom=frame.height/week.rect.height,cx=frame.x+frame.width/2;
+    for(const mark of week.agenda.reminders.filter(mark=>mark.x>=frame.x&&mark.x<=frame.x+frame.width)){
+      const x=cx+(mark.x-cx)*zoom,radius=mark.size*zoom/2;
+      assert(x-radius>=frame.x+2&&x+radius<=frame.x+frame.width-2,
+        JSON.stringify({hour,mark,frame,zoom,x,radius}));
+    }
+    const focused=week.agenda.reminders.filter(mark=>mark.x>=frame.x&&mark.x<=frame.x+frame.width).sort((a,b)=>a.x-b.x);
+    for(let i=1;i<focused.length;i++)
+      assert(focused[i-1].x+focused[i-1].size/2<=focused[i].x-focused[i].size/2+1e-7,
+        'Focused markers do not overlap while the lens moves');
+    assert.equal(week.agenda.reminders.reduce((sum,mark)=>sum+mark.count,0),tasks.length,
+      'Moving the lens preserves the number of reminders');
   }
   const native=tasks.map(item=>({identifier:item.identifier,title:item.title,
     dueDate:item.start,dueDateIncludesTime:false,calendar:{title:item.calendarTitle,color:new (host.Color)(item.color)}}));

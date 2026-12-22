@@ -4989,7 +4989,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     centers:days.slice(1,-1).map(xAt),width:1.15,focusWidth:4.3,
     color:mediumDayDividerColor(),
   });
-  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom),
+  const weekLens=ctx.ops.find(op=>op.type==='titleGlass')?.rect;
+  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom,weekLens),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
@@ -5246,11 +5247,11 @@ function mediumWeekReminderDiameter({count,completed}) {
   return Math.ceil(Math.hypot(size*.62*digits,size*.75)+4);
 }
 
-function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside) {
+function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside, allowMerge=true) {
   const diameterOf=countInside?mediumWeekReminderDiameter:()=>size;
   const widthOf=countInside?diameterOf:({count})=>size*(1+(count>1 ? .55+.9*String(count).length : 0));
   let occupied=groups.reduce((width,group)=>width+widthOf(group)+gap,-gap);
-  while(groups.length>1 && occupied>right-left){
+  while(allowMerge && groups.length>1 && occupied>right-left){
     let second=groups.length-1, first=-1;
     for(;second>0;second--){
       for(first=second-1;first>=0;first--){
@@ -5294,7 +5295,7 @@ function mediumWeekEventBars(items,start,end,xAt,y) {
   return bars;
 }
 
-function mediumWeekAgenda(days,xAt,top,bottom) {
+function mediumWeekAgenda(days,xAt,top,bottom,lens) {
   const completed=loadResult.weekCompletedReminders??[];
   const completedKeys=new Set(completed.map(item=>item.occurrenceKey).filter(Boolean));
   const scheduled=loadResult.weekAgenda??mediumAgendaFromItems(loadResult.items??[]);
@@ -5357,10 +5358,27 @@ function mediumWeekAgenda(days,xAt,top,bottom) {
     const edges=[left,...[visibleFrom,visibleUntil].filter(time=>start<time&&time<end).map(xAt),right];
     for(let i=1;i<edges.length;i++){
       const a=edges[i-1],b=edges[i];
-      const lo=a===left?Math.min(a+inset,(a+b)/2):a;
-      const hi=b===right?Math.max(b-inset,(a+b)/2):b;
-      reminders.push(...fitMediumWeekMarkers(markers.filter(mark=>mark.x>=a&&mark.x<b),
-        lo,hi,remindersY,markerSize,gap,true));
+      let lo=a===left?Math.min(a+inset,(a+b)/2):a;
+      let hi=b===right?Math.max(b-inset,(a+b)/2):b;
+      const groups=markers.filter(mark=>mark.x>=a&&mark.x<b);
+      const insideLens=lens&&(a+b)/2>=lens.x&&(a+b)/2<lens.x+lens.width;
+      if(insideLens){
+        const grouped=fitMediumWeekMarkers(groups,lo,hi,remindersY,markerSize,gap,true);
+        const zoom=lens.height/(bottom-top),cx=lens.x+lens.width/2;
+        const leftLimit=cx+(lens.x+4-cx)/zoom;
+        const rightLimit=cx+(lens.x+lens.width-4-cx)/zoom;
+        if(leftLimit>=hi){
+          lo=leftLimit;
+          hi=Math.min(rightLimit,lo+markerSize);
+        }else if(rightLimit<=lo){
+          hi=rightLimit;
+          lo=Math.max(leftLimit,hi-markerSize);
+        }else{
+          lo=Math.max(lo,leftLimit);
+          hi=Math.min(hi,rightLimit);
+        }
+        reminders.push(...fitMediumWeekMarkers(grouped,lo,hi,remindersY,markerSize,gap,true,false));
+      } else reminders.push(...fitMediumWeekMarkers(groups,lo,hi,remindersY,markerSize,gap,true));
     }
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
