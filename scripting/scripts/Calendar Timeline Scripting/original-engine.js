@@ -5008,7 +5008,8 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const weekLens=ctx.ops.find(op=>op.type==='titleGlass')?.rect;
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom,weekLens),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
-  const moonSize=mediumWeekReminderDiameter({count:1,completed:false});
+  // Give the lunar disc a little clearance above without moving its cloud axis.
+  const moonSize=Math.max(1,mediumWeekReminderDiameter({count:1,completed:false})-2);
   ctx.op('mediumMoon',{rect:graph.rect,marks:days.slice(1,-1).map(time=>({
     x:xAt(time),y:graph.cloudAxisY,
     size:moonSize,moon:moonPhaseForDate(new Date(time)),time,
@@ -5210,7 +5211,8 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   };
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
-    : marksForRange(visibleSamples,xAt(from),xAt(to));
+    : marksForRange(visibleSamples,xAt(from),xAt(to)).map(mark=>({...mark,
+      scopeLabel:Math.round((to-from)/WEATHER_HOUR_MS)+'h'}));
   const rainHeight = mediumRainMaximumHeight(top,bottom,weekly);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
@@ -5259,14 +5261,14 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       }
     }
   }
-  // Use the same UV readings and proportion in both panels. The safe
-  // fraction is computed over the full week plus the moving timeline.
+  // UV is independent of air temperature. Share one UV scale across the
+  // week and the timeline, using the weekly thermal ceiling only as a visual limit.
   const uvSamples=hours.map(hour=>({time:finiteWeatherNumber(hour?.timestamp),uv:finiteWeatherNumber(hour?.uvIndex)}))
     .filter(sample=>sample.time!==null).sort((a,b)=>a.time-b.time);
   const hasUv=uvSamples.some(sample=>sample.uv!==null&&sample.uv>0);
-  const collectUv=(rangeStart,rangeEnd,step,points=mediumTemperaturePoints(samples,rangeStart,rangeEnd))=>{
+  const collectUv=(rangeStart,rangeEnd,step)=>{
     const result=[];
-    let ui=0,ci=0;
+    let ui=0;
     for(let time=Math.ceil(rangeStart/step)*step;time<rangeEnd;time+=step){
       while(ui+1<uvSamples.length&&uvSamples[ui+1].time<=time)ui++;
       const a=uvSamples[ui],b=uvSamples[ui+1];
@@ -5274,45 +5276,24 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       const uv=b&&b.uv!==null&&b.time-a.time===WEATHER_HOUR_MS
         ? a.uv+(b.uv-a.uv)*(time-a.time)/(b.time-a.time) : a.uv;
       if(uv<=0)continue;
-      while(ci+1<points.length&&points[ci+1].timestamp<=time)ci++;
-      const point=points[ci],next=points[ci+1];
-      if(!point||time<point.timestamp||!next||next.move||next.timestamp-point.timestamp>WEATHER_MAX_INTERPOLATION_GAP_MS)continue;
-      const ratio=(time-point.timestamp)/(next.timestamp-point.timestamp||1);
-      result.push({time,uv,fraction:Math.min(1,uv/11),temperature:point.temperature+(next.temperature-point.temperature)*ratio});
+      result.push({time,uv});
     }
     return result;
   };
-  let uvScaleFraction=sharedScale?.uvScaleFraction;
-  if(!Number.isFinite(uvScaleFraction)&&hasUv){
-    const week=mediumWeekVerticalBounds(titleDayCardRect(0));
-    const timelineBand=timelineDayBoundaryBand();
-    const geometries=[{top:week.graphTop,bottom:week.bottom,weekly:true},
-      {top:CANVAS.timelineTop+timelineBand.top,bottom:CANVAS.timelineTop+timelineBand.bottom,weekly:false}];
+  let uvScaleMaximum=sharedScale?.uvScaleMaximum;
+  if(!Number.isFinite(uvScaleMaximum)&&hasUv){
     const globalStart=Math.min(days[0],+windowStart),globalEnd=Math.max(days.at(-1),+windowEnd);
     const all=collectUv(globalStart,globalEnd,WEATHER_HOUR_MS/6);
-    uvScaleFraction=1;
-    for(const geometry of geometries){
-      const {top:gTop,bottom:gBottom,weekly:gWeekly}=geometry;
-      const gCurveTop=gTop+scaleVertical(gWeekly?2:7)+10+scaleVertical(gWeekly?5:7)*.6+2+
-        (gWeekly?MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE:22)+1+7;
-      const gCurveBottom=gBottom-scaleVertical(gWeekly?4:8);
-      const span=gBottom-gCurveTop;
-      if(span<=0)continue;
-      for(const reading of all){
-        const norm=high>low?Math.max(0,Math.min(1,(high-reading.temperature)/(high-low))):.5;
-        const room=(gBottom-(gCurveTop+norm*(gCurveBottom-gCurveTop)))/span;
-        uvScaleFraction=Math.min(uvScaleFraction,Math.max(0,room)/reading.fraction);
-      }
-    }
+    uvScaleMaximum=Math.max(11,...all.map(reading=>reading.uv));
   }
-  if(!Number.isFinite(uvScaleFraction))uvScaleFraction=1;
-  const uvMaxHeight=(bottom-curveTop)*uvScaleFraction;
+  if(!Number.isFinite(uvScaleMaximum))uvScaleMaximum=11;
+  const uvMaxHeight=bottom-curveTop;
   const uvScaleTop=bottom-uvMaxHeight;
-  const uvBars=(hasUv?collectUv(from,to,WEATHER_HOUR_MS/(weekly?2:6),display):[]).map(({time,uv,fraction})=>
-    ({x:xAt(time),uv,bottom,y:bottom-uvMaxHeight*fraction})).filter(bar=>bar.y<bar.bottom);
+  const uvBars=(hasUv?collectUv(from,to,WEATHER_HOUR_MS/(weekly?2:6)):[]).map(({time,uv})=>
+    ({x:xAt(time),uv,bottom,y:bottom-uvMaxHeight*Math.min(1,uv/uvScaleMaximum)})).filter(bar=>bar.y<bar.bottom);
 
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,uvScaleTop,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleFraction},
+    curve,bars,uvBars,uvScaleTop,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
@@ -11755,7 +11736,8 @@ function moonPhaseForDate(date) {
     return {
       phase: "new",
       name: "LUA NOVA",
-      illumination: 0,
+      illumination: crescentIllumination,
+      waxing: fraction < 0.5,
     };
   }
   if (fraction < 0.1875) {
@@ -11769,35 +11751,36 @@ function moonPhaseForDate(date) {
     return {
       phase: "first-quarter",
       name: "QUARTO CRESCENTE",
-      illumination: 0.5,
+      illumination: crescentIllumination,
     };
   }
   if (fraction < 0.4375) {
     return {
       phase: "waxing-gibbous",
       name: "LUA GIBOSA CRESCENTE",
-      illumination: 0.75,
+      illumination: crescentIllumination,
     };
   }
   if (fraction < 0.5625) {
     return {
       phase: "full",
       name: "LUA CHEIA",
-      illumination: 1,
+      illumination: crescentIllumination,
+      waxing: fraction < 0.5,
     };
   }
   if (fraction < 0.6875) {
     return {
       phase: "waning-gibbous",
       name: "LUA GIBOSA MINGUANTE",
-      illumination: 0.75,
+      illumination: crescentIllumination,
     };
   }
   if (fraction < 0.8125) {
     return {
       phase: "last-quarter",
       name: "QUARTO MINGUANTE",
-      illumination: 0.5,
+      illumination: crescentIllumination,
     };
   }
   return {

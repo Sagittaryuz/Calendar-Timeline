@@ -479,10 +479,8 @@ async function main() {
     const sameDate=moons[0].marks.find(mark=>mark.time===moons[1].marks[0].time);
     assert(sameDate&&JSON.stringify(sameDate.moon)===JSON.stringify(moons[1].marks[0].moon),
       'Weekly and timeline use the same phase for the same local midnight');
-    assert.equal(moons[0].marks[0].size,Math.ceil(Math.hypot(19*.62,19*.75)+4),
-      'Weekly moons match the standard single-digit reminder diameter');
-    assert(weekly.agenda.reminders.some(mark=>mark.size===moons[0].marks[0].size),
-      'At least one uncompressed reminder shares the moon diameter');
+    assert.equal(moons[0].marks[0].size,Math.ceil(Math.hypot(19*.62,19*.75)+4)-2,
+      'Weekly moons leave a small upper clearance while remaining on the cloud axis');
     const colorGraph={...weekly,weekMask:undefined,curve:[],bars:[],cloudBands:[],agenda:null,lineMarks:[],uvScaleTop:100,
       uvBars:[1,3,6,8,11].map((uv,i)=>({x:120+i*15,y:140-40*uv/11,bottom:140,uv}))};
     const uvInk=paintLabels([colorGraph]).ctx;
@@ -491,21 +489,17 @@ async function main() {
     assert(base[1]>base[0]&&upper[0]>upper[1]&&upper[2]>upper[1],
       'A high UV line changes from green at its base to purple near its top');
     assert.equal(rgba(120,110)[3],0,'A low UV line stops before high UV levels');
-    assert.equal(weekly.temperatureScale.uvScaleFraction,timeline.temperatureScale.uvScaleFraction,
+    assert.equal(weekly.temperatureScale.uvScaleMaximum,timeline.temperatureScale.uvScaleMaximum,
       'The weekly cards and timeline use the same proportional UV scale');
     for(const graph of [weekly,timeline]){
       assert(graph.uvBars.length>0,'Hourly UV readings produce bars');
       assert(graph.uvBars.every(bar=>bar.uv>0&&bar.y<bar.bottom),'UV bars stay above the chart baseline');
       assert(graph.uvBars.every(bar=>bar.y>=graph.temperatureScale.top-1e-6),'UV bars stay below the thermal scale top');
-      assert(graph.uvBars.every(bar=>Math.abs((bar.bottom-bar.y)/(bar.bottom-graph.uvScaleTop)-Math.min(1,bar.uv/11))<1e-7),
+      assert(graph.uvBars.every(bar=>Math.abs((bar.bottom-bar.y)/(bar.bottom-graph.uvScaleTop)-Math.min(1,bar.uv/graph.temperatureScale.uvScaleMaximum))<1e-7),
         'All UV line heights use a common proportional scale');
       assert(graph.uvBars.every(bar=>Math.abs((bar.bottom-bar.y)/(bar.bottom-graph.temperatureScale.top)-
-        graph.temperatureScale.uvScaleFraction*Math.min(1,bar.uv/11))<1e-7),
+        Math.min(1,bar.uv/graph.temperatureScale.uvScaleMaximum))<1e-7),
         'UV height retains the same proportion of the thermal plotting area in both panels');
-      for(const bar of graph.uvBars){
-        const point=graph.curve.find(point=>Math.abs(point.x-bar.x)<1e-7);
-        assert(point&&bar.y>=point.y-1e-7,'A UV bar never rises above the matching thermal point');
-      }
     }
 
     for(const graph of [weekly,timeline]){
@@ -520,12 +514,27 @@ async function main() {
     const graphCenter=weekly.rect.y+weekly.rect.height/2;
     const lensCenter=focusedFrame.y+focusedFrame.height/2;
     const moonArcs=paintLabels([moons[0]],false,1,false,true).arcs;
-    const mark=moons[0].marks[0];
+    const mark=moons[0].marks.find(mark=>mark.x>focusedFrame.x+mark.size&&mark.x<focusedFrame.x+focusedFrame.width-mark.size);
     const focusedMoonY=lensCenter+(weekly.cloudAxisY-graphCenter)*zoom;
-    assert(moonArcs.some(([x,y,r])=>Math.abs(x-mark.x)<1e-7&&Math.abs(y-focusedMoonY)<1e-7&&
+    if(mark)assert(moonArcs.some(([x,y,r])=>Math.abs(x-mark.x)<1e-7&&Math.abs(y-focusedMoonY)<1e-7&&
       Math.abs(r-mark.size*zoom/2)<1e-7),'The focused moon follows the cloud zoom while retaining its midnight x');
-    assert(moonArcs.some(([x,y,r])=>Math.abs(x-mark.x)<1e-7&&Math.abs(y-weekly.cloudAxisY)<1e-7&&
-      Math.abs(r-mark.size/2)<1e-7),'The unfocused moon keeps the regular cloud axis and diameter');
+    for(const moon of moons[0].marks){
+      const radii=moonArcs.filter(([x])=>Math.abs(x-moon.x)<1e-7).map(([,y,r])=>`${y.toFixed(5)}:${r.toFixed(5)}`);
+      assert.equal(new Set(radii).size,1,'A moon remains a single continuous disc at a lens edge');
+    }
+    for(const edge of [focusedFrame.x,focusedFrame.x+focusedFrame.width]){
+      let previous;
+      for(let dx=-12;dx<=12;dx++){
+        const probe={...moons[0],marks:[{...moons[0].marks[0],x:edge+dx}]};
+        const arcs=paintLabels([probe],false,1,false,true).arcs;
+        const dimensions=new Set(arcs.map(([,y,r])=>`${y.toFixed(6)}:${r.toFixed(6)}`));
+        assert.equal(dimensions.size,1,'Lens boundary never slices the moon');
+        const [,y,r]=arcs[0];
+        if(previous)assert(Math.abs(y-previous.y)<2&&Math.abs(r-previous.r)<2,
+          'The moon changes size and height smoothly across the lens edge');
+        previous={y,r};
+      }
+    }
     const zoomedTop=lensCenter+(weekly.rect.y-graphCenter)*zoom;
     const zoomedBottom=lensCenter+(weekly.rect.y+weekly.rect.height-graphCenter)*zoom;
     assert(Math.abs(zoomedTop-focusedFrame.y)<1e-7&&
@@ -594,15 +603,14 @@ async function main() {
     }
     if(width===364){
       const extension=Array.from({length:24},(_,i)=>({timestamp:+at(20,i+1),temperature:5,
-        uvIndex:11,rainMM:0,rainChance:0,cloudiness:0}));
+        uvIndex:i%2?15:13,rainMM:0,rainChance:0,cloudiness:0}));
       const crossing=flatten((await run(at(19,23),[...forecast,...extension],[])).image);
       const upperCross=weather(crossing,true),lowerCross=weather(crossing,false);
-      assert.equal(upperCross.temperatureScale.uvScaleFraction,lowerCross.temperatureScale.uvScaleFraction,
+      assert.equal(upperCross.temperatureScale.uvScaleMaximum,lowerCross.temperatureScale.uvScaleMaximum,
         'Shared UV scale includes timeline samples beyond the end of the weekly cards');
-      for(const bar of lowerCross.uvBars){
-        const point=lowerCross.curve.find(point=>Math.abs(point.x-bar.x)<1e-7);
-        assert(point&&bar.y>=point.y-1e-7,'Out-of-week UV stays below the clamped thermal curve');
-      }
+      assert(lowerCross.temperatureScale.uvScaleMaximum>=15,'Values above 11 remain distinguishable');
+      assert(lowerCross.uvBars.some(bar=>{const point=lowerCross.curve.find(point=>Math.abs(point.x-bar.x)<1e-7);return point&&bar.y<point.y;}),
+        'High UV can exceed the thermal curve when the air is cooler');
     }
     const absentUv=forecast.map(({uvIndex,...hour})=>hour);
     const noUvOps=flatten((await run(at(17,16),absentUv,[])).image);
@@ -668,7 +676,10 @@ async function main() {
     const birthdayTitles=ops.filter(op=>op.type==='birthdayTitle');
     assert(birthdayTitles.length>=2&&birthdayTitles.every(op=>op.text.startsWith('🎂 ')),
       'Birthday names in the timeline retain the cake emoji');
-    const {texts:paintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
+    const {texts:allPaintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
+    assert.equal(allPaintedLabels.filter(label=>label.text==='24h').length,2,
+      'Timeline extrema identify the visible-window period');
+    const paintedLabels=allPaintedLabels.filter(label=>label.text.endsWith('°'));
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
     assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['RGB(255,174,31)','RGB(255,83,41)'],
       'Minimum and maximum labels follow their curve colors');

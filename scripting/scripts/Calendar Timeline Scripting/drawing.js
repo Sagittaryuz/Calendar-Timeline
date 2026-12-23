@@ -336,6 +336,20 @@ const originalColor=color=>color;
 
 
 function replayMaskedWeek(ctx,op,width,height){
+  // A moon is one continuous object, including while it enters the lens.
+  if(op.type==='mediumMoon'&&op.lensRect&&op.lensGraphRect){
+    const lens=op.lensRect,graph=op.lensGraphRect,zoom=lens.height/graph.height;
+    const marks=op.marks.map(mark=>{
+      const radius=mark.size/2;
+      const inside=Math.min(mark.x-lens.x,lens.x+lens.width-mark.x);
+      const t=Math.max(0,Math.min(1,(inside+radius)/(2*radius||1)));
+      const weight=t*t*(3-2*t);
+      const enlargedY=lens.y+lens.height/2+(mark.y-graph.y-graph.height/2)*zoom;
+      return {...mark,y:mark.y+(enlargedY-mark.y)*weight,size:mark.size*(1+(zoom-1)*weight)};
+    });
+    replayMediumMoon(ctx,{marks});
+    return;
+  }
   // The clockwise lens and the counterclockwise canvas form complementary clips.
   for(const focused of [false,true]){
     const tint=originalColor;
@@ -363,7 +377,7 @@ function replayMaskedWeek(ctx,op,width,height){
       replayMediumMoon(ctx,{marks});
     }
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
-    else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
+    else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint,undefined,focused?lensBend(op):null);
     else if(op.type==='fillRect'){
       ctx.fillStyle=op.state.fill.css();
       ctx.fillRect(op.rect.x,op.rect.y,op.rect.width,op.rect.height);
@@ -471,14 +485,14 @@ function replayMediumMoon(ctx,{marks,clip}){
   for(const {x,y,size,moon} of marks){
     const radius=size/2,phase=moon.phase;
     const light=Math.max(0,Math.min(1,moon.illumination));
-    const waxing=phase.startsWith('waxing')||phase==='first-quarter';
+    const waxing=moon.waxing??(phase.startsWith('waxing')||phase==='first-quarter');
     ctx.save();ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
     ctx.fillStyle='#323943';ctx.fill();ctx.clip();
     if(light>0){
-      const visible=phase.includes('crescent')?Math.max(.16,light):light;
+      const visible=light;
       const edge=(1-2*visible)*radius*1.3333;
       ctx.beginPath();
-      if(waxing||phase==='full'){
+      if(waxing){
         ctx.arc(x,y,radius,-Math.PI/2,Math.PI/2);
         ctx.bezierCurveTo(x+edge,y+radius*.55,x+edge,y-radius*.55,x,y-radius);
       }else{
@@ -493,7 +507,7 @@ function replayMediumMoon(ctx,{marks,clip}){
   ctx.restore();
 }
 
-function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
+function replayMediumDaylight(ctx,bands,tint=originalColor,clip,bend=null){
   ctx.save();
   if(clip){
     ctx.beginPath();
@@ -501,6 +515,17 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
     ctx.clip();
   }
   const opacity=Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1;
+  const fillBand=(left,right,top,bottom)=>{
+    if(!bend){ctx.fillRect(left,top,right-left,bottom-top);return;}
+    ctx.beginPath();
+    const steps=Math.max(1,Math.ceil((right-left)/5));
+    for(let i=0;i<=steps;i++){
+      const p=bend(left+(right-left)*i/steps,top);
+      if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+    }
+    for(let i=steps;i>=0;i--){const p=bend(left+(right-left)*i/steps,bottom);ctx.lineTo(p.x,p.y);}
+    ctx.closePath();ctx.fill();
+  };
   // Both layers start at full strength. Weak daylight is mostly diffuse
   // and thins quickly, while strong daylight keeps a deeper amber layer.
   const layers=[
@@ -524,7 +549,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
         const y0=Math.round(top+i*strip),y1=Math.round(top+(i+1)*strip);
         if(y1<=y0)continue;
         if(gradient?.addColorStop){
-          ctx.fillRect(left,y0,right-left,y1-y0);
+          fillBand(left,right,y0,y1);
         }else{
           for(let j=1;j<solar.length;j++){
             const a=solar[j-1],b=solar[j];
@@ -532,7 +557,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
             const x1=Math.min(right,dawn+(dusk-dawn)*b.position);
             if(x1<=x0)continue;
             ctx.fillStyle=color((a.strength+b.strength)/2);
-            ctx.fillRect(x0,y0,x1-x0,y1-y0);
+            fillBand(x0,x1,y0,y1);
           }
         }
       }
@@ -544,7 +569,7 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
         bar.addColorStop(position,tint('rgba(255,202,35,'+Math.min(1,strength*.95)+')'));
       ctx.save();ctx.fillStyle=bar;
       ctx.shadowColor='rgba(255,190,0,0.95)';ctx.shadowBlur=8;
-      ctx.fillRect(left,solarTop,right-left,3);
+      fillBand(left,right,solarTop,solarTop+3);
       ctx.restore();
     }
   }
@@ -614,8 +639,10 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     // The same vertical level represents the same UV index in every line.
     const bottom=op.uvBars[0].bottom;
     const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
+    const maximum=Math.max(11,op.temperatureScale.uvScaleMaximum??11);
     for(const [uv,color] of [[0,'#22BD65'],[3,'#F2E944'],[6,'#FF9B22'],[8,'#F64059'],[11,'#CB3DF2']])
-      gradient.addColorStop(uv/11,tint(color));
+      gradient.addColorStop(uv/maximum,tint(color));
+    if(maximum>11)gradient.addColorStop(1,tint('#CB3DF2'));
     ctx.strokeStyle=gradient;ctx.lineWidth=1.2;ctx.beginPath();
     for(const bar of op.uvBars){
       if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
@@ -660,8 +687,8 @@ function replayMediumWeather(ctx,op,tint=originalColor){
 function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
   const groups=[];
   for(const band of bands){
-    const x0=bend?bend(band.left,band.y).x:band.left;
-    const x1=bend?bend(band.right,band.y).x:band.right;
+    const x0=band.left;
+    const x1=band.right;
     if(x1<=x0)continue;
     const part={left:x0,right:x1,base:band.y+10,depth:Math.max(1,band.height*.6),alpha:band.alpha};
     const current=groups.at(-1);
@@ -670,17 +697,21 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
   }
   ctx.save();
   ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.2;
+  const map=(x,y)=>bend?bend(x,y):{x,y};
+  const move=(x,y)=>{const p=map(x,y);ctx.moveTo(p.x,p.y);};
+  const line=(x,y)=>{const p=map(x,y);ctx.lineTo(p.x,p.y);};
+  const bezier=(x1,y1,x2,y2,x3,y3)=>{const a=map(x1,y1),b=map(x2,y2),c=map(x3,y3);ctx.bezierCurveTo(a.x,a.y,b.x,b.y,c.x,c.y);};
   for(const group of groups){
     const first=group[0],last=group.at(-1);
-    ctx.beginPath();ctx.moveTo(first.left,first.base);
+    ctx.beginPath();move(first.left,first.base);
     for(const part of group){
       const mid=(part.left+part.right)/2;
-      ctx.bezierCurveTo(part.left,part.base-part.depth,mid,part.base-part.depth,part.right,part.base-part.depth);
+      bezier(part.left,part.base-part.depth,mid,part.base-part.depth,part.right,part.base-part.depth);
     }
-    ctx.lineTo(last.right,last.base);
+    line(last.right,last.base);
     for(const part of group.slice().reverse()){
       const mid=(part.left+part.right)/2;
-      ctx.bezierCurveTo(part.right,part.base+part.depth,mid,part.base+part.depth,part.left,part.base+part.depth);
+      bezier(part.right,part.base+part.depth,mid,part.base+part.depth,part.left,part.base+part.depth);
     }
     ctx.closePath();
     const alpha=group.reduce((sum,part)=>sum+part.alpha,0)/group.length;
@@ -694,10 +725,11 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
 function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
   for(const {x,y,width,height,color} of bars){
     if(width<=0||height<=0)continue;
-    const left=bend?bend(x+width/2,y).x-width/2:x;
+    const anchor=bend?bend(x+width/2,y):{x:x+width/2,y};
+    const left=anchor.x-width/2;
     ctx.fillStyle=tint(color);
     ctx.beginPath();
-    rainbowRoundedPath(ctx,left,y,width,height,Math.min(1,width/2,height/2));
+    rainbowRoundedPath(ctx,left,anchor.y,width,height,Math.min(1,width/2,height/2));
     ctx.fill();
   }
 }
@@ -742,10 +774,14 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
-  for(const {x,y,value,temperature,left,right} of lineMarks){
+  for(const {x,y,value,temperature,left,right,scopeLabel} of lineMarks){
     const numeric=Number.isFinite(temperature)?temperature:parseFloat(value);
     const color=tint(thermalColor(numeric));
-    const width=ctx.measureText(value).width+6;
+    const valueWidth=ctx.measureText(value).width;
+    let scopeWidth=0;
+    if(scopeLabel){ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*.48));scopeWidth=ctx.measureText(scopeLabel).width+3;
+      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));}
+    const width=valueWidth+scopeWidth+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
     const anchor=clampX(x);
@@ -766,7 +802,12 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
         if(candidate<best){best=candidate;cx=px;top=py;}
       }
     }
-    centerCanvasInk(ctx,value,cx,top+height/2,color,true);
+    centerCanvasInk(ctx,value,cx-scopeWidth/2,top+height/2,color,true);
+    if(scopeLabel){
+      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*.48));
+      centerCanvasInk(ctx,scopeLabel,cx+valueWidth/2+1,top+height*.58,tint('rgba(225,229,235,0.88)'),true);
+      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
+    }
   }
 }
 
