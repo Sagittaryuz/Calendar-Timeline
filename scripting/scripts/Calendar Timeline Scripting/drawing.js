@@ -774,14 +774,10 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
-  for(const {x,y,value,temperature,left,right,scopeLabel} of lineMarks){
+  for(const {x,y,value,temperature,left,right} of lineMarks){
     const numeric=Number.isFinite(temperature)?temperature:parseFloat(value);
     const color=tint(thermalColor(numeric));
-    const valueWidth=ctx.measureText(value).width;
-    let scopeWidth=0;
-    if(scopeLabel){ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*.48));scopeWidth=ctx.measureText(scopeLabel).width+3;
-      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));}
-    const width=valueWidth+scopeWidth+6;
+    const width=ctx.measureText(value).width+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
     const anchor=clampX(x);
@@ -802,12 +798,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
         if(candidate<best){best=candidate;cx=px;top=py;}
       }
     }
-    centerCanvasInk(ctx,value,cx-scopeWidth/2,top+height/2,color,true);
-    if(scopeLabel){
-      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*.48));
-      centerCanvasInk(ctx,scopeLabel,cx+valueWidth/2+1,top+height*.58,tint('rgba(225,229,235,0.88)'),true);
-      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
-    }
+    centerCanvasInk(ctx,value,cx,top+height/2,color,true);
   }
 }
 

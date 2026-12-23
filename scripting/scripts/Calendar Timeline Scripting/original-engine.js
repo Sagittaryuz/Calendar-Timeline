@@ -5211,8 +5211,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   };
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
-    : marksForRange(visibleSamples,xAt(from),xAt(to)).map(mark=>({...mark,
-      scopeLabel:Math.round((to-from)/WEATHER_HOUR_MS)+'h'}));
+    : marksForRange(visibleSamples,xAt(from),xAt(to));
   const rainHeight = mediumRainMaximumHeight(top,bottom,weekly);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];

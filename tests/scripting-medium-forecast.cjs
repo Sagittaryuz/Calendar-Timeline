@@ -677,8 +677,8 @@ async function main() {
     assert(birthdayTitles.length>=2&&birthdayTitles.every(op=>op.text.startsWith('🎂 ')),
       'Birthday names in the timeline retain the cake emoji');
     const {texts:allPaintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
-    assert.equal(allPaintedLabels.filter(label=>label.text==='24h').length,2,
-      'Timeline extrema identify the visible-window period');
+    assert.equal(allPaintedLabels.filter(label=>label.text==='24h').length,0,
+      'Timeline extrema do not display the 24h suffix');
     const paintedLabels=allPaintedLabels.filter(label=>label.text.endsWith('°'));
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
     assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['RGB(255,174,31)','RGB(255,83,41)'],
