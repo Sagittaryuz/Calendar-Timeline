@@ -199,7 +199,8 @@ async function main() {
   function paintLabels(ops,nativeMetrics=false,initialOpacity=1,unreadableAlpha=false,keepWeekMask=false,noSolarGlow=false) {
     const ctx=canvas.createCanvas(1092,510).getContext('2d');
     ctx.globalAlpha=initialOpacity;
-    const texts=[],shadows=[],scales=[];
+    const texts=[],shadows=[],scales=[],arcs=[];
+    const arc=ctx.arc.bind(ctx);ctx.arc=(...args)=>{arcs.push(args);arc(...args);};
     const scale=ctx.scale.bind(ctx);
     ctx.scale=(x,y)=>{scales.push([x,y]);scale(x,y);};
     let pathStrokes=0;const strokeColors=[];
@@ -236,7 +237,7 @@ async function main() {
       },
     });
     d.replay(bridge,keepWeekMask?ops:ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
-    return {texts,ctx,shadows,pathStrokes,scales,strokeColors};
+    return {texts,ctx,shadows,pathStrokes,scales,strokeColors,arcs};
   }
   function assertThermalLabelSide(marks,texts) {
     const labels=texts.filter(({text})=>text.endsWith('°'));
@@ -466,6 +467,9 @@ async function main() {
     const moons=ops.filter(op=>op.type==='mediumMoon');
     assert.equal(moons.length,2,'Weekly and timeline moon markers are drawn');
     assert.equal(moons[0].marks.length,6,'One moon marks each internal midnight');
+    assert.equal(moons[0].weekMask,lens(model).path,'Weekly moon follows the moving lens mask');
+    assert(moons[0].marks.every(mark=>Math.abs(mark.y-weekly.cloudAxisY)<1e-7),
+      'Every weekly moon is centered on the cloud axis before magnification');
     assert.equal(moons[1].marks.length,1,'The timeline has exactly one visible midnight moon');
     assert(Math.abs(moons[1].marks[0].x-midnightAt(model))<1e-6,'Moon aligns with midnight');
     assert(Math.abs(moons[1].marks[0].y-timeline.cloudAxisY)<1e-7,
@@ -506,6 +510,13 @@ async function main() {
     assert(Math.abs(actualZoom-zoom)<1e-9,'The lens zoom is derived from the available height');
     const graphCenter=weekly.rect.y+weekly.rect.height/2;
     const lensCenter=focusedFrame.y+focusedFrame.height/2;
+    const moonArcs=paintLabels([moons[0]],false,1,false,true).arcs;
+    const mark=moons[0].marks[0];
+    const focusedMoonY=lensCenter+(weekly.cloudAxisY-graphCenter)*zoom;
+    assert(moonArcs.some(([x,y,r])=>Math.abs(x-mark.x)<1e-7&&Math.abs(y-focusedMoonY)<1e-7&&
+      Math.abs(r-mark.size*zoom/2)<1e-7),'The focused moon follows the cloud zoom while retaining its midnight x');
+    assert(moonArcs.some(([x,y,r])=>Math.abs(x-mark.x)<1e-7&&Math.abs(y-weekly.cloudAxisY)<1e-7&&
+      Math.abs(r-mark.size/2)<1e-7),'The unfocused moon keeps the regular cloud axis and diameter');
     const zoomedTop=lensCenter+(weekly.rect.y-graphCenter)*zoom;
     const zoomedBottom=lensCenter+(weekly.rect.y+weekly.rect.height-graphCenter)*zoom;
     assert(Math.abs(zoomedTop-focusedFrame.y)<1e-7&&

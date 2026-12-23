@@ -5010,7 +5010,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
   const moonSize=mediumWeekReminderDiameter({count:1,completed:false});
   ctx.op('mediumMoon',{rect:graph.rect,marks:days.slice(1,-1).map(time=>({
-    x:xAt(time),y:graphTop+scaleVertical(2)+moonSize/2+1,
+    x:xAt(time),y:graph.cloudAxisY,
     size:moonSize,moon:moonPhaseForDate(new Date(time)),time,
   }))});
   for (const time of days.slice(0,-1)) {
@@ -5041,7 +5041,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
       op.focusLeft=frame.rect.x;
       op.focusRight=frame.rect.x+frame.rect.width;
     }
-    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumWeekDividers'||op.type==='weekendBand'||op.weeklyBaseline){
+    if(op.type==='mediumDaylight'||op.type==='mediumWeather'||op.type==='mediumMoon'||op.type==='mediumWeekDividers'||op.type==='weekendBand'||op.weeklyBaseline){
       op.weekMask=frame?.path??[];
       op.lensRect=frame?.rect;
       op.lensGraphRect=graph.rect;

@@ -347,13 +347,22 @@ function replayMaskedWeek(ctx,op,width,height){
     }
     for(const [method,...args] of op.weekMask)ctx[method](...args);
     ctx.clip();
-    if(focused&&op.type!=='mediumWeekDividers'&&op.lensRect&&op.lensGraphRect){
+    if(focused&&op.type!=='mediumWeekDividers'&&op.type!=='mediumMoon'&&op.lensRect&&op.lensGraphRect){
       const r=op.lensRect,cx=r.x+r.width/2,cy=r.y+r.height/2;
       const graphCenter=op.lensGraphRect.y+op.lensGraphRect.height/2;
       const zoom=r.height/op.lensGraphRect.height;
       ctx.translate(cx,cy);ctx.scale(zoom,zoom);ctx.translate(-cx,-graphCenter);
     }
-    if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
+    if(op.type==='mediumMoon'){
+      const lens=op.lensRect,graph=op.lensGraphRect;
+      const zoom=focused&&lens&&graph?lens.height/graph.height:1;
+      const graphCenter=graph?graph.y+graph.height/2:0;
+      const lensCenter=lens?lens.y+lens.height/2:0;
+      const marks=focused&&lens&&graph?op.marks.map(mark=>({...mark,
+        y:lensCenter+(mark.y-graphCenter)*zoom,size:mark.size*zoom})):op.marks;
+      replayMediumMoon(ctx,{marks});
+    }
+    else if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint);
     else if(op.type==='fillRect'){
       ctx.fillStyle=op.state.fill.css();
