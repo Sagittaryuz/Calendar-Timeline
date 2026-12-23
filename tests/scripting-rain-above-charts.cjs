@@ -22,8 +22,8 @@ async function main(){
     assert(card?.height>0);
     const maxRain=rain.bars[0];
     const halfway=maxRain.y+maxRain.height/2;
-    assert(card.y>=halfway&&card.y-halfway<4,
-      'The first chart starts at the midpoint of the maximum rain extent with its row gap');
+    assert(card.y>=halfway-5&&card.y-(halfway-5)<4,
+      'The first chart starts five canvas units above the midpoint of the maximum rain extent');
     assert(card.y+card.height<wet.hourLegend.y,'Charts stay above the hour legend');
     const overlappingX=rain.bars.filter(b=>b.x>=card.x&&b.x<card.x+card.width);
     assert(overlappingX.some(b=>b.y<card.y+card.height&&b.y+b.height>card.y),

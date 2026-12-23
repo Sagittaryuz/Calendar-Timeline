@@ -4099,7 +4099,7 @@ async function renderWidget(items, loadError) {
     const start=startOfDay(windowStart);
     const midnight=+start<+windowStart?addDays(start,1):start;
     if(+midnight>=+windowStart && +midnight<=+windowEnd){
-      const size=timelineDayBoundaryGap()-weekdayDividerWidth()/2;
+      const size=2*(timelineDayBoundaryGap()-weekdayDividerWidth()/2);
       contentCtx.op('mediumMoon',{rect:timelineOutline.rect,clip:timelineOutline.path,marks:[{
         x:CANVAS.plotLeft+timeToX(midnight),y:timelineOutline.rect.y+scaleVertical(7)+size/2+2,
         size,moon:moonPhaseForDate(midnight),time:+midnight,
@@ -5262,7 +5262,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   // adjacent hours and never synthesize a reading for missing forecasts.
   const uvSamples=hours.map(hour=>({time:finiteWeatherNumber(hour?.timestamp),uv:finiteWeatherNumber(hour?.uvIndex)}))
     .filter(sample=>sample.time!==null).sort((a,b)=>a.time-b.time);
-  const uvBars=[];
+  const uvCandidates=[];
   let ui=0,ci=0;
   const uvStep=WEATHER_HOUR_MS/(weekly?2:6);
   for(let time=Math.ceil(from/uvStep)*uvStep;time<to;time+=uvStep){
@@ -5277,12 +5277,18 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
     if(!point||time<point.timestamp||!next||next.move||next.timestamp-point.timestamp>WEATHER_MAX_INTERPOLATION_GAP_MS)continue;
     const ratio=(time-point.timestamp)/(next.timestamp-point.timestamp||1);
     const temp=point.temperature+(next.temperature-point.temperature)*ratio;
-    const x=xAt(time), height=(bottom-curveTop)*Math.min(1,uv/11);
-    const barTop=Math.max(yAt(temp),bottom-height);
-    if(barTop<bottom)uvBars.push({x,y:barTop,bottom,uv});
+    const x=xAt(time),fraction=Math.min(1,uv/11),curveY=yAt(temp);
+    if(curveY<bottom)uvCandidates.push({x,uv,fraction,curveY});
   }
+  // A single vertical scale keeps each color at the same UV level for every
+  // hour, while ensuring all lines remain beneath the temperature curve.
+  const uvMaxHeight=uvCandidates.reduce((height,bar)=>
+    Math.min(height,(bottom-bar.curveY)/bar.fraction),bottom-curveTop);
+  const uvScaleTop=bottom-uvMaxHeight;
+  const uvBars=uvCandidates.map(({x,uv,fraction})=>({x,uv,bottom,y:bottom-uvMaxHeight*fraction}))
+    .filter(bar=>bar.y<bar.bottom);
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
+    curve,bars,uvBars,uvScaleTop,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
@@ -8025,7 +8031,7 @@ function timelineChartTop() {
       const graphBottom=CANVAS.timelineTop+mediumHourTickTopY()-mediumInteriorGap();
       const halfway=mediumRainMaximumOrigin(seam.top,false)+
         mediumRainMaximumHeight(seam.top,graphBottom,false)/2;
-      return Math.max(seam.top+chartToHoursGap(),halfway)-CANVAS.timelineTop;
+      return Math.max(seam.top+chartToHoursGap(),halfway-5)-CANVAS.timelineTop;
     }
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
@@ -8038,7 +8044,7 @@ function timelineChartTop() {
 function timelineChartBottom() {
   // In the medium widget the tick marks are above the hour labels.
   const footerTop = mediumForecastLayout ? mediumHourTickTopY() : bottomHourLegendTopY();
-  return footerTop - chartToHoursGap();
+  return footerTop - chartToHoursGap() - (mediumForecastLayout ? 5 : 0);
 }
 
 function timelineRowHeight(date = null, rowCount = null) {

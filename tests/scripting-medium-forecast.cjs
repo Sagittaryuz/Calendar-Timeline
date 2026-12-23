@@ -475,15 +475,20 @@ async function main() {
       'Weekly moons match the standard single-digit reminder diameter');
     assert(weekly.agenda.reminders.some(mark=>mark.size===moons[0].marks[0].size),
       'At least one uncompressed reminder shares the moon diameter');
-    const colorGraph={...weekly,weekMask:undefined,curve:[],bars:[],cloudBands:[],agenda:null,lineMarks:[],
-      uvBars:[1,3,6,8,11].map((uv,i)=>({x:120+i*15,y:100,bottom:140,uv}))};
-    assert.deepEqual(paintLabels([colorGraph]).strokeColors.map(color=>String(color).toUpperCase()),
-      ['#22BD65','#F2E944','#FF9B22','#F64059','#CB3DF2'],
-      'UV line colors follow their own index across all five bands');
+    const colorGraph={...weekly,weekMask:undefined,curve:[],bars:[],cloudBands:[],agenda:null,lineMarks:[],uvScaleTop:100,
+      uvBars:[1,3,6,8,11].map((uv,i)=>({x:120+i*15,y:140-40*uv/11,bottom:140,uv}))};
+    const uvInk=paintLabels([colorGraph]).ctx;
+    const rgba=(x,y)=>[...uvInk.getImageData(x,y,1,1).data];
+    const base=rgba(180,139), upper=rgba(180,101);
+    assert(base[1]>base[0]&&upper[0]>upper[1]&&upper[2]>upper[1],
+      'A high UV line changes from green at its base to purple near its top');
+    assert.equal(rgba(120,110)[3],0,'A low UV line stops before high UV levels');
     for(const graph of [weekly,timeline]){
       assert(graph.uvBars.length>0,'Hourly UV readings produce bars');
       assert(graph.uvBars.every(bar=>bar.uv>0&&bar.y<bar.bottom),'UV bars stay above the chart baseline');
       assert(graph.uvBars.every(bar=>bar.y>=graph.temperatureScale.top-1e-6),'UV bars stay below the thermal scale top');
+      assert(graph.uvBars.every(bar=>Math.abs((bar.bottom-bar.y)/(bar.bottom-graph.uvScaleTop)-Math.min(1,bar.uv/11))<1e-7),
+        'All UV line heights use a common proportional scale');
     }
 
     for(const graph of [weekly,timeline]){

@@ -604,21 +604,14 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     replayMediumRainBars(ctx,bars,tint,bend);
   }
   if(op.uvBars?.length){
-    // One color per hourly UV value, using the standard UV risk bands.
-    const bands=[
-      {limit:3,color:'#22BD65'}, {limit:6,color:'#F2E944'},
-      {limit:8,color:'#FF9B22'}, {limit:11,color:'#F64059'},
-      {limit:Infinity,color:'#CB3DF2'},
-    ];
-    ctx.lineWidth=1.2;
-    for(const [index,band] of bands.entries()){
-      const previous=index?bands[index-1].limit:0;
-      ctx.beginPath();
-      for(const bar of op.uvBars){
-        if(bar.uv>=previous&&bar.uv<band.limit){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);}
-      }
-      ctx.strokeStyle=tint(band.color);ctx.stroke();
-    }
+    // The same vertical level represents the same UV index in every line.
+    const bottom=op.uvBars[0].bottom;
+    const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
+    for(const [uv,color] of [[0,'#22BD65'],[3,'#F2E944'],[6,'#FF9B22'],[8,'#F64059'],[11,'#CB3DF2']])
+      gradient.addColorStop(uv/11,tint(color));
+    ctx.strokeStyle=gradient;ctx.lineWidth=1.2;ctx.beginPath();
+    for(const bar of op.uvBars){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);}
+    ctx.stroke();
   }
   if(curve.length>1){
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
