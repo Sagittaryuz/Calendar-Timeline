@@ -3,6 +3,7 @@
 import { drawDiagonal } from './diagonal-canvas.js';
 import { RectRaster } from './rect-raster.js';
 import { replayContourRefraction } from './contour-refraction.js';
+const BIRTHDAY_PINK='#EAA9E0';
 export class Size { constructor(width,height) {Object.assign(this,{width,height});} }
 export class Point { constructor(x,y) {Object.assign(this,{x,y});} }
 export class Rect { constructor(x,y,width,height) {Object.assign(this,{x,y,width,height});} }
@@ -126,11 +127,8 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumBirthdaySurface'){
       ctx.save();ctx.beginPath();
       rainbowRoundedPath(ctx,r.x,r.y,r.width,r.height,Math.min(11,r.width/2,r.height/2));
-      const gradient=ctx.createLinearGradient?.(0,r.y,0,r.y+r.height);
-      gradient?.addColorStop(0,new Color('#4B414F',op.opacity).css());
-      gradient?.addColorStop(1,new Color('#342D3D',op.opacity).css());
-      ctx.fillStyle=gradient??new Color('#403648',op.opacity).css();ctx.fill();
-      ctx.strokeStyle='rgba(255,255,255,0.13)';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle=new Color(BIRTHDAY_PINK,op.opacity).css();ctx.fill();
+      ctx.strokeStyle='rgba(234,169,224,0.25)';ctx.lineWidth=1;ctx.stroke();
       ctx.restore();
     }
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
@@ -820,7 +818,7 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});
   }
-  const birthdayColor=tint('#EAA9E0');
+  const birthdayColor=tint(BIRTHDAY_PINK);
   ctx.textAlign='left';
   for(const {x,y,count,left,size=markerSize} of birthdays){
     const radius=size/2;

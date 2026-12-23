@@ -869,8 +869,10 @@ async function main() {
     const birthdayCard={...birthdaySurface,rect:sampleRect};
     const eventCard={...eventSurface,rect:sampleRect};
     const birthdayInk=cardCenterPixel([birthdayCard]),eventInk=cardCenterPixel([eventCard]);
-    assert(Math.abs(birthdayInk[3]-eventInk[3])<=1&&birthdayInk[3]<255,
-      'Birthday and event fills have the same actual opacity');
+    assert(birthdayInk[3]<eventInk[3]&&Math.abs(birthdayInk[3]-128)<=1,
+      'Birthday fill is more transparent than the event fill');
+    assert(birthdayInk.slice(0,3).every((value,i)=>Math.abs(value-[234,169,224][i])<=1),
+      'Birthday card uses the same pink as the weekly birthday marker');
     const dark=new d.DrawContext();
     dark.setFillColor(d.Color.black());
     dark.fillRect(sampleRect);

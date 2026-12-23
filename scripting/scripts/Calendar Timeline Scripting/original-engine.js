@@ -215,6 +215,7 @@ const MEDIUM_HOUR_TICK_OFFSET = 5;
 const MEDIUM_HOUR_GUIDE_OFFSET = 3;
 const MEDIUM_HOUR_LABEL_SIZE = 19;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
+const MEDIUM_BIRTHDAY_CARD_OPACITY = .50;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const {width:displayWidth,height:displayHeight,family:displayFamily}=options.displaySize??{};
 const extraLargeForecastLayout = displayFamily === 'systemExtraLarge';
@@ -13196,7 +13197,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
     if (width <= 0) continue;
     const rect = new Rect(left, y, width, height);
     if(phase!=="content"){
-      if(mediumForecastLayout)ctx.op('mediumBirthdaySurface',{rect,role:'birthday-chart',opacity:MEDIUM_EVENT_CARD_OPACITY});
+      if(mediumForecastLayout)ctx.op('mediumBirthdaySurface',{rect,role:'birthday-chart',opacity:MEDIUM_BIRTHDAY_CARD_OPACITY});
       else ctx.drawRainbowFrame(rect,Math.min(scaleVertical(7),height/2,width/2),
         Math.min(scaleVertical(3),width/4),"birthday-chart");
     }
