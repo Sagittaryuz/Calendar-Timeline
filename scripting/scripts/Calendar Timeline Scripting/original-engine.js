@@ -5259,37 +5259,60 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       }
     }
   }
-  // UV values are hourly observations. Interpolate only between valid
-  // adjacent hours and never synthesize a reading for missing forecasts.
+  // Use the same UV readings and proportion in both panels. The safe
+  // fraction is computed over the full week plus the moving timeline.
   const uvSamples=hours.map(hour=>({time:finiteWeatherNumber(hour?.timestamp),uv:finiteWeatherNumber(hour?.uvIndex)}))
     .filter(sample=>sample.time!==null).sort((a,b)=>a.time-b.time);
-  const uvCandidates=[];
-  let ui=0,ci=0;
-  const uvStep=WEATHER_HOUR_MS/(weekly?2:6);
-  for(let time=Math.ceil(from/uvStep)*uvStep;time<to;time+=uvStep){
-    while(ui+1<uvSamples.length&&uvSamples[ui+1].time<=time)ui++;
-    const a=uvSamples[ui],b=uvSamples[ui+1];
-    if(!a||a.uv===null||time<a.time||time-a.time>=WEATHER_HOUR_MS)continue;
-    const uv=b&&b.uv!==null&&b.time-a.time===WEATHER_HOUR_MS
-      ? a.uv+(b.uv-a.uv)*(time-a.time)/(b.time-a.time) : a.uv;
-    if(uv<=0)continue;
-    while(ci+1<display.length&&display[ci+1].timestamp<=time)ci++;
-    const point=display[ci],next=display[ci+1];
-    if(!point||time<point.timestamp||!next||next.move||next.timestamp-point.timestamp>WEATHER_MAX_INTERPOLATION_GAP_MS)continue;
-    const ratio=(time-point.timestamp)/(next.timestamp-point.timestamp||1);
-    const temp=point.temperature+(next.temperature-point.temperature)*ratio;
-    const x=xAt(time),fraction=Math.min(1,uv/11),curveY=yAt(temp);
-    if(curveY<bottom)uvCandidates.push({x,uv,fraction,curveY});
+  const hasUv=uvSamples.some(sample=>sample.uv!==null&&sample.uv>0);
+  const collectUv=(rangeStart,rangeEnd,step,points=mediumTemperaturePoints(samples,rangeStart,rangeEnd))=>{
+    const result=[];
+    let ui=0,ci=0;
+    for(let time=Math.ceil(rangeStart/step)*step;time<rangeEnd;time+=step){
+      while(ui+1<uvSamples.length&&uvSamples[ui+1].time<=time)ui++;
+      const a=uvSamples[ui],b=uvSamples[ui+1];
+      if(!a||a.uv===null||time<a.time||time-a.time>=WEATHER_HOUR_MS)continue;
+      const uv=b&&b.uv!==null&&b.time-a.time===WEATHER_HOUR_MS
+        ? a.uv+(b.uv-a.uv)*(time-a.time)/(b.time-a.time) : a.uv;
+      if(uv<=0)continue;
+      while(ci+1<points.length&&points[ci+1].timestamp<=time)ci++;
+      const point=points[ci],next=points[ci+1];
+      if(!point||time<point.timestamp||!next||next.move||next.timestamp-point.timestamp>WEATHER_MAX_INTERPOLATION_GAP_MS)continue;
+      const ratio=(time-point.timestamp)/(next.timestamp-point.timestamp||1);
+      result.push({time,uv,fraction:Math.min(1,uv/11),temperature:point.temperature+(next.temperature-point.temperature)*ratio});
+    }
+    return result;
+  };
+  let uvScaleFraction=sharedScale?.uvScaleFraction;
+  if(!Number.isFinite(uvScaleFraction)&&hasUv){
+    const week=mediumWeekVerticalBounds(titleDayCardRect(0));
+    const timelineBand=timelineDayBoundaryBand();
+    const geometries=[{top:week.graphTop,bottom:week.bottom,weekly:true},
+      {top:CANVAS.timelineTop+timelineBand.top,bottom:CANVAS.timelineTop+timelineBand.bottom,weekly:false}];
+    const globalStart=Math.min(days[0],+windowStart),globalEnd=Math.max(days.at(-1),+windowEnd);
+    const all=collectUv(globalStart,globalEnd,WEATHER_HOUR_MS/6);
+    uvScaleFraction=1;
+    for(const geometry of geometries){
+      const {top:gTop,bottom:gBottom,weekly:gWeekly}=geometry;
+      const gCurveTop=gTop+scaleVertical(gWeekly?2:7)+10+scaleVertical(gWeekly?5:7)*.6+2+
+        (gWeekly?MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE:22)+1+7;
+      const gCurveBottom=gBottom-scaleVertical(gWeekly?4:8);
+      const span=gBottom-gCurveTop;
+      if(span<=0)continue;
+      for(const reading of all){
+        const norm=high>low?Math.max(0,Math.min(1,(high-reading.temperature)/(high-low))):.5;
+        const room=(gBottom-(gCurveTop+norm*(gCurveBottom-gCurveTop)))/span;
+        uvScaleFraction=Math.min(uvScaleFraction,Math.max(0,room)/reading.fraction);
+      }
+    }
   }
-  // A single vertical scale keeps each color at the same UV level for every
-  // hour, while ensuring all lines remain beneath the temperature curve.
-  const uvMaxHeight=uvCandidates.reduce((height,bar)=>
-    Math.min(height,(bottom-bar.curveY)/bar.fraction),bottom-curveTop);
+  if(!Number.isFinite(uvScaleFraction))uvScaleFraction=1;
+  const uvMaxHeight=(bottom-curveTop)*uvScaleFraction;
   const uvScaleTop=bottom-uvMaxHeight;
-  const uvBars=uvCandidates.map(({x,uv,fraction})=>({x,uv,bottom,y:bottom-uvMaxHeight*fraction}))
-    .filter(bar=>bar.y<bar.bottom);
+  const uvBars=(hasUv?collectUv(from,to,WEATHER_HOUR_MS/(weekly?2:6),display):[]).map(({time,uv,fraction})=>
+    ({x:xAt(time),uv,bottom,y:bottom-uvMaxHeight*fraction})).filter(bar=>bar.y<bar.bottom);
+
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,uvScaleTop,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
+    curve,bars,uvBars,uvScaleTop,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleFraction},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 

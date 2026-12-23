@@ -617,7 +617,14 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     for(const [uv,color] of [[0,'#22BD65'],[3,'#F2E944'],[6,'#FF9B22'],[8,'#F64059'],[11,'#CB3DF2']])
       gradient.addColorStop(uv/11,tint(color));
     ctx.strokeStyle=gradient;ctx.lineWidth=1.2;ctx.beginPath();
-    for(const bar of op.uvBars){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);}
+    for(const bar of op.uvBars){
+      if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
+      const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
+      for(let i=0;i<=count;i++){
+        const y=bar.bottom+(bar.y-bar.bottom)*i/count,p=bend(bar.x,y);
+        if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+      }
+    }
     ctx.stroke();
   }
   if(curve.length>1){
@@ -644,7 +651,8 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   }
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
-    replayMediumTemperatureLabels(ctx,lineMarks,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,rect,op.temperatureScale.top-7-(temperatureLabelSize+1));
+    const anchors=bend?lineMarks.map(mark=>({...mark,...bend(mark.x,mark.y)})):lineMarks;
+    replayMediumTemperatureLabels(ctx,anchors,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,rect,op.temperatureScale.top-7-(temperatureLabelSize+1));
   }
   ctx.restore();
 }

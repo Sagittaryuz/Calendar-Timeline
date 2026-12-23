@@ -491,12 +491,21 @@ async function main() {
     assert(base[1]>base[0]&&upper[0]>upper[1]&&upper[2]>upper[1],
       'A high UV line changes from green at its base to purple near its top');
     assert.equal(rgba(120,110)[3],0,'A low UV line stops before high UV levels');
+    assert.equal(weekly.temperatureScale.uvScaleFraction,timeline.temperatureScale.uvScaleFraction,
+      'The weekly cards and timeline use the same proportional UV scale');
     for(const graph of [weekly,timeline]){
       assert(graph.uvBars.length>0,'Hourly UV readings produce bars');
       assert(graph.uvBars.every(bar=>bar.uv>0&&bar.y<bar.bottom),'UV bars stay above the chart baseline');
       assert(graph.uvBars.every(bar=>bar.y>=graph.temperatureScale.top-1e-6),'UV bars stay below the thermal scale top');
       assert(graph.uvBars.every(bar=>Math.abs((bar.bottom-bar.y)/(bar.bottom-graph.uvScaleTop)-Math.min(1,bar.uv/11))<1e-7),
         'All UV line heights use a common proportional scale');
+      assert(graph.uvBars.every(bar=>Math.abs((bar.bottom-bar.y)/(bar.bottom-graph.temperatureScale.top)-
+        graph.temperatureScale.uvScaleFraction*Math.min(1,bar.uv/11))<1e-7),
+        'UV height retains the same proportion of the thermal plotting area in both panels');
+      for(const bar of graph.uvBars){
+        const point=graph.curve.find(point=>Math.abs(point.x-bar.x)<1e-7);
+        assert(point&&bar.y>=point.y-1e-7,'A UV bar never rises above the matching thermal point');
+      }
     }
 
     for(const graph of [weekly,timeline]){
@@ -582,6 +591,18 @@ async function main() {
         const grid=(x-graph.rect.x)/step;
         return Math.abs(grid-Math.round(grid))<1e-6;
       })));
+    }
+    if(width===364){
+      const extension=Array.from({length:24},(_,i)=>({timestamp:+at(20,i+1),temperature:5,
+        uvIndex:11,rainMM:0,rainChance:0,cloudiness:0}));
+      const crossing=flatten((await run(at(19,23),[...forecast,...extension],[])).image);
+      const upperCross=weather(crossing,true),lowerCross=weather(crossing,false);
+      assert.equal(upperCross.temperatureScale.uvScaleFraction,lowerCross.temperatureScale.uvScaleFraction,
+        'Shared UV scale includes timeline samples beyond the end of the weekly cards');
+      for(const bar of lowerCross.uvBars){
+        const point=lowerCross.curve.find(point=>Math.abs(point.x-bar.x)<1e-7);
+        assert(point&&bar.y>=point.y-1e-7,'Out-of-week UV stays below the clamped thermal curve');
+      }
     }
     const absentUv=forecast.map(({uvIndex,...hour})=>hour);
     const noUvOps=flatten((await run(at(17,16),absentUv,[])).image);
