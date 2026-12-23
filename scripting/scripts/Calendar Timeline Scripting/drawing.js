@@ -499,7 +499,7 @@ function replayMediumMoon(ctx,{marks,clip}){
         ctx.arc(x,y,radius,Math.PI/2,Math.PI*1.5);
         ctx.bezierCurveTo(x-edge,y-radius*.55,x-edge,y+radius*.55,x,y+radius);
       }
-      ctx.closePath();ctx.fillStyle='#F0F3F6';ctx.fill();
+      ctx.closePath();ctx.fillStyle=moon.litColor??'#F0F3F6';ctx.fill();
     }
     ctx.restore();ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
     ctx.lineWidth=1;ctx.strokeStyle='rgba(235,242,255,0.75)';ctx.stroke();

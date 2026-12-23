@@ -4103,7 +4103,7 @@ async function renderWidget(items, loadError) {
       const size=2*(timelineDayBoundaryGap()-weekdayDividerWidth()/2);
       contentCtx.op('mediumMoon',{rect:timelineOutline.rect,clip:timelineOutline.path,marks:[{
         x:CANVAS.plotLeft+timeToX(midnight),y:weather?.cloudAxisY??timelineOutline.rect.y+scaleVertical(7)+10,
-        size,moon:moonPhaseForDate(midnight),time:+midnight,
+        size,moon:mediumMoonForTime(midnight),time:+midnight,
       }]});
     }
   }
@@ -5012,7 +5012,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const moonSize=Math.max(1,mediumWeekReminderDiameter({count:1,completed:false})-2);
   ctx.op('mediumMoon',{rect:graph.rect,marks:days.slice(1,-1).map(time=>({
     x:xAt(time),y:graph.cloudAxisY,
-    size:moonSize,moon:moonPhaseForDate(new Date(time)),time,
+    size:moonSize,moon:mediumMoonForTime(new Date(time)),time,
   }))});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
@@ -11718,6 +11718,51 @@ function drawFivePointStar(ctx, centerX, centerY, outerRadius, color) {
   ctx.addPath(path);
   ctx.setFillColor(color);
   ctx.fillPath();
+}
+
+// Approximate topocentric lunar altitude for the marker's instant. Uses the
+// same truncated lunar longitude/latitude series already used by eclipseForDate.
+// Refraction and local terrain are not observed; this is visual guidance only.
+function mediumMoonAltitude(date, location) {
+  const lat=location?.latitude,lon=location?.longitude;
+  if(!Number.isFinite(+date)||!Number.isFinite(lat)||!Number.isFinite(lon)||
+     Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  const jd=+date/86400000+2440587.5,t=(jd-2451545)/36525;
+  const L=normalizeDegrees(218.3164477+481267.88123421*t-.0015786*t*t);
+  const D=normalizeDegrees(297.8501921+445267.1114034*t);
+  const M=normalizeDegrees(357.5291092+35999.0502909*t);
+  const A=normalizeDegrees(134.9633964+477198.8675055*t);
+  const F=normalizeDegrees(93.272095+483202.0175233*t);
+  const longitude=degreesToRadians(L+6.289*sinDegrees(A)+1.274*sinDegrees(2*D-A)+
+    .658*sinDegrees(2*D)-.214*sinDegrees(2*A)-.186*sinDegrees(M)-
+    .059*sinDegrees(2*D-2*A)-.057*sinDegrees(2*D-M-A)+.053*sinDegrees(2*D+A)+
+    .046*sinDegrees(2*D-M)+.041*sinDegrees(M-A)-.035*sinDegrees(D)-
+    .031*sinDegrees(M+A)-.015*sinDegrees(2*F-2*D)+.011*sinDegrees(2*D-A-M));
+  const latitude=degreesToRadians(5.128*sinDegrees(F)+.280*sinDegrees(A+F)+
+    .277*sinDegrees(A-F)+.173*sinDegrees(2*D-F)+.055*sinDegrees(2*D+F-A)+
+    .046*sinDegrees(2*D-F-A)+.033*sinDegrees(2*D+F)+.017*sinDegrees(2*A+F));
+  const obliquity=degreesToRadians(23.4393-.013*t);
+  const rightAscension=Math.atan2(Math.sin(longitude)*Math.cos(obliquity)-
+    Math.tan(latitude)*Math.sin(obliquity),Math.cos(longitude));
+  const declination=Math.asin(Math.sin(latitude)*Math.cos(obliquity)+
+    Math.cos(latitude)*Math.sin(obliquity)*Math.sin(longitude));
+  const sidereal=degreesToRadians(normalizeDegrees(280.46061837+360.98564736629*(jd-2451545)+lon));
+  const phi=degreesToRadians(lat),hourAngle=sidereal-rightAscension;
+  const geocentric=Math.asin(Math.sin(phi)*Math.sin(declination)+
+    Math.cos(phi)*Math.cos(declination)*Math.cos(hourAngle));
+  // Approximate lunar horizontal parallax; atmospheric refraction is omitted.
+  return radiansToDegrees(geocentric)-.95*Math.cos(geocentric);
+}
+
+function mediumMoonForTime(date) {
+  const moon=moonPhaseForDate(date),altitude=mediumMoonAltitude(date,astronomy);
+  // Below the horizon the phase marker remains neutral; never imply an
+  // observed color for a Moon that is not above the astronomical horizon.
+  const smooth=(a,b,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u);};
+  const warmth=altitude===null?0:smooth(0,4,altitude)*(1-smooth(4,20,altitude));
+  const white=[240,243,246],yellow=[255,213,116];
+  const litColor='#'+white.map((c,i)=>Math.round(c+(yellow[i]-c)*warmth).toString(16).padStart(2,'0')).join('').toUpperCase();
+  return {...moon,altitude,litColor};
 }
 
 function moonPhaseForDate(date) {
