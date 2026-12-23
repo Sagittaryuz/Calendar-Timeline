@@ -5007,7 +5007,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const weekLens=ctx.ops.find(op=>op.type==='titleGlass')?.rect;
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom,weekLens),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
-  const moonSize=scaleVertical(11);
+  const moonSize=mediumWeekReminderDiameter({count:1,completed:false});
   ctx.op('mediumMoon',{rect:graph.rect,marks:days.slice(1,-1).map(time=>({
     x:xAt(time),y:graphTop+scaleVertical(2)+moonSize/2+1,
     size:moonSize,moon:moonPhaseForDate(new Date(time)),time,

@@ -202,9 +202,9 @@ async function main() {
     const texts=[],shadows=[],scales=[];
     const scale=ctx.scale.bind(ctx);
     ctx.scale=(x,y)=>{scales.push([x,y]);scale(x,y);};
-    let pathStrokes=0;
+    let pathStrokes=0;const strokeColors=[];
     const stroke=ctx.stroke.bind(ctx);
-    ctx.stroke=(...args)=>{pathStrokes++;stroke(...args);};
+    ctx.stroke=(...args)=>{pathStrokes++;strokeColors.push(ctx.strokeStyle);stroke(...args);};
     const strokeText=ctx.strokeText.bind(ctx);
     ctx.strokeText=(text,x,y)=>{
       shadows.push({text,x,y});
@@ -236,7 +236,7 @@ async function main() {
       },
     });
     d.replay(bridge,keepWeekMask?ops:ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
-    return {texts,ctx,shadows,pathStrokes,scales};
+    return {texts,ctx,shadows,pathStrokes,scales,strokeColors};
   }
   function assertThermalLabelSide(marks,texts) {
     const labels=texts.filter(({text})=>text.endsWith('°'));
@@ -471,7 +471,15 @@ async function main() {
     const sameDate=moons[0].marks.find(mark=>mark.time===moons[1].marks[0].time);
     assert(sameDate&&JSON.stringify(sameDate.moon)===JSON.stringify(moons[1].marks[0].moon),
       'Weekly and timeline use the same phase for the same local midnight');
-    assert(moons[1].marks[0].size>moons[0].marks[0].size,'Timeline moon is larger: '+moons[1].marks[0].size+' / '+moons[0].marks[0].size);
+    assert.equal(moons[0].marks[0].size,Math.ceil(Math.hypot(19*.62,19*.75)+4),
+      'Weekly moons match the standard single-digit reminder diameter');
+    assert(weekly.agenda.reminders.some(mark=>mark.size===moons[0].marks[0].size),
+      'At least one uncompressed reminder shares the moon diameter');
+    const colorGraph={...weekly,weekMask:undefined,curve:[],bars:[],cloudBands:[],agenda:null,lineMarks:[],
+      uvBars:[1,3,6,8,11].map((uv,i)=>({x:120+i*15,y:100,bottom:140,uv}))};
+    assert.deepEqual(paintLabels([colorGraph]).strokeColors.map(color=>String(color).toUpperCase()),
+      ['#22BD65','#F2E944','#FF9B22','#F64059','#CB3DF2'],
+      'UV line colors follow their own index across all five bands');
     for(const graph of [weekly,timeline]){
       assert(graph.uvBars.length>0,'Hourly UV readings produce bars');
       assert(graph.uvBars.every(bar=>bar.uv>0&&bar.y<bar.bottom),'UV bars stay above the chart baseline');
