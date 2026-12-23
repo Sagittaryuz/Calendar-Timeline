@@ -468,6 +468,10 @@ async function main() {
     assert.equal(moons[0].marks.length,6,'One moon marks each internal midnight');
     assert.equal(moons[1].marks.length,1,'The timeline has exactly one visible midnight moon');
     assert(Math.abs(moons[1].marks[0].x-midnightAt(model))<1e-6,'Moon aligns with midnight');
+    assert(Math.abs(moons[1].marks[0].y-timeline.cloudAxisY)<1e-7,
+      'The timeline moon is centered on the cloud axis');
+    assert(timeline.cloudBands.every(cloud=>Math.abs(cloud.y+10-timeline.cloudAxisY)<1e-7),
+      'Cloud axis matches the rendered cloud baseline');
     const sameDate=moons[0].marks.find(mark=>mark.time===moons[1].marks[0].time);
     assert(sameDate&&JSON.stringify(sameDate.moon)===JSON.stringify(moons[1].marks[0].moon),
       'Weekly and timeline use the same phase for the same local midnight');

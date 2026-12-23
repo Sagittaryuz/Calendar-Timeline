@@ -4102,7 +4102,7 @@ async function renderWidget(items, loadError) {
     if(+midnight>=+windowStart && +midnight<=+windowEnd){
       const size=2*(timelineDayBoundaryGap()-weekdayDividerWidth()/2);
       contentCtx.op('mediumMoon',{rect:timelineOutline.rect,clip:timelineOutline.path,marks:[{
-        x:CANVAS.plotLeft+timeToX(midnight),y:timelineOutline.rect.y+scaleVertical(7)+size/2+2,
+        x:CANVAS.plotLeft+timeToX(midnight),y:weather?.cloudAxisY??timelineOutline.rect.y+scaleVertical(7)+10,
         size,moon:moonPhaseForDate(midnight),time:+midnight,
       }]});
     }
@@ -5289,7 +5289,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const uvBars=uvCandidates.map(({x,uv,fraction})=>({x,uv,bottom,y:bottom-uvMaxHeight*fraction}))
     .filter(bar=>bar.y<bar.bottom);
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,uvScaleTop,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
+    curve,bars,uvBars,uvScaleTop,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
