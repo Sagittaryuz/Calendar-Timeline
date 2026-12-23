@@ -6,7 +6,7 @@ function load(name,deps,values=new Map()){
  const module={exports:{}};vm.runInNewContext(code,{module,exports:module.exports,require:name=>deps[name],Date,Storage:{remove:k=>values.delete(k),get:k=>values.get(k),set:(k,v)=>{values.set(k,v);return true}}});return module.exports;
 }
 (async()=>{
- const values=new Map([['weather-model',{savedAt:Date.now(),weather:{hours:[{}]},location:{latitude:1,longitude:2}}]]);
+ const values=new Map([['weather-model',{savedAt:Date.now(),uvSchema:1,weather:{hours:[{}]},location:{latitude:1,longitude:2}}]]);
  const calls=[];const deps={'./host':{createHost:()=>({renderWarnings:()=>[]})},'./selection':{resolveFocus:(_,now)=>now,clearTimelineSelection:()=>{}},'./diagnostics':{markPhase:()=>{}},'./original-engine':{renderOriginal:async(_,options)=>{calls.push(options);return {weatherSnapshot:{hours:[{}]},locationSnapshot:{latitude:1,longitude:2}}}}};
  const model=load('model.ts',deps,values);
  await model.loadModel({background:true});await model.loadModel({background:true,forceWeather:true});

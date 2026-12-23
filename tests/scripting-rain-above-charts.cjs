@@ -20,6 +20,11 @@ async function main(){
     assert.equal(rain.bars.length,12,'Both rain hours stay on the same six-marks-per-hour grid');
     const card=wet.touchSplit.charts[0];
     assert(card?.height>0);
+    const maxRain=rain.bars[0];
+    const halfway=maxRain.y+maxRain.height/2;
+    assert(card.y>=halfway&&card.y-halfway<4,
+      'The first chart starts at the midpoint of the maximum rain extent with its row gap');
+    assert(card.y+card.height<wet.hourLegend.y,'Charts stay above the hour legend');
     const overlappingX=rain.bars.filter(b=>b.x>=card.x&&b.x<card.x+card.width);
     assert(overlappingX.some(b=>b.y<card.y+card.height&&b.y+b.height>card.y),
       'Heavy rain reaches into the first card instead of reserving a separate row');

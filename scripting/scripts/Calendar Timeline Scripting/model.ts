@@ -7,8 +7,14 @@ export async function loadModel(options:{background?:boolean;forceWeather?:boole
   const started=Date.now()
   markPhase('inicialização e cache',started)
   const now=new Date(),focus=resolveFocus(null,now)
-  const snapshot=Storage.get<{savedAt:number;weather:any;location:any}>('weather-model')
-  const reusable=!options.forceWeather&&snapshot&&Date.now()>=snapshot.savedAt&&Date.now()-snapshot.savedAt<15*60*1000
+  const snapshot=Storage.get<{savedAt:number;weather:any;location:any;uvSchema?:number;uvAttemptAt?:number}>('weather-model')
+  const nowMs=Date.now()
+  const hasUv=snapshot?.weather?.hours?.some((hour:any)=>typeof hour?.uvIndex==='number'&&Number.isFinite(hour.uvIndex))
+  // Upgrade old snapshots once; a failed provider is retried after three minutes.
+  const uvAttempt=Number(snapshot?.uvAttemptAt)
+  const upgradeUv=!!snapshot&&!hasUv&&snapshot.uvSchema!==1&&
+    !(uvAttempt>0&&nowMs>=uvAttempt&&nowMs-uvAttempt<3*60*1000)
+  const reusable=!options.forceWeather&&!upgradeUv&&snapshot&&nowMs>=snapshot.savedAt&&nowMs-snapshot.savedAt<15*60*1000
     &&snapshot.weather?.hours?.length>0&&snapshot.location
   const recentDailyAttempt=Number(snapshot?.weather?.dailyRainAttemptAt)
   const canReuseToday=snapshot?.weather?.dailyRainChances?.[localDay(now)]
@@ -24,8 +30,9 @@ export async function loadModel(options:{background?:boolean;forceWeather?:boole
   markPhase('salvamento do cache',started)
   if(!options.prepareOnly)Storage.set('raster-warnings',host.renderWarnings())
   if((!reusable||refreshDailyRain)&&model.weatherSnapshot?.hours?.length>0){
-    Storage.set('weather-model',{savedAt:reusable?snapshot.savedAt:Date.now(),weather:model.weatherSnapshot,location:model.locationSnapshot})
+    Storage.set('weather-model',{savedAt:reusable?snapshot.savedAt:Date.now(),weather:model.weatherSnapshot,location:model.locationSnapshot,uvSchema:1,uvAttemptAt:Date.now()})
   }
+  if(upgradeUv&&!model.weatherSnapshot?.hours?.length&&snapshot)Storage.set('weather-model',{...snapshot,uvAttemptAt:Date.now()})
   if(options.prepareOnly)Storage.set('last-preparation',{version:model.version,focusDate:model.focusDate,preparedAt:Date.now()})
   else Storage.set('last-render',{version:model.version,focusDate:model.focusDate,renderedAt:Date.now()})
   // Small, optional contract for the independent homepage. No UI/motor import.

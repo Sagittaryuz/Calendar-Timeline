@@ -1205,6 +1205,10 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     ctx.shadowColor='rgba(0,0,0,0.55)';ctx.shadowBlur=3;ctx.shadowOffsetY=1.5;
   }
   let text = String(op.text);
+  // Draw cakes as vector glyphs so Canvas hosts without a color-emoji font
+  // still show the same symbol next to every name.
+  const cakeTitle=op.type==='birthdayTitle'&&text.includes('🎂');
+  if(cakeTitle)text=text.replace(/🎂/gu,'\u2003');
   if (ink.characterLimit) {
     const parts = timelineTitleParts(text);
     if (parts.length > ink.characterLimit) text = parts.slice(0, ink.characterLimit - 1).join("").trimEnd() + "…";
@@ -1244,6 +1248,13 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const x=start+(measured?bl:0),spills=(measured?bl+br:painted.width)>rect.width-2*pad;
   ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,Math.min(rightLimit,
     spills?canvasWidth:rect.x+rect.width)-rect.x),rect.height);ctx.clip();
+  if(cakeTitle){
+    const spaceWidth=ctx.measureText('\u2003').width;
+    for(let index=full.indexOf('\u2003');index>=0;index=full.indexOf('\u2003',index+1)){
+      const cakeX=x+ctx.measureText(full.slice(0,index)).width+spaceWidth/2;
+      replayBirthdayCake(ctx,{point:{x:cakeX,y:op.point.y},size:Math.min(size*.9,rect.height*.9)});
+    }
+  }
   if(ink.outsideColor && spills && Number.isFinite(ink.surfaceRightX)){
     // Keep the white birthday card and flip only the part of the title that
     // leaves it. A white halo on the whole title made small glyphs look heavy.

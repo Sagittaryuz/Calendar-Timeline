@@ -5149,6 +5149,13 @@ function mediumSolarProfile(rise,set,hours) {
   });
 }
 
+function mediumRainMaximumHeight(top,bottom,weekly) {
+  return (bottom-top)*(weekly?.31:.26);
+}
+function mediumRainMaximumOrigin(top,weekly) {
+  return top+scaleVertical(weekly?2:7)+10+Math.max(1,scaleVertical(weekly?5:7)*.6)+1.1;
+}
+
 function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScale) {
   const samples = orderedWeatherSamples(hourlyWeather?.hours)
     .filter((sample,i,all)=>!i||sample.timestamp!==all[i-1].timestamp);
@@ -5203,7 +5210,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
     : marksForRange(visibleSamples,xAt(from),xAt(to));
-  const rainHeight = (bottom-top) * (weekly ? .31 : .26);
+  const rainHeight = mediumRainMaximumHeight(top,bottom,weekly);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
     const date = new Date(start);
@@ -8014,7 +8021,12 @@ function mediumHourTickTopY() {
 function timelineChartTop() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
-    if (seam) return seam.top - CANVAS.timelineTop + chartToHoursGap();
+    if (seam) {
+      const graphBottom=CANVAS.timelineTop+mediumHourTickTopY()-mediumInteriorGap();
+      const halfway=mediumRainMaximumOrigin(seam.top,false)+
+        mediumRainMaximumHeight(seam.top,graphBottom,false)/2;
+      return Math.max(seam.top+chartToHoursGap(),halfway)-CANVAS.timelineTop;
+    }
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
   const shift = previousBottomLegendCenterY() - legacyBottomLegendCenterY();
@@ -13160,7 +13172,7 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
 function birthdayChartTitle(item) {
   const names = (item.birthdayItems ?? [item]).map(birthday =>
     cleanTitle(birthday?.title, "").replace(/^\s*🎂\s*/u, "").trim()).filter(Boolean);
-  return names.join("  •  ") || "Aniversário";
+  return names.map(name=>`🎂 ${name}`).join("  •  ") || "🎂 Aniversário";
 }
 
 function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles = []) {
@@ -13168,7 +13180,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
   const dayEndX = timeToX(item.end);
   const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
   const name = birthdayChartTitle(item);
-  const title = visibleTimelineChartTitle(mediumForecastLayout ? name : name.toLocaleUpperCase("pt-BR"));
+  const title = visibleTimelineChartTitle(mediumForecastLayout ? name : name.replace(/🎂\s*/gu, "").toLocaleUpperCase("pt-BR"));
   const badgeLimit = mediumForecastLayout && Number.isFinite(item.overflowBadgeLeft)
     ? item.overflowBadgeLeft - timelineOverflowBadgeGap() : Infinity;
   for (const segment of timelineItemBarSegmentsForDisplay(item)) {
@@ -13188,12 +13200,7 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
     const cakeSize = Math.min(scaleVertical(37), height - scaleVertical(8), contentWidth - scaleVertical(12));
     const inset=Math.min(scaleVertical(6),contentWidth/8);
     let textLeft=contentStart+inset;
-    if(mediumForecastLayout&&contentWidth>scaleVertical(43)){
-      const dot=scaleVertical(10),dotX=textLeft+scaleVertical(5);
-      ctx.setFillColor(new Color('#EF9EC8'));
-      ctx.fillEllipse(new Rect(dotX,y+(height-dot)/2,dot,dot));
-      textLeft=dotX+dot+scaleVertical(9);
-    }else if(!mediumForecastLayout&&cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
+    if(!mediumForecastLayout&&cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
       const cake = new Rect(contentStart + inset, y + (height - cakeSize) / 2, cakeSize, cakeSize);
       ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
       ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);

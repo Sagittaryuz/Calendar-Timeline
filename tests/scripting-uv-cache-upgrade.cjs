@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{transformSync}=require('esbuild');
+const src=fs.readFileSync(path.join(__dirname,'../scripting/scripts/Calendar Timeline Scripting/model.ts'),'utf8');
+const old={savedAt:Date.now(),weather:{hours:[{timestamp:Date.now(),temperature:25}]},location:{latitude:0,longitude:0}};
+const values=new Map([['weather-model',old]]),calls=[];
+let result={weatherSnapshot:{hours:[{uvIndex:5}]},locationSnapshot:old.location};
+const deps={'./host':{createHost:()=>({renderWarnings:()=>null})},'./selection':{resolveFocus:(_,now)=>now,localDay:()=> '2026-12-22'},'./diagnostics':{markPhase:()=>{}},'./original-engine':{renderOriginal:async(_,options)=>{calls.push(options);return result;}}};
+const mod={exports:{}};vm.runInNewContext(transformSync(src,{loader:'ts',format:'cjs'}).code,{module:mod,exports:mod.exports,require:k=>deps[k],Date,Number,Storage:{get:k=>values.get(k),set:(k,v)=>values.set(k,v)}});
+(async()=>{
+ await mod.exports.loadModel({background:true});
+ assert.equal(calls.at(-1).hourlyWeather,undefined,'An old cache without UV causes one live refresh');
+ assert.equal(values.get('weather-model').weather.hours[0].uvIndex,5);
+ await mod.exports.loadModel({background:true});
+ assert.equal(calls.at(-1).hourlyWeather.hours[0].uvIndex,5,'Refreshed UV is reused');
+ values.set('weather-model',old);result={weatherSnapshot:{hours:[]},locationSnapshot:old.location};
+ await mod.exports.loadModel({background:true});
+ const saved=values.get('weather-model');assert.equal(saved.weather,old.weather,'Failed refresh keeps old forecast');
+ assert(Number.isFinite(saved.uvAttemptAt),'Failed refresh is throttled');
+ result={weatherSnapshot:old.weather,locationSnapshot:old.location};
+ await mod.exports.loadModel({background:true});assert.equal(calls.at(-1).hourlyWeather,old.weather,'Throttle avoids repeated request');
+ values.set('weather-model',{...old,weather:{hours:[{uvIndex:0}]}});
+ await mod.exports.loadModel({background:true});assert.equal(calls.at(-1).hourlyWeather.hours[0].uvIndex,0,'Zero UV is valid');
+ console.log('PASS: UV cache upgrade, reuse, zero, failure fallback and throttle.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

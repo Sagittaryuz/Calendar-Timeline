@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{transformSync}=require('esbuild');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../scripting/scripts/Calendar Timeline Scripting/model.ts'),'utf8');
 const mod={exports:{}}, at=Date.now()-60000, savedAt=at, calls=[];
-const old={savedAt,weather:{hours:[{timestamp:at}]},location:{latitude:-17.88,longitude:-51.72}};
+const old={savedAt,uvSchema:1,weather:{hours:[{timestamp:at}]},location:{latitude:-17.88,longitude:-51.72}};
 const values=new Map([['weather-model',old]]);
 let successful=true;
 const deps={
