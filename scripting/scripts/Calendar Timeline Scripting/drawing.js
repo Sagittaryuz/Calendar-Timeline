@@ -144,6 +144,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.restore();
     }
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.clip);
+    else if(op.type==='mediumMoon')replayMediumMoon(ctx,op);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
     else if(op.type==='mediumTimelineClouds'||op.type==='mediumTimelineRain'){
       ctx.save();
@@ -457,6 +458,34 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
   ctx.fillText(text,x,y+offset);
 }
 
+function replayMediumMoon(ctx,{marks,clip}){
+  ctx.save();
+  if(clip){ctx.beginPath();for(const [method,...args] of clip)ctx[method](...args);ctx.clip();}
+  for(const {x,y,size,moon} of marks){
+    const radius=size/2,phase=moon.phase;
+    const light=Math.max(0,Math.min(1,moon.illumination));
+    const waxing=phase.startsWith('waxing')||phase==='first-quarter';
+    ctx.save();ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
+    ctx.fillStyle='#323943';ctx.fill();ctx.clip();
+    if(light>0){
+      const visible=phase.includes('crescent')?Math.max(.16,light):light;
+      const edge=(1-2*visible)*radius*1.3333;
+      ctx.beginPath();
+      if(waxing||phase==='full'){
+        ctx.arc(x,y,radius,-Math.PI/2,Math.PI/2);
+        ctx.bezierCurveTo(x+edge,y+radius*.55,x+edge,y-radius*.55,x,y-radius);
+      }else{
+        ctx.arc(x,y,radius,Math.PI/2,Math.PI*1.5);
+        ctx.bezierCurveTo(x-edge,y-radius*.55,x-edge,y+radius*.55,x,y+radius);
+      }
+      ctx.closePath();ctx.fillStyle='#F0F3F6';ctx.fill();
+    }
+    ctx.restore();ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
+    ctx.lineWidth=1;ctx.strokeStyle='rgba(235,242,255,0.75)';ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function replayMediumDaylight(ctx,bands,tint=originalColor,clip){
   ctx.save();
   if(clip){
@@ -573,6 +602,15 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   if(weekly){
     replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
     replayMediumRainBars(ctx,bars,tint,bend);
+  }
+  if(op.uvBars?.length){
+    const gradient=ctx.createLinearGradient(0,rect.y+rect.height,0,op.temperatureScale.top);
+    for(const [position,color] of [[0,'#22BD65'],[.27,'#F2E944'],[.5,'#FF9B22'],[.72,'#F64059'],[1,'#CB3DF2']])
+      gradient.addColorStop(position,tint(color));
+    ctx.strokeStyle=gradient;ctx.lineWidth=1.2;
+    ctx.beginPath();
+    for(const bar of op.uvBars){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);}
+    ctx.stroke();
   }
   if(curve.length>1){
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;

@@ -190,7 +190,8 @@ async function main() {
     const temperature=limits ? limits.minimum+(limits.maximum-limits.minimum)*phase : hour.temperature;
     const dryClouds=t.getHours()>=7&&t.getHours()<=12 ? 35*Math.sin((t.getHours()-6)*Math.PI/8) : 0;
     const cloudiness=Math.max(dryClouds,chance>10?Math.min(100,chance+16):0);
-    return {...hour,temperature,rainStartTimestamp:start,rainChance:chance,headerRainChance:chance,rainMM:chance*.02,cloudiness};
+    return {...hour,temperature,rainStartTimestamp:start,rainChance:chance,headerRainChance:chance,rainMM:chance*.02,cloudiness,
+      uvIndex:Math.max(0,11*Math.sin(Math.PI*(t.getHours()-6)/12))};
   });
   const atSize = (width,height,family='systemMedium')=>({width,height,family});
   const weather = (ops,weekly)=>ops.find(op=>op.type==='mediumWeather'&&op.weekly===weekly);
@@ -462,6 +463,21 @@ async function main() {
       assert(weekend.header.some(card=>card.date==='2026-12-20'));
     }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
+    const moons=ops.filter(op=>op.type==='mediumMoon');
+    assert.equal(moons.length,2,'Weekly and timeline moon markers are drawn');
+    assert.equal(moons[0].marks.length,6,'One moon marks each internal midnight');
+    assert.equal(moons[1].marks.length,1,'The timeline has exactly one visible midnight moon');
+    assert(Math.abs(moons[1].marks[0].x-midnightAt(model))<1e-6,'Moon aligns with midnight');
+    const sameDate=moons[0].marks.find(mark=>mark.time===moons[1].marks[0].time);
+    assert(sameDate&&JSON.stringify(sameDate.moon)===JSON.stringify(moons[1].marks[0].moon),
+      'Weekly and timeline use the same phase for the same local midnight');
+    assert(moons[1].marks[0].size>moons[0].marks[0].size,'Timeline moon is larger: '+moons[1].marks[0].size+' / '+moons[0].marks[0].size);
+    for(const graph of [weekly,timeline]){
+      assert(graph.uvBars.length>0,'Hourly UV readings produce bars');
+      assert(graph.uvBars.every(bar=>bar.uv>0&&bar.y<bar.bottom),'UV bars stay above the chart baseline');
+      assert(graph.uvBars.every(bar=>bar.y>=graph.temperatureScale.top-1e-6),'UV bars stay below the thermal scale top');
+    }
+
     for(const graph of [weekly,timeline]){
       assert(graph.cloudBands.length>0);
       assert(graph.cloudBands.every(band=>band.y>graph.rect.y&&band.height>0&&band.height<9));
@@ -539,6 +555,10 @@ async function main() {
         return Math.abs(grid-Math.round(grid))<1e-6;
       })));
     }
+    const absentUv=forecast.map(({uvIndex,...hour})=>hour);
+    const noUvOps=flatten((await run(at(17,16),absentUv,[])).image);
+    for(const isWeekly of [true,false])assert.equal(weather(noUvOps,isWeekly).uvBars.length,0,
+      'Missing UV must not be represented as a measured index');
     const absentClouds=forecast.map(hour=>({...hour,cloudiness:null}));
     const rainWithoutCloudData=flatten((await run(at(17,16),absentClouds,[])).image);
     for(const isWeekly of [true,false]){
@@ -690,7 +710,7 @@ async function main() {
       assert.equal(tintedCorners.getImageData(x,Math.floor(weekly.rect.y)-1,1,1).data[3],0);
       assert(tintedCorners.getImageData(x,insideTop,1,1).data[3]>0);
     }
-    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],cloudBands:[],lineMarks:[]}]).ctx;
+    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],uvBars:[],cloudBands:[],lineMarks:[]}]).ctx;
     for(const y of [weekly.rect.y,bottom]){
       const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;
       assert(pixels.every(channel=>channel===0),'The weather panel does not draw horizontal guides');

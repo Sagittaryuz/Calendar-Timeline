@@ -1818,7 +1818,7 @@ async function loadOpenMeteoWeather(location) {
   const query = [
     `latitude=${encodeURIComponent(location.latitude)}`,
     `longitude=${encodeURIComponent(location.longitude)}`,
-    "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day,shortwave_radiation",
+    "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day,shortwave_radiation,uv_index",
     "daily=temperature_2m_min,temperature_2m_max,weather_code",
     `forecast_days=${forecastDays}`,
     `past_days=${WEATHER_HISTORY_DAYS}`,
@@ -1884,6 +1884,7 @@ async function loadOpenMeteoWeather(location) {
         ? Math.max(0, Math.min(100, cloudinessValue))
         : null,
       solarRadiation: finiteWeatherNumber(hourly.shortwave_radiation?.[index]),
+      uvIndex: finiteWeatherNumber(hourly.uv_index?.[index]),
     });
   }
 
@@ -2101,6 +2102,7 @@ function fuseWeatherForecasts(providers, fetchedAt) {
           : "baixa",
       cloudiness: weatherMedian(cloudValues),
       solarRadiation: samples["open-meteo"]?.solarRadiation ?? null,
+      uvIndex: samples["open-meteo"]?.uvIndex ?? null,
       fetchedAt,
     });
   }
@@ -2404,6 +2406,7 @@ function buildHourlyWeather(hours, dailyOverrides = {}) {
         symbol: String(hour.symbol ?? ""),
         cloudiness,
         solarRadiation: finiteWeatherNumber(hour?.solarRadiation),
+        uvIndex: finiteWeatherNumber(hour?.uvIndex),
         source: String(hour.source ?? "unknown"),
         sources: Array.isArray(hour.sources)
           ? hour.sources
@@ -4091,6 +4094,18 @@ async function renderWidget(items, loadError) {
       contentCtx.drawImageAtPoint({...rules.getImage(),outerClip:lowerClip,dayBoundaryOverlay:true},new Point(0,0));
     }
   }
+  // Keep a single phase marker aligned to the visible midnight, over clouds and rain.
+  if(timelineOutline && mediumForecastLayout){
+    const start=startOfDay(windowStart);
+    const midnight=+start<+windowStart?addDays(start,1):start;
+    if(+midnight>=+windowStart && +midnight<=+windowEnd){
+      const size=timelineDayBoundaryGap()-weekdayDividerWidth()/2;
+      contentCtx.op('mediumMoon',{rect:timelineOutline.rect,clip:timelineOutline.path,marks:[{
+        x:CANVAS.plotLeft+timeToX(midnight),y:timelineOutline.rect.y+scaleVertical(7)+size/2+2,
+        size,moon:moonPhaseForDate(midnight),time:+midnight,
+      }]});
+    }
+  }
   // The rim encloses the whole panel, including rain and the overflow badges.
   if (timelineOutline) contentCtx.op('timelineGlass',timelineOutline);
   const finalImage=contentCtx.getImage();
@@ -4992,6 +5007,11 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   const weekLens=ctx.ops.find(op=>op.type==='titleGlass')?.rect;
   ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom,weekLens),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
+  const moonSize=scaleVertical(11);
+  ctx.op('mediumMoon',{rect:graph.rect,marks:days.slice(1,-1).map(time=>({
+    x:xAt(time),y:graphTop+scaleVertical(2)+moonSize/2+1,
+    size:moonSize,moon:moonPhaseForDate(new Date(time)),time,
+  }))});
   for (const time of days.slice(0,-1)) {
     const date = new Date(time);
     const fields = weekHeaderFields(date);
@@ -5231,8 +5251,31 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       }
     }
   }
+  // UV values are hourly observations. Interpolate only between valid
+  // adjacent hours and never synthesize a reading for missing forecasts.
+  const uvSamples=hours.map(hour=>({time:finiteWeatherNumber(hour?.timestamp),uv:finiteWeatherNumber(hour?.uvIndex)}))
+    .filter(sample=>sample.time!==null).sort((a,b)=>a.time-b.time);
+  const uvBars=[];
+  let ui=0,ci=0;
+  const uvStep=WEATHER_HOUR_MS/(weekly?2:6);
+  for(let time=Math.ceil(from/uvStep)*uvStep;time<to;time+=uvStep){
+    while(ui+1<uvSamples.length&&uvSamples[ui+1].time<=time)ui++;
+    const a=uvSamples[ui],b=uvSamples[ui+1];
+    if(!a||a.uv===null||time<a.time||time-a.time>=WEATHER_HOUR_MS)continue;
+    const uv=b&&b.uv!==null&&b.time-a.time===WEATHER_HOUR_MS
+      ? a.uv+(b.uv-a.uv)*(time-a.time)/(b.time-a.time) : a.uv;
+    if(uv<=0)continue;
+    while(ci+1<display.length&&display[ci+1].timestamp<=time)ci++;
+    const point=display[ci],next=display[ci+1];
+    if(!point||time<point.timestamp||!next||next.move||next.timestamp-point.timestamp>WEATHER_MAX_INTERPOLATION_GAP_MS)continue;
+    const ratio=(time-point.timestamp)/(next.timestamp-point.timestamp||1);
+    const temp=point.temperature+(next.temperature-point.temperature)*ratio;
+    const x=xAt(time), height=(bottom-curveTop)*Math.min(1,uv/11);
+    const barTop=Math.max(yAt(temp),bottom-height);
+    if(barTop<bottom)uvBars.push({x,y:barTop,bottom,uv});
+  }
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
+    curve,bars,uvBars,cloudBands,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
