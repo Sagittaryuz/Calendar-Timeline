@@ -895,7 +895,8 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
   return bounds;
 }
 
-function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim,frameBand}){
+function replayTitleGlass(ctx,{type,path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim,frameBand}){
+  const upperLens=type==='titleGlass'&&lightRim&&!frameBand;
   const trace=()=>{ctx.beginPath();for(const [method,...args] of path)ctx[method](...args);};
   ctx.save();
   if(frameBand){
@@ -904,8 +905,9 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
   }
   if(lightRim){
     ctx.save();trace();
-    ctx.shadowColor='rgba(0,0,0,0.52)';ctx.shadowBlur=4;ctx.shadowOffsetY=1;
-    ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.lineWidth=2;ctx.stroke();
+    ctx.shadowColor=upperLens?'rgba(0,0,0,0.64)':'rgba(0,0,0,0.52)';
+    ctx.shadowBlur=upperLens?7:4;ctx.shadowOffsetY=1;
+    ctx.strokeStyle=upperLens?'rgba(0,0,0,0.46)':'rgba(0,0,0,0.35)';ctx.lineWidth=2;ctx.stroke();
     ctx.restore();
   }
   trace();ctx.clip();
@@ -917,9 +919,9 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
       glow.addColorStop(0,'rgba(250,252,255,0.16)');
       glow.addColorStop(.26,'rgba(220,230,244,0.042)');
       glow.addColorStop(1,'rgba(220,230,244,0.028)');
-      rim.addColorStop(0,'rgba(255,255,255,0.89)');
-      rim.addColorStop(.27,'rgba(255,255,255,0.44)');
-      rim.addColorStop(1,'rgba(255,255,255,0.34)');
+      rim.addColorStop(0,upperLens?'rgba(255,255,255,0.96)':'rgba(255,255,255,0.89)');
+      rim.addColorStop(.27,upperLens?'rgba(255,255,255,0.58)':'rgba(255,255,255,0.44)');
+      rim.addColorStop(1,upperLens?'rgba(255,255,255,0.48)':'rgba(255,255,255,0.34)');
       ctx.fillStyle=glow;
       ctx.strokeStyle=rim;
     }else{
@@ -927,8 +929,20 @@ function replayTitleGlass(ctx,{path,rect:{x,y,width,height},backdrop,chromatic,a
       ctx.strokeStyle='rgba(255,255,255,0.43)';
     }
     if(!frameBand)ctx.fillRect(x,y,width,height);
-    ctx.lineWidth=2.8;
+    ctx.lineWidth=upperLens?3.1:2.8;
     ctx.stroke();
+    if(upperLens){
+      // Short edge reflections leave the center and the information legible.
+      const edges=ctx.createLinearGradient?.(x,0,x+width,0);
+      if(edges?.addColorStop){
+        edges.addColorStop(0,'rgba(240,248,255,0.38)');
+        edges.addColorStop(.18,'rgba(240,248,255,0.04)');
+        edges.addColorStop(.5,'rgba(240,248,255,0)');
+        edges.addColorStop(.82,'rgba(240,248,255,0.04)');
+        edges.addColorStop(1,'rgba(240,248,255,0.38)');
+        trace();ctx.strokeStyle=edges;ctx.lineWidth=6;ctx.stroke();
+      }
+    }
     // Keep the inner reflection away from the titles and the top rim.
     ctx.beginPath();ctx.rect(x,y+37,width,height-37);ctx.clip();
     trace();
