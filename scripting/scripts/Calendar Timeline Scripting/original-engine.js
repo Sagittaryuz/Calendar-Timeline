@@ -5223,7 +5223,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       const rise=local(sunrise), set=local(sunset);
       const left=Math.max(from,start,rise), right=Math.min(to,end,set);
       if (left<right) daylight.push({left:xAt(left),right:xAt(right),dawn:xAt(rise),dusk:xAt(set),
-        top,bottom,solarTop:top+solarInset,solar:mediumSolarProfile(rise,set,hours)});
+        top,bottom,solarTop:top+solarInset+(weekly?1:0),solar:mediumSolarProfile(rise,set,hours)});
     }
     const seen = new Set();
     for (const record of hours) {

@@ -894,8 +894,8 @@ async function main() {
     for(const graph of [weekly,timeline]){
       const sun=graph.daylight[0];
       assert(sun.solarTop>sun.top,'The solar strip is inset from the frame');
-      assert(graph.cloudBands.every(band=>Math.abs(band.y-sun.solarTop)<1e-6),
-        'Clouds move with the solar strip');
+      assert(graph.cloudBands.every(band=>Math.abs(band.y+(graph.weekly?1:0)-sun.solarTop)<1e-6),
+        'Only the weekly solar strip is one canvas pixel below its former position');
       const cloudBottom=Math.max(...graph.cloudBands.map(band=>band.y+10+band.height*.6+1.1));
       const maxLabelHeight=(graph.weekly?graph.temperatureLabelSize:22)+1;
       assert(graph.temperatureScale.top-7-maxLabelHeight>=cloudBottom,
