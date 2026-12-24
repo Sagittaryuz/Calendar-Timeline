@@ -634,7 +634,7 @@ function replayWind(ctx, wind, weekly, bend) {
   ctx.save();
   // Fill only the space between sustained wind and gusts. Missing
   // gust readings end the band without interrupting the speed line.
-  ctx.fillStyle = 'rgba(220, 73, 121, .25)';
+  ctx.fillStyle = 'rgba(235, 38, 48, .14)';
   for (const run of wind.runs) {
     let start = 0;
     while (start < run.length) {
@@ -651,17 +651,37 @@ function replayWind(ctx, wind, weekly, bend) {
       start = end;
     }
   }
-  ctx.strokeStyle = '#FF7A79';
+  ctx.strokeStyle = '#FF302E';
   ctx.lineWidth = weekly ? 1.65 : 2.25;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const dash = weekly ? 7 : 13, gap = weekly ? 4 : 7;
+  const period = dash + gap;
+  // Walk the rendered path so the dash rhythm also follows the lens.
+  // This uses basic path commands supported by the Scripting canvas.
   ctx.beginPath();
   for (const run of wind.runs) {
-    for (const [i, point] of run.entries()) place(i ? 'lineTo' : 'moveTo', point.x, point.y);
+    let offset = 0;
+    let previous = null;
+    for (const point of run) {
+      const next = bend ? bend(point.x, point.y) : point;
+      if (previous) {
+        const dx = next.x - previous.x, dy = next.y - previous.y;
+        const length = Math.hypot(dx, dy);
+        for (let start = -offset; start < length; start += period) {
+          const visibleStart = Math.max(0, start), visibleEnd = Math.min(length, start + dash);
+          if (visibleEnd <= visibleStart) continue;
+          ctx.moveTo(previous.x + dx * visibleStart / length, previous.y + dy * visibleStart / length);
+          ctx.lineTo(previous.x + dx * visibleEnd / length, previous.y + dy * visibleEnd / length);
+        }
+        offset = (offset + length) % period;
+      }
+      previous = next;
+    }
   }
   ctx.stroke();
-  const size = weekly ? 4 : 6;
-  ctx.fillStyle = '#FFAB9E';
+  const size = weekly ? 5.5 : 8;
+  ctx.fillStyle = '#FF473D';
   for (const run of wind.runs) {
     for (const {x, y, direction} of run) {
       if (direction === null) continue;
