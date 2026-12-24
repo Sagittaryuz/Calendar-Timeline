@@ -1,8 +1,9 @@
 const assert=require('node:assert/strict');
 const canvas=require('@napi-rs/canvas');
 const {fixture,compile,raw,flatten}=require('./scripting-rolling.cjs');
+process.env.TZ='America/Sao_Paulo';
 const render=compile(raw.replace('return {temporal:',
-  'return {lunarProbe:{altitude:mediumMoonAltitude,appearance:mediumMoonForTime},temporal:'));
+  'return {lunarProbe:{altitude:mediumMoonAltitude,appearance:mediumMoonAtInstant,night:mediumMoonForTime},temporal:'));
 const H=3600000,lat=-17.88,lon=-51.72;
 const rgb=s=>s.match(/[0-9a-f]{2}/gi).map(s=>parseInt(s,16));
 (async()=>{
@@ -12,7 +13,7 @@ const rgb=s=>s.match(/[0-9a-f]{2}/gi).map(s=>parseInt(s,16));
   cloudiness:50,rainMM:0,rainChance:0,uvIndex:2}));
  const model=await render(host,options(now,[],{displaySize:{family:'systemMedium',width:364,height:170},
   astronomy:{latitude:lat,longitude:lon},hourlyWeather:{hours,daily:{}}}));
- const {altitude,appearance}=model.lunarProbe;
+ const {altitude,appearance,night}=model.lunarProbe;
  // Independent reference: SunCalc master (Meeus series, apparent altitude),
  // fetched 2026-12-23. Our truncated geometric series omits atmospheric refraction.
  const cases=[['2026-12-17T03:00:00Z',lat,lon,3.3313],['2026-12-18T03:00:00Z',lat,lon,11.1807],
@@ -28,6 +29,14 @@ const rgb=s=>s.match(/[0-9a-f]{2}/gi).map(s=>parseInt(s,16));
  assert.equal(marks.length,2);
  const timeline=marks[1].marks[0],upper=marks[0].marks.find(mark=>mark.time===timeline.time);
  assert(upper);assert.deepEqual(upper.moon,timeline.moon,'Both panels agree for the same midnight');
+ const fullNight=night(new Date('2026-12-25T00:00:00-03:00'));
+ const fullAtMidnight=appearance(new Date('2026-12-25T00:00:00-03:00'));
+ assert.equal(fullAtMidnight.litColor,'#F0F3F6','The full Moon is high and white at midnight');
+ assert.notEqual(fullNight.litColor,'#F0F3F6','The marker summarizes the warmest part of the surrounding night');
+ assert.equal(fullNight.phase,fullAtMidnight.phase,'The phase remains anchored to midnight');
+ const darkNight=night(new Date('2026-12-09T00:00:00-03:00'));
+ assert.equal(darkNight.litColor,'#F0F3F6',
+  'The marker remains neutral when the Moon does not approach the visible horizon at night');
  assert.notEqual(appearance(new Date('2026-12-17T03:00:00Z')).litColor,'#F0F3F6',
   'A visible Moon near the horizon is warm');
  assert.equal(appearance(new Date('2026-01-15T03:00:00Z')).litColor,'#F0F3F6',

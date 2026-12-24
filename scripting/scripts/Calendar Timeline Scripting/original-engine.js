@@ -11753,7 +11753,7 @@ function mediumMoonAltitude(date, location) {
   return radiansToDegrees(geocentric)-.95*Math.cos(geocentric);
 }
 
-function mediumMoonForTime(date) {
+function mediumMoonAtInstant(date) {
   const moon=moonPhaseForDate(date),altitude=mediumMoonAltitude(date,astronomy);
   // Below the horizon the phase marker remains neutral; never imply an
   // observed color for a Moon that is not above the astronomical horizon.
@@ -11762,6 +11762,28 @@ function mediumMoonForTime(date) {
   const white=[240,243,246],yellow=[255,213,116];
   const litColor='#'+white.map((c,i)=>Math.round(c+(yellow[i]-c)*warmth).toString(16).padStart(2,'0')).join('').toUpperCase();
   return {...moon,altitude,litColor};
+}
+
+// The midnight marker summarizes the night that spans that midnight. Use the
+// strongest potential warm tint, rather than suggesting it was that color at
+// midnight. Cloud cover and actual atmospheric color cannot be inferred here.
+function mediumMoonForTime(date) {
+  const atMidnight=mediumMoonAtInstant(date);
+  if(atMidnight.altitude===null)return atMidnight;
+  const day=startOfDay(date),previous=addDays(day,-1);
+  const sunset=solarTimeForDate(previous,false),sunrise=solarTimeForDate(day,true);
+  if(!sunset||!sunrise||!Number.isFinite(+sunset)||!Number.isFinite(+sunrise))return atMidnight;
+  // Match the civil-day conversion already used for the widget's solar band.
+  const local=(base,time)=>+new Date(base.getFullYear(),base.getMonth(),base.getDate(),
+    time.getHours(),time.getMinutes(),time.getSeconds());
+  const start=local(previous,sunset),end=local(day,sunrise);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>24*WEATHER_HOUR_MS)return atMidnight;
+  let strongest=atMidnight,score=color=>parseInt(color.slice(5,7),16);
+  const consider=time=>{const sample=mediumMoonAtInstant(new Date(time));
+    if(score(sample.litColor)<score(strongest.litColor))strongest=sample;};
+  for(let time=start;time<=end;time+=10*60000)consider(time);
+  consider(end);
+  return {...atMidnight,litColor:strongest.litColor};
 }
 
 function moonPhaseForDate(date) {
