@@ -488,6 +488,13 @@ async function main() {
     const base=rgba(180,139), upper=rgba(180,101);
     assert(base[1]>base[0]&&upper[0]>upper[1]&&upper[2]>upper[1],
       'A high UV line changes from green at its base to purple near its top');
+    const yellow=rgba(180,129),orange=rgba(180,118),red=rgba(180,111);
+    assert(yellow[0]>yellow[2]&&yellow[1]>yellow[2]&&orange[0]>orange[1]&&
+      red[0]>red[1]*1.4,'The vertical UV gradient progresses through yellow, orange and red');
+    const lowerInk=paintLabels([{...colorGraph,weekly:false}]).ctx;
+    for(const y of [101,111,118,129,139])
+      assert.deepEqual([...lowerInk.getImageData(180,y,1,1).data],rgba(180,y),
+        'Weekly and timeline UV bars share the same color at every index');
     assert.equal(rgba(120,110)[3],0,'A low UV line stops before high UV levels');
     assert.equal(weekly.temperatureScale.uvScaleMaximum,timeline.temperatureScale.uvScaleMaximum,
       'The weekly cards and timeline use the same proportional UV scale');

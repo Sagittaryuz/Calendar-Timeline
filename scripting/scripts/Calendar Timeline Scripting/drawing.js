@@ -640,10 +640,12 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     const bottom=op.uvBars[0].bottom;
     const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
     const maximum=Math.max(11,op.temperatureScale.uvScaleMaximum??11);
-    for(const [uv,color] of [[0,'#22BD65'],[3,'#F2E944'],[6,'#FF9B22'],[8,'#F64059'],[11,'#CB3DF2']])
+    // Fine, continuous strokes: teal/green at the base, then yellow,
+    // orange, red and violet as the forecast UV index increases.
+    for(const [uv,color] of [[0,'#008F8C'],[1,'#3ACB5A'],[3,'#E9E936'],[6,'#FF9B22'],[8,'#F03250'],[11,'#D22CE8']])
       gradient.addColorStop(uv/maximum,tint(color));
-    if(maximum>11)gradient.addColorStop(1,tint('#CB3DF2'));
-    ctx.strokeStyle=gradient;ctx.lineWidth=1.2;ctx.beginPath();
+    if(maximum>11)gradient.addColorStop(1,tint('#D22CE8'));
+    ctx.strokeStyle=gradient;ctx.lineWidth=1.0;ctx.lineCap='butt';ctx.beginPath();
     for(const bar of op.uvBars){
       if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
       const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
