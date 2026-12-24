@@ -1819,7 +1819,8 @@ async function loadOpenMeteoWeather(location) {
   const query = [
     `latitude=${encodeURIComponent(location.latitude)}`,
     `longitude=${encodeURIComponent(location.longitude)}`,
-    "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day,shortwave_radiation,uv_index",
+    "hourly=temperature_2m,precipitation_probability,precipitation,cloud_cover,weather_code,is_day,shortwave_radiation,uv_index,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+    "wind_speed_unit=kmh",
     "daily=temperature_2m_min,temperature_2m_max,weather_code",
     `forecast_days=${forecastDays}`,
     `past_days=${WEATHER_HISTORY_DAYS}`,
@@ -1886,6 +1887,9 @@ async function loadOpenMeteoWeather(location) {
         : null,
       solarRadiation: finiteWeatherNumber(hourly.shortwave_radiation?.[index]),
       uvIndex: finiteWeatherNumber(hourly.uv_index?.[index]),
+      windSpeed: finiteWeatherNumber(hourly.wind_speed_10m?.[index]),
+      windDirection: finiteWeatherNumber(hourly.wind_direction_10m?.[index]),
+      windGust: finiteWeatherNumber(hourly.wind_gusts_10m?.[index]),
     });
   }
 
@@ -2104,6 +2108,9 @@ function fuseWeatherForecasts(providers, fetchedAt) {
       cloudiness: weatherMedian(cloudValues),
       solarRadiation: samples["open-meteo"]?.solarRadiation ?? null,
       uvIndex: samples["open-meteo"]?.uvIndex ?? null,
+      windSpeed: samples["open-meteo"]?.windSpeed ?? null,
+      windDirection: samples["open-meteo"]?.windDirection ?? null,
+      windGust: samples["open-meteo"]?.windGust ?? null,
       fetchedAt,
     });
   }
@@ -2408,6 +2415,9 @@ function buildHourlyWeather(hours, dailyOverrides = {}) {
         cloudiness,
         solarRadiation: finiteWeatherNumber(hour?.solarRadiation),
         uvIndex: finiteWeatherNumber(hour?.uvIndex),
+        windSpeed: finiteWeatherNumber(hour?.windSpeed),
+        windDirection: finiteWeatherNumber(hour?.windDirection),
+        windGust: finiteWeatherNumber(hour?.windGust),
         source: String(hour.source ?? "unknown"),
         sources: Array.isArray(hour.sources)
           ? hour.sources
@@ -5158,6 +5168,35 @@ function mediumRainMaximumOrigin(top,weekly) {
   return top+scaleVertical(weekly?2:7)+10+Math.max(1,scaleVertical(weekly?5:7)*.6)+1.1;
 }
 
+function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
+  const samples = hours.map(hour => ({
+    time: finiteWeatherNumber(hour.timestamp),
+    speed: finiteWeatherNumber(hour.windSpeed),
+    direction: finiteWeatherNumber(hour.windDirection),
+    gust: finiteWeatherNumber(hour.windGust),
+  })).filter(sample => sample.time !== null &&
+    sample.time >= from - WEATHER_HOUR_MS && sample.time <= to + WEATHER_HOUR_MS &&
+    sample.speed !== null && sample.speed >= 0).sort((a, b) => a.time - b.time);
+  const base = bottom - (weekly ? 2 : 5);
+  const height = (bottom - top) * (weekly ? .52 : .48);
+  const yAt = speed => base - Math.min(1, speed / maximum) * height;
+  const runs = [];
+  for (const [index, sample] of samples.entries()) {
+    const previous = samples[index - 1];
+    if (!previous || sample.time - previous.time !== WEATHER_HOUR_MS) runs.push([]);
+    const arrowHour = new Date(sample.time).getHours();
+    const direction = sample.time >= from && sample.time < to && sample.speed > 0 &&
+      arrowHour % (weekly ? 6 : 3) === 0 && sample.direction >= 0 &&
+      sample.direction !== null && sample.direction <= 360 ? sample.direction : null;
+    runs.at(-1).push({
+      x: xAt(sample.time), y: yAt(sample.speed),
+      gustY: sample.gust !== null && sample.gust >= 0 ? yAt(Math.max(sample.speed, sample.gust)) : null,
+      direction,
+    });
+  }
+  return {runs, maximum};
+}
+
 function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScale) {
   const samples = orderedWeatherSamples(hourlyWeather?.hours)
     .filter((sample,i,all)=>!i||sample.timestamp!==all[i-1].timestamp);
@@ -5291,8 +5330,15 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const uvBars=(hasUv?collectUv(from,to,WEATHER_HOUR_MS/(weekly?2:6)):[]).map(({time,uv})=>
     ({x:xAt(time),uv,bottom,y:bottom-uvMaxHeight*Math.min(1,uv/uvScaleMaximum)})).filter(bar=>bar.y<bar.bottom);
 
+  const windStart = Math.min(days[0], +windowStart) - WEATHER_HOUR_MS;
+  const windEnd = Math.max(days.at(-1), +windowEnd) + WEATHER_HOUR_MS;
+  const windMaximum = sharedScale?.windMaximum ?? hours.reduce((max, hour) => {
+    if (hour.timestamp < windStart || hour.timestamp > windEnd) return max;
+    return Math.max(max, finiteWeatherNumber(hour.windSpeed) ?? 0, finiteWeatherNumber(hour.windGust) ?? 0);
+  }, 40);
+  const wind = mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, windMaximum);
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,uvScaleTop,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum},
+    curve,bars,uvBars,uvScaleTop,wind,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum,windMaximum:wind.maximum},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 

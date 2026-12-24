@@ -626,6 +626,61 @@ function lensBend({lensRect:r,weekMask}){
   };
 }
 
+function replayWind(ctx, wind, weekly, bend) {
+  const place = (method, x, y) => {
+    const point = bend ? bend(x, y) : {x, y};
+    ctx[method](point.x, point.y);
+  };
+  ctx.save();
+  // Fill only the space between sustained wind and gusts. Missing
+  // gust readings end the band without interrupting the speed line.
+  ctx.fillStyle = 'rgba(220, 73, 121, .25)';
+  for (const run of wind.runs) {
+    let start = 0;
+    while (start < run.length) {
+      if (run[start].gustY === null) { start++; continue; }
+      let end = start + 1;
+      while (end < run.length && run[end].gustY !== null) end++;
+      if (end - start > 1) {
+        ctx.beginPath();
+        for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
+        for (let i = end - 1; i >= start; i--) place('lineTo', run[i].x, run[i].y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      start = end;
+    }
+  }
+  ctx.strokeStyle = '#FF7A79';
+  ctx.lineWidth = weekly ? 1.65 : 2.25;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const run of wind.runs) {
+    for (const [i, point] of run.entries()) place(i ? 'lineTo' : 'moveTo', point.x, point.y);
+  }
+  ctx.stroke();
+  const size = weekly ? 4 : 6;
+  ctx.fillStyle = '#FFAB9E';
+  for (const run of wind.runs) {
+    for (const {x, y, direction} of run) {
+      if (direction === null) continue;
+      // Meteorological degrees indicate where wind comes from. The arrow
+      // points downwind, with north drawn upward.
+      const angle = (direction + 180) * Math.PI / 180;
+      const dx = Math.sin(angle), dy = -Math.cos(angle);
+      ctx.beginPath();
+      place('moveTo', x + dx * size, y + dy * size);
+      place('lineTo', x - dx * size - dy * size * .65, y - dy * size + dx * size * .65);
+      place('lineTo', x - dx * size * .36, y - dy * size * .36);
+      place('lineTo', x - dx * size + dy * size * .65, y - dy * size - dx * size * .65);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function replayMediumWeather(ctx,op,tint=originalColor){
   const {rect,bars,curve,agenda,lineMarks,weekly,temperatureLabelSize}=op;
   ctx.save();
@@ -656,6 +711,7 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     }
     ctx.stroke();
   }
+  if(op.wind?.runs.length)replayWind(ctx,op.wind,weekly,bend);
   if(curve.length>1){
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
     const gradient=adaptive?timelineStroke(ctx,op):ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);

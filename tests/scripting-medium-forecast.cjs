@@ -958,6 +958,23 @@ async function main() {
     const late=event('short-event','Evento de cinco minutos',at(17,0),at(17,0,5),'#2969E3');
     const later=event('same-time','Evento simultâneo',at(17,14),at(17,16),'#DC5691');
     const showcase=await run(at(17,15,6),forecast,[...crowdedItems,...extraReminders,late,later]);
+    if(width===364){
+      const windyForecast=forecast.map((hour,i)=>({...hour,windSpeed:i%24===17?null:8+i%16,
+        windGust:i%24===18?null:35+i%22,windDirection:90}));
+      const windy=await run(at(17,15,6),windyForecast,[...crowdedItems,...extraReminders,late,later]);
+      const upperWind=weather(flatten(windy.image),true).wind;
+      const lowerWind=weather(flatten(windy.image),false).wind;
+      assert.equal(upperWind.maximum,lowerWind.maximum,'Wind uses the same scale in both panels');
+      for(const wind of [upperWind,lowerWind]){
+        assert(wind.runs.length>1,'A missing speed breaks the wind trace');
+        const points=wind.runs.flat();
+        assert(points.some(point=>point.direction===90),'Direction arrows use the forecast bearing');
+        assert(points.some(point=>point.gustY===null),'A missing gust stays missing');
+        assert(points.some(point=>point.gustY!==null&&point.gustY<point.y),'Stronger gusts extend above sustained wind');
+      }
+      const bitmap=paint(windy.image);
+      if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-vento-4x2.png'),bitmap.toBuffer('image/png'));
+    }
     const showcaseWeek=weather(flatten(showcase.image),true);
     const agenda=showcaseWeek.agenda;
     const dayWidth=showcaseWeek.rect.width/7;
