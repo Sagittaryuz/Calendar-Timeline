@@ -626,7 +626,10 @@ function lensBend({lensRect:r,weekMask}){
   };
 }
 
-function replayWind(ctx, wind, weekly, bend) {
+function replayWind(ctx, wind, weekly, bend, obstacles) {
+  const covered = (x, y) => obstacles.some(rect =>
+    x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
+    y >= rect.y - 4 && y <= rect.y + rect.height + 4);
   const place = (method, x, y) => {
     const point = bend ? bend(x, y) : {x, y};
     ctx[method](point.x, point.y);
@@ -647,19 +650,28 @@ function replayWind(ctx, wind, weekly, bend) {
         for (let i = end - 1; i >= start; i--) place('lineTo', run[i].x, run[i].y);
         ctx.closePath();
         ctx.fill();
+        // Trace the outside edge of the gust band with a solid red line.
+        ctx.beginPath();
+        for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
+        ctx.strokeStyle = 'rgba(255, 21, 13, .70)';
+        ctx.lineWidth = weekly ? 1.2 : 1.65;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.stroke();
       }
       start = end;
     }
   }
-  ctx.strokeStyle = '#FF302E';
-  ctx.lineWidth = weekly ? 1.65 : 2.25;
+  ctx.strokeStyle = '#FF150D';
+  ctx.lineWidth = weekly ? 2.05 : 2.85;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const dash = weekly ? 7 : 13, gap = weekly ? 4 : 7;
   const period = dash + gap;
   // Walk the rendered path so the dash rhythm also follows the lens.
   // This uses basic path commands supported by the Scripting canvas.
-  ctx.beginPath();
+  const fullOpacity = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
+  const clearDashes = [], mutedDashes = [];
   for (const run of wind.runs) {
     let offset = 0;
     let previous = null;
@@ -671,20 +683,35 @@ function replayWind(ctx, wind, weekly, bend) {
         for (let start = -offset; start < length; start += period) {
           const visibleStart = Math.max(0, start), visibleEnd = Math.min(length, start + dash);
           if (visibleEnd <= visibleStart) continue;
-          ctx.moveTo(previous.x + dx * visibleStart / length, previous.y + dy * visibleStart / length);
-          ctx.lineTo(previous.x + dx * visibleEnd / length, previous.y + dy * visibleEnd / length);
+          const midpoint = (visibleStart + visibleEnd) / (2 * length);
+          const dashes = covered(previous.x + dx * midpoint, previous.y + dy * midpoint)
+            ? mutedDashes : clearDashes;
+          dashes.push([
+            previous.x + dx * visibleStart / length, previous.y + dy * visibleStart / length,
+            previous.x + dx * visibleEnd / length, previous.y + dy * visibleEnd / length,
+          ]);
         }
         offset = (offset + length) % period;
       }
       previous = next;
     }
   }
-  ctx.stroke();
+  for (const [dashes, opacity] of [[clearDashes, 1], [mutedDashes, .39]]) {
+    if (!dashes.length) continue;
+    ctx.globalAlpha = fullOpacity * opacity;
+    ctx.beginPath();
+    for (const [startX, startY, endX, endY] of dashes) {
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+    }
+    ctx.stroke();
+  }
   const size = weekly ? 5.5 : 8;
-  ctx.fillStyle = '#FF473D';
+  ctx.fillStyle = '#FF150D';
   for (const run of wind.runs) {
     for (const {x, y, direction} of run) {
       if (direction === null) continue;
+      ctx.globalAlpha = fullOpacity * (covered(x, y) ? .43 : 1);
       // Meteorological degrees indicate where wind comes from. The arrow
       // points downwind, with north drawn upward.
       const angle = (direction + 180) * Math.PI / 180;
@@ -731,7 +758,13 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     }
     ctx.stroke();
   }
-  if(op.wind?.runs.length)replayWind(ctx,op.wind,weekly,bend);
+  if (op.wind?.runs.length) {
+    const labelBounds = lineMarks.map(mark => {
+      const point = bend ? bend(mark.x, mark.y) : mark;
+      return {x:point.x - 25, y:point.y - 27, width:50, height:23};
+    });
+    replayWind(ctx, op.wind, weekly, bend, [...(op.obstacles ?? []), ...labelBounds]);
+  }
   if(curve.length>1){
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
     const gradient=adaptive?timelineStroke(ctx,op):ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);

@@ -5177,8 +5177,8 @@ function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
   })).filter(sample => sample.time !== null &&
     sample.time >= from - WEATHER_HOUR_MS && sample.time <= to + WEATHER_HOUR_MS &&
     sample.speed !== null && sample.speed >= 0).sort((a, b) => a.time - b.time);
-  const base = bottom - (weekly ? 2 : 5);
-  const height = (bottom - top) * (weekly ? .52 : .48);
+  const base = bottom - 1;
+  const height = (bottom - top) * .30;
   const yAt = speed => base - Math.min(1, speed / maximum) * height;
   const runs = [];
   for (const [index, sample] of samples.entries()) {
@@ -8204,7 +8204,7 @@ function drawMediumHourRuler(ctx) {
     if (tick < windowStart || tick >= windowEnd) continue;
     const hour = tick.getHours(), text = String(hour);
     const projected = timelineLegendCenterX(tick);
-    const x = CANVAS.plotLeft + (hour === 0 ? midnightLegendAxis(projected) : projected);
+    const x = CANVAS.plotLeft + projected;
     const tickHeight = mediumHourTickHeight(hour);
     const major = tickHeight === MEDIUM_HOUR_TICK_HEIGHT;
     const tickWidth = major ? 1.6 : 1.2;
@@ -8219,19 +8219,21 @@ function drawMediumHourRuler(ctx) {
     const thermal=Number.isFinite(temperature)?new Color(colorAtTemperature(temperature,[
       [0,"#8DDFFF"],[15,"#A6DBFF"],[20,"#E4F5FF"],[24,"#FFD880"],
       [28,"#FFAC35"],[30,"#FF8518"],[35,"#F45129"],[40,"#D83827"]])):null;
-    labels.push({text, x: x - width / 2, width,
+    labels.push({text, x: x - width / 2, width, pinned: hour === 0,
       color: thermal??(hour === 0 ? color.midnight : hour % 3 === 0 ? color.main : color.quiet),glow:!!thermal});
   }
   // Make room for the rounded ends in both directions, retaining the center
   // positions on the time axis and keeping the first and last labels visible.
   let rightEdge = safeRight;
   for (const label of labels.slice().reverse()) {
-    label.x = Math.min(label.x, rightEdge - label.width);
+    if (!label.pinned) label.x = Math.min(label.x, rightEdge - label.width);
     rightEdge = label.x;
   }
   let leftEdge = safeLeft;
+  const midnight = labels.find(label => label.pinned);
   for (const label of labels) {
-    const x = Math.max(label.x, leftEdge);
+    const x = label.pinned ? label.x : Math.max(label.x, leftEdge);
+    if (midnight && !label.pinned && x < midnight.x + midnight.width && x + label.width > midnight.x) continue;
     ctx.drawHourRulerNumber(label.text, new Rect(x, labelTop, label.width, labelHeight), label.color,label.glow);
     leftEdge = x + label.width;
   }

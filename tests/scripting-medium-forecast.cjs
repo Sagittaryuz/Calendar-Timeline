@@ -814,7 +814,16 @@ async function main() {
     const midnightRule=ops.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
     assert(midnightRule&&midnightRule.rect.width>dividers.width);
     assert(Math.abs(midnightRule.rect.x+midnightRule.rect.width/2+model.hourLegend.x-midnight)<1e-7);
-    assert(Math.abs(centerX(number(ops,0))-midnight)<=.5,'The 0 is aligned to the divider within raster rounding');
+    assert(Math.abs(centerX(number(ops,0))-midnight)<1e-7,'The 0 shares the midnight divider axis');
+    if(width===364){
+      const edgeModel=await run(at(17,23,35));
+      const edgeOps=flatten(edgeModel.image);
+      const moon=edgeOps.filter(op=>op.type==='mediumMoon')[1].marks[0];
+      const rulerZero=number(edgeOps,0);
+      const divider=edgeOps.find(op=>op.type==='fillRect'&&op.state.fill.hex==='FFFFFF'&&op.state.fill.alpha===.66);
+      assert(Math.abs(moon.x-centerX(rulerZero))<1e-7,'Moon and zero stay aligned near the left edge');
+      assert(Math.abs(moon.x-(edgeModel.hourLegend.x+centerX(divider)))<1e-7,'The divider shares the same edge alignment');
+    }
     assert(!model.image.ops.some(op=>op.type==='fillRect'&&op.state.fill.hex==='A7B5C3'&&op.rect.y>bottom));
     for(const nativeMode of [false,true]){
       const {texts,ctx}=paintLabels(capsules.map(op=>({...op,focusLeft:undefined,focusRight:undefined})),nativeMode);
