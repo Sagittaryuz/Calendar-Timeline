@@ -4098,7 +4098,7 @@ async function renderWidget(items, loadError) {
     rules.size=contentCtx.size;rules.opaque=false;rules.respectScreenScale=false;
     const strokes=new DrawContext();
     strokes.size=timelineSize;strokes.opaque=false;strokes.respectScreenScale=false;
-    drawTimelineDayBoundariesOnTop(strokes);
+    drawTimelineDayBoundariesOnTop(strokes,weather?.cloudAxisY??timelineOutline?.rect.y+scaleVertical(7)+10);
     const marks=strokes.getImage();
     if(marks.ops.length){
       rules.drawImageInRect(marks,timelineRect);
@@ -5177,8 +5177,8 @@ function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
   })).filter(sample => sample.time !== null &&
     sample.time >= from - WEATHER_HOUR_MS && sample.time <= to + WEATHER_HOUR_MS &&
     sample.speed !== null && sample.speed >= 0).sort((a, b) => a.time - b.time);
-  const base = bottom - 1;
-  const height = (bottom - top) * .30;
+  const base = bottom - (weekly ? 2 : 5);
+  const height = (bottom - top) * (weekly ? .52 : .48);
   const yAt = speed => base - Math.min(1, speed / maximum) * height;
   const runs = [];
   for (const [index, sample] of samples.entries()) {
@@ -10370,16 +10370,18 @@ function timelineDayBoundaryBand() {
   return {top:center-length/2,bottom:center+length/2,length};
 }
 
-function drawTimelineDayBoundariesOnTop(ctx) {
+function drawTimelineDayBoundariesOnTop(ctx, moonCenterY) {
   const width = mediumForecastLayout ? scaleVertical(3.5) : weekdayDividerWidth();
   const band = timelineDayBoundaryBand();
   if (!(band.length > 0)) return;
+  const top = mediumForecastLayout && Number.isFinite(moonCenterY)
+    ? Math.max(band.top, Math.min(band.bottom, moonCenterY - CANVAS.timelineTop)) : band.top;
   for (const tick of hourTicks()) {
     if (tick.getHours() !== 0) continue;
     const x = isRollingTodayBoundary(tick) ? timeToX(tick) : timelineLegendCenterX(tick);
     if (x < 0 || x > timelineWidth()) continue;
     ctx.setFillColor(mediumForecastLayout ? mediumDayDividerColor() : weekdayDividerColor());
-    ctx.fillRect(new Rect(x - width / 2,band.top,width,band.length));
+    ctx.fillRect(new Rect(x - width / 2,top,width,band.bottom-top));
   }
 }
 

@@ -73,6 +73,12 @@ function assertTimelineOutline(model, timeline) {
   const midnight=ops.find(op=>op.image?.dayBoundaryOverlay);
   assert(ops.indexOf(midnight)<ops.indexOf(outline));
   const midnightStroke=flatten(midnight.image).find(op=>op.type==='fillRect');
+  const dividerImage=midnight.image.ops.find(op=>op.image?.ops?.includes(midnightStroke));
+  const timelineMoon=ops.find(op=>op.type==='mediumMoon'&&op.marks.length===1);
+  assert(dividerImage&&timelineMoon,'The timeline contains the divider and moon');
+  assert(Math.abs(dividerImage.rect.y+midnightStroke.rect.y-timelineMoon.marks[0].y)<1e-6,
+    'The midnight line begins at the moon center');
+  assert(ops.indexOf(midnight)<ops.indexOf(timelineMoon),'The moon covers the divider');
   const weekDividers=ops.find(op=>op.type==='mediumWeekDividers');
   assert.equal(weekDividers.color.css(),midnightStroke.state.fill.css());
   assert(weekDividers.width<1.4&&weekDividers.focusWidth<5.2&&weekDividers.focusWidth>weekDividers.width);
