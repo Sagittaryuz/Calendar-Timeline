@@ -101,7 +101,7 @@ export class DrawContext {
   drawRainbowFrame(rect,radius,border,role){this.op('rainbowFrame',{rect,radius,border,role});}
   drawText(text,point){this.op('text',{text:String(text),point});}
   drawTextInRect(text,rect,tracking=0){this.op('text',{text:String(text),point:new Point(rect.x,rect.y),rect,...(tracking?{tracking}:{})});}
-  drawHourRulerNumber(text,rect,color,glow=false){this.op('hourRulerNumber',{text,rect,color,glow});}
+  drawHourRulerNumber(text,rect,color,glow=false,font){this.op('hourRulerNumber',{text,rect,color,glow,font});}
   drawForecastTemperature(text,rect,color){this.op('forecastTemperature',{text,rect,color});}
   drawImageAtPoint(image,p){this.drawImageInRect(image,new Rect(p.x,p.y,image.size.width,image.size.height));}
   drawImageInRect(image,rect){this.flushRects();this.ops.push({type:'image',image,rect});}
@@ -426,6 +426,11 @@ function replayWeekdayCapsule(ctx,{rect:{x,y,width,height},title,font,filled,wee
     return gradient;
   };
   const hasFocus=Number.isFinite(focusLeft)&&Number.isFinite(focusRight);
+  if(filled){
+    ctx.textAlign='center';const {offset}=measureMiddleCanvasInk(ctx,title);
+    ctx.lineJoin='round';ctx.lineWidth=1;ctx.strokeStyle=dateColor;
+    ctx.strokeText(title,x+width/2,y+height/2+offset);
+  }
   if(!hasFocus||focusRight<=x||focusLeft>=x+width){
     centerCanvasInk(ctx,title,x+width/2,y+height/2,colorFor(!hasFocus));
   }else{
@@ -1274,6 +1279,13 @@ const astroDigits={
 };
 function replayTimelineNumber(ctx, op) {
   const {rect, text, color} = op;
+  if(op.type==='hourRulerNumber' && op.font){
+    ctx.save();ctx.font=canvasFont(op.font);
+    ctx.shadowColor=op.glow?color.css():'rgba(0,0,0,0.55)';
+    ctx.shadowBlur=op.glow?1:1.5;ctx.shadowOffsetY=op.glow?0:1;
+    centerCanvasInk(ctx,text,rect.x+rect.width/2,rect.y+rect.height/2,color.css());
+    ctx.restore();return;
+  }
   const degreeWidth = .58;
   const cell = rect.width / (text.endsWith('°') ? text.length - 1 + degreeWidth : text.length);
   const strokeWidth = rect.height * .12;

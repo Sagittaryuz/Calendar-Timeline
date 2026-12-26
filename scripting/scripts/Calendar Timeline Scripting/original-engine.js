@@ -210,10 +210,10 @@ const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_WEEK_HEIGHT_REDUCTION = 3;
 const MEDIUM_WEEK_LENS_OVERHANG = 5;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
-const MEDIUM_HOUR_TICK_HEIGHT = 10;
+const MEDIUM_HOUR_TICK_HEIGHT = 5;
 const MEDIUM_HOUR_TICK_OFFSET = 5;
 const MEDIUM_HOUR_GUIDE_OFFSET = 3;
-const MEDIUM_HOUR_LABEL_SIZE = 19;
+const MEDIUM_HOUR_LABEL_SIZE = 27;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
 const MEDIUM_BIRTHDAY_CARD_OPACITY = .50;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
@@ -5029,7 +5029,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     const fields = weekHeaderFields(date);
     const left = xAt(time);
     const today = +date === +todayStart;
-    const font = today ? new Font("AvenirNext-DemiBold", 28) : Font.mediumSystemFont(27);
+    const font = Font.mediumSystemFont(27);
     const weekday = date.getDay();
     const weekdayColor = holidayDates.has(dateKey(date)) ? HOLIDAY_COLOR :
       weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
@@ -8067,11 +8067,11 @@ function bottomHourLegendTopY() {
 }
 
 function mediumHourLabelTopY() {
-  return CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN - CANVAS.timelineTop - scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
+  return CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN + 5 - CANVAS.timelineTop - scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
 }
 
 function mediumHourTickTopY() {
-  return mediumHourLabelTopY() - mediumInteriorGap() - MEDIUM_HOUR_TICK_HEIGHT;
+  return mediumHourLabelTopY() + scaleVertical(MEDIUM_HOUR_LABEL_SIZE) - MEDIUM_WEEK_CAPSULE_HEIGHT - MEDIUM_HOUR_TICK_OFFSET;
 }
 
 function timelineChartTop() {
@@ -8178,7 +8178,7 @@ function bottomHourLegendTextHeight() {
 }
 
 function mediumHourTickHeight(hour) {
-  return hour % 2 === 0 ? MEDIUM_HOUR_TICK_HEIGHT : 4;
+  return hour % 2 === 0 ? MEDIUM_HOUR_TICK_HEIGHT : 3;
 }
 
 function drawMediumHourRuler(ctx) {
@@ -8187,7 +8187,7 @@ function drawMediumHourRuler(ctx) {
   if (!seam) return;
   const {left, right} = seam;
   const tickBottom = CANVAS.timelineTop + mediumHourTickTopY() + MEDIUM_HOUR_TICK_HEIGHT + MEDIUM_HOUR_TICK_OFFSET;
-  const labelBottom = CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN;
+  const labelBottom = CANVAS.height - WIDGET_CONTENT_BOTTOM_MARGIN + 5;
   const labelHeight = scaleVertical(MEDIUM_HOUR_LABEL_SIZE);
   const labelTop = CANVAS.timelineTop + mediumHourLabelTopY();
   const edge = hourLegendVisibleBoundsAtY(labelBottom - CANVAS.timelineTop - .5);
@@ -8234,7 +8234,7 @@ function drawMediumHourRuler(ctx) {
   for (const label of labels) {
     const x = label.pinned ? label.x : Math.max(label.x, leftEdge);
     if (midnight && !label.pinned && x < midnight.x + midnight.width && x + label.width > midnight.x) continue;
-    ctx.drawHourRulerNumber(label.text, new Rect(x, labelTop, label.width, labelHeight), label.color,label.glow);
+    ctx.drawHourRulerNumber(label.text, new Rect(x, labelTop, label.width, labelHeight), label.color,label.glow, Font.mediumSystemFont(27));
     leftEdge = x + label.width;
   }
 }

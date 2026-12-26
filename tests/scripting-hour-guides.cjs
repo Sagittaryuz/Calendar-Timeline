@@ -51,7 +51,7 @@ async function main() {
       const x = model.hourLegend.x + axis(model,time);
       const tick = ticks.find(({rect}) => Math.abs(rect.x + rect.width/2 - x) <= .51);
       assert(tick, 'Each interior hour has a ruler tick: ' + time.getHours());
-      assert.equal(tick.rect.height, hour % 2 === 0 ? 10 : 4);
+      assert.equal(tick.rect.height, hour % 2 === 0 ? 5 : 3);
       assert.equal(tick.rect.width, hour % 2 === 0 ? 1.6 : 1.2);
     }
     const marker = ops.find(op => op.ink?.markerColor && op.text.toLowerCase() === 'ligar');

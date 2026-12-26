@@ -296,8 +296,17 @@ async function main() {
     assert(Math.abs(lowerAfter.rect.y-lens(model).rect.y-lens(model).rect.height-capsuleGap)<1e-8,
       'The timeline frame starts one capsule gap below the weekly lens');
     assert(lowerAfter.rect.y<lowerBefore.rect.y-3,'The timeline expands upward to match the capsule gap');
-    assert(Math.abs(lowerAfter.rect.y+lowerAfter.rect.height-lowerBefore.rect.y-lowerBefore.rect.height)<1e-8,
-      'The timeline keeps its lower edge');
+    assert(lowerAfter.rect.y+lowerAfter.rect.height>lowerBefore.rect.y+lowerBefore.rect.height,
+      'The timeline expands into the space recovered from the hour legend');
+    const labels=afterOps.filter(op=>op.type==='hourRulerNumber');
+    const marks=afterOps.filter(op=>op.type==='fillRect'&&['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
+    assert(Math.abs(Math.max(...labels.map(op=>op.rect.y+op.rect.height))-
+      Math.min(...marks.map(op=>op.rect.y))-capsuleAfter.rect.height)<1e-7,
+      'The hour ruler and labels occupy the same height as the weekday capsule');
+    assert(labels.every(op=>op.font.name==='SFProText-Medium'&&op.font.size===27),
+      'Hours and regular weekdays use the same system font');
+    assert(Math.abs(capsuleAfter.rect.y-(510-Math.max(...labels.map(op=>op.rect.y+op.rect.height))))<1e-7,
+      'Top and bottom legend margins are equal');
     assert(model.touchSplit.charts.every(rect=>rect.y>=lowerAfter.rect.y&&rect.y+rect.height<=lowerAfter.rect.y+lowerAfter.rect.height),
       'Agenda rows remain inside the frame after reserving half the rain range');
     if(width===364){
@@ -454,10 +463,10 @@ async function main() {
           const {width:w,height:h}=weekend.image.size;
           assert.equal(ctx.getImageData(8,h-8,1,1).data[3],0);
           assert.equal(ctx.getImageData(w-9,h-8,1,1).data[3],0);
-          const insideBottom=Math.floor(bandBottom)-2;
+          const insideBottom=Math.floor(bandBottom)-5;
           const label=number(flatten(weekend.image),0);
           assert(label.rect.y>rulerTop);
-          for(const x of [120,w-121]){
+          for(const x of [180,w-181]){
             assert(ctx.getImageData(x,insideBottom,1,1).data[3]>0);
             assert.equal(ctx.getImageData(x,Math.ceil(bandBottom),1,1).data[3],0);
             assert.equal(ctx.getImageData(x,Math.floor(label.rect.y),1,1).data[3],0);
@@ -1029,7 +1038,7 @@ async function main() {
     assert.equal(model.image.ops[1].image.native,background);
     const ruler=ops.filter(op=>op.type==='hourRulerNumber');
     assert.deepEqual(ruler.map(op=>Number(op.text)),[16,18,20,22,0,2,4,6,8,10,12,14]);
-    assert(ruler.every(({rect})=>Math.abs((model.height-rect.y-rect.height)*height/model.height-8)<1e-9));
+    assert(ruler.every(({rect})=>Math.abs((model.height-rect.y-rect.height)*height/model.height-(8-5*height/model.height))<1e-9));
     const rulerMarks=model.image.ops.filter(op=>op.type==='fillRect'&&
       ['AFBBCD','F7F9FD'].includes(op.state.fill.hex));
     assert(rulerMarks.length>20&&rulerMarks.every(op=>op.rect.y>400),'Only the bottom ruler is drawn');
