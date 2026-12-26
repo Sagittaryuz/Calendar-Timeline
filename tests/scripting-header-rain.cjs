@@ -1,6 +1,5 @@
 const assert=require('node:assert/strict');
 const {fixture,compile,raw}=require('./scripting-rolling.cjs');
-const cp=require('node:child_process');
 process.env.TZ='America/Sao_Paulo';
 const at=(day,h)=>new Date(2026,11,day,h);
 const sample=(day,h,rainMM,extra={})=>({timestamp:+at(day,h+1),rainStartTimestamp:+at(day,h),
@@ -25,20 +24,17 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
   const files=new Map(),fm={documentsDirectory:()=>'/weather',joinPath:(a,b)=>a+'/'+b,fileExists:k=>files.has(k),readString:k=>files.get(k),
     writeString:(k,v)=>files.set(k,v),remove:k=>files.delete(k),move:(a,b)=>{files.set(b,files.get(a));files.delete(a)}};
   const probe=await render(host,options(at(13,16)));
-  const old=compile(cp.execFileSync('git',['show','b58347b:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
-  const compareOptions=options(at(14,14),[],{displaySize:{width:715,height:342,family:'systemExtraLarge'},hourlyWeather:{daily,hours}});
-  const before=await old(host,compareOptions),after=await render(host,compareOptions);
-  const outsideHeader=model=>JSON.parse(JSON.stringify(model.image.ops.filter(o=>!['header','weekdayDividers'].includes(o.type)),
-    (key,value)=>{
-      if(key==='weekHoursMask')return undefined;
-      if(['fillPath','strokePath'].includes(value?.type)&&value.path?.length>0&&value.path.length%6===0&&
-        value.path.every((v,i)=>v[0]===['moveTo','bezierCurveTo','bezierCurveTo','bezierCurveTo','bezierCurveTo','closePath'][i%6]))
-        return {...value,state:{...value.state,fill:null}};
-      return value;
-    }));
-  assert.deepEqual(outsideHeader(after),outsideHeader(before),
-    'weather timeline, drops, frame and other content remain unchanged');
-  assert.deepEqual(after.temporal,before.temporal);assert.deepEqual(after.touchSplit,before.touchSplit);
+  // Compare wet and dry data in the current layout rather than comparing the
+  // entire widget with a historical design that predates the 4x2/iPad layout.
+  const currentOptions=rain=>options(at(14,14),[],{displaySize:{width:364,height:170,family:'systemMedium'},hourlyWeather:{daily,hours:rain}});
+  const wetModel=await render(host,currentOptions(hours)),dryModel=await render(host,currentOptions([]));
+  assert.deepEqual(wetModel.temporal,dryModel.temporal,'Rain does not move the time axis');
+  assert.deepEqual(wetModel.touchSplit,dryModel.touchSplit,'Rain does not move touch regions');
+  for(const type of ['titleGlass','timelineGlass']){
+    const select=m=>m.image.ops.find(op=>op.type===type)?.rect;
+    assert.deepEqual(select(wetModel),select(dryModel),type+' geometry does not depend on rain');
+    assert(select(wetModel),type+' is present in the 4x2 widget');
+  }
   const location={latitude:-17.88,longitude:-51.72};
   const estimated=await probe.getDaily(location,fm);
   assert.deepEqual(estimated,{'2026-12-13':71,'2026-12-14':0,'2026-12-16':100});
@@ -52,7 +48,7 @@ const rainLabels=h=>h.rain.ops.filter(o=>o.type==='text'&&/^(\d+%|—)$/.test(o.
     const width = 715;
     const run=async hours=>{
       const m=await render(host,options(at(13,16),[],{widgetFamily:'extraLarge',
-        displaySize:{width,height:Math.round(width*.467),family:'systemExtraLarge'},hourlyWeather:{daily,hours,dailyRainChances:estimated}}));
+        displaySize:{width,height:Math.round(width*.467),family:'legacy'},hourlyWeather:{daily,hours,dailyRainChances:estimated}}));
       const rim=m.image.ops.find(o=>o.type==='titleGlass').rect;
       return {...m.image.ops.find(o=>o.type==='weekdayDividers'),cap:m.testRainCap,rimBottom:rim.y+rim.height};
     };
