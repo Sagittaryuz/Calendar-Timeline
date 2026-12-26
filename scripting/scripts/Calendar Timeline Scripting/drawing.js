@@ -484,6 +484,18 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
   ctx.fillText(text,x,y+offset);
 }
 
+// A thin light edge makes every thermal value legible while its dark outer
+// shadow separates it from bright weather, event and birthday backgrounds.
+function thermalCanvasInk(ctx,text,x,y,color){
+  ctx.save();ctx.textAlign='center';
+  const {offset}=measureMiddleCanvasInk(ctx,text);
+  ctx.lineJoin='round';ctx.shadowColor='rgba(0,0,0,0.75)';ctx.shadowBlur=2.5;ctx.shadowOffsetY=1;
+  ctx.strokeStyle='rgba(0,0,0,0.82)';ctx.lineWidth=3.4;ctx.strokeText(text,x,y+offset);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=1.2;ctx.strokeText(text,x,y+offset);
+  ctx.fillStyle=color;ctx.fillText(text,x,y+offset);ctx.restore();
+}
+
 function replayMediumMoon(ctx,{marks,clip}){
   ctx.save();
   if(clip){ctx.beginPath();for(const [method,...args] of clip)ctx[method](...args);ctx.clip();}
@@ -882,7 +894,7 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);
   ctx.fillStyle=color;ctx.fill();ctx.restore();
   if(Math.abs(cy-y)>20)ctx.font=canvasFont(new Font('AvenirNext-DemiBold',18));
-  if(showValue)centerCanvasInk(ctx,value,left+width/2,cy,color,true);
+  if(showValue)thermalCanvasInk(ctx,value,left+width/2,cy,color);
   ctx.restore();
 }
 
@@ -914,7 +926,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
         if(candidate<best){best=candidate;cx=px;top=py;}
       }
     }
-    centerCanvasInk(ctx,value,cx,top+height/2,color,true);
+    thermalCanvasInk(ctx,value,cx,top+height/2,color);
   }
 }
 
