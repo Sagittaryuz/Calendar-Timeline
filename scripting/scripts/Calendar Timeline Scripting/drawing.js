@@ -768,8 +768,21 @@ function replayMediumWeather(ctx,op,tint=originalColor){
       gradient.addColorStop(uv/maximum,tint(color));
     if(maximum>11)gradient.addColorStop(1,tint('#D22CE8'));
     ctx.strokeStyle=gradient;ctx.lineWidth=1.0;ctx.lineCap='butt';ctx.beginPath();
+    const dimmed=[];
     for(const bar of op.uvBars){
-      if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
+      if(!bend){
+        const intervals=(!weekly?op.obstacles??[]:[]).filter(r=>bar.x>=r.x-2&&bar.x<=r.x+r.width+2)
+          .map(r=>[Math.max(bar.y,r.y-2),Math.min(bar.bottom,r.y+r.height+2)])
+          .filter(([top,bottom])=>bottom>top).sort((a,b)=>a[0]-b[0]);
+        let cursor=bar.y;
+        for(const [top,bottom] of intervals){
+          if(top>cursor){ctx.moveTo(bar.x,cursor);ctx.lineTo(bar.x,top);}
+          if(bottom>cursor)dimmed.push([bar.x,Math.max(cursor,top),bottom]);
+          cursor=Math.max(cursor,bottom);
+        }
+        if(cursor<bar.bottom){ctx.moveTo(bar.x,cursor);ctx.lineTo(bar.x,bar.bottom);}
+        continue;
+      }
       const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
       for(let i=0;i<=count;i++){
         const y=bar.bottom+(bar.y-bar.bottom)*i/count,p=bend(bar.x,y);
@@ -777,6 +790,11 @@ function replayMediumWeather(ctx,op,tint=originalColor){
       }
     }
     ctx.stroke();
+    if(dimmed.length){
+      ctx.save();ctx.globalAlpha*=.38;ctx.beginPath();
+      for(const [x,top,bottom] of dimmed){ctx.moveTo(x,top);ctx.lineTo(x,bottom);}
+      ctx.stroke();ctx.restore();
+    }
   }
   if (op.wind?.runs.length) {
     const labelBounds = lineMarks.map(mark => {
@@ -823,7 +841,8 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     if(x1<=x0)continue;
     const part={left:x0,right:x1,base:band.y+10,depth:Math.max(1,band.height*.6),alpha:band.alpha};
     const current=groups.at(-1);
-    if(current&&Math.abs(current.at(-1).right-x0)<1.5&&current.at(-1).base===part.base)current.push(part);
+    if(current&&Math.abs(current.at(-1).right-x0)<1.5&&current.at(-1).base===part.base&&
+      Math.abs(current[0].alpha-part.alpha)<.12)current.push(part);
     else groups.push([part]);
   }
   ctx.save();
@@ -846,8 +865,8 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     }
     ctx.closePath();
     const alpha=group.reduce((sum,part)=>sum+part.alpha,0)/group.length;
-    ctx.fillStyle=tint('rgba(255,255,255,0.82)');ctx.fill();
-    ctx.strokeStyle=tint('rgba(255,255,255,'+Math.min(1,.60+alpha*.6)+')');
+    ctx.fillStyle=tint('rgba(255,255,255,'+Math.min(.68,.15+alpha*.75)+')');ctx.fill();
+    ctx.strokeStyle=tint('rgba(255,255,255,'+Math.min(.90,.30+alpha*.82)+')');
     ctx.stroke();
   }
   ctx.restore();
@@ -905,6 +924,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
+  const placed=[];
   for(const {x,y,value,temperature,left,right} of lineMarks){
     const numeric=Number.isFinite(temperature)?temperature:parseFloat(value);
     const color=tint(thermalColor(numeric));
@@ -914,10 +934,11 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
     const anchor=clampX(x);
     const base=Math.max(minLabelTop,y-gap-height);
     let cx=anchor,top=base;
-    if(obstacles.length){
+    const avoid=[...obstacles,...placed];
+    if(avoid.length){
       const score=(px,py)=>{
-        const overlap=coveredArea(px-width/2,py,width,height,obstacles)/(width*height);
-        const obstruction=overlap>0?size*(1+2*Math.min(1,overlap)):0;
+        const overlap=coveredArea(px-width/2-2,py-2,width+4,height+4,avoid)/(width*height);
+        const obstruction=overlap>0?size*(2+3*Math.min(1,overlap)):0;
         return Math.hypot((px-anchor)*1.5,py-base)+obstruction;
       };
       const step=3,maxX=Math.floor(size/step)*step,maxY=size*.75;
@@ -930,6 +951,7 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
       }
     }
     thermalCanvasInk(ctx,value,cx,top+height/2,color);
+    placed.push({x:cx-width/2,y:top,width,height});
   }
 }
 
@@ -1393,9 +1415,15 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
   const pad=Math.min(1.5,rect.width/8),size=ink.markerColor?nominal.size:Math.min(nominal.size,rect.height-2);
   if(!(size>0)||!op.text)return;
   ctx.save();ctx.font=canvasFont({...nominal,size});ctx.textAlign="left";ctx.textBaseline="middle";
-  if(ink.titleShadow){
-    ctx.shadowColor='rgba(0,0,0,0.55)';ctx.shadowBlur=3;ctx.shadowOffsetY=1.5;
-  }
+  const drawTitle=(value,x,y,color)=>{
+    ctx.save();
+    if(ink.titleShadow){
+      ctx.shadowColor='rgba(0,0,0,0.72)';ctx.shadowBlur=3.5;ctx.shadowOffsetY=1;
+      ctx.strokeStyle='rgba(0,0,0,0.78)';ctx.lineWidth=1.2;ctx.lineJoin='round';ctx.strokeText(value,x,y);
+      ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+    }
+    ctx.fillStyle=color;ctx.fillText(value,x,y);ctx.restore();
+  };
   let text = String(op.text);
   // Draw cakes as vector glyphs so Canvas hosts without a color-emoji font
   // still show the same symbol next to every name.
@@ -1428,7 +1456,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     if(shown){
       const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
       ctx.beginPath();ctx.rect(textStart,rect.y,room+1,rect.height);ctx.clip();
-      ctx.fillStyle=ink.color;ctx.fillText(shown,textStart+(Number.isFinite(offset)?offset:0),y);
+      drawTitle(shown,textStart+(Number.isFinite(offset)?offset:0),y,ink.color);
     }
     ctx.restore();return;
   }
@@ -1465,7 +1493,7 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     ctx.fillStyle=outline;
     for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])ctx.fillText(full,x+dx,y+dy);
   }
-  ctx.fillStyle=ink.color;ctx.fillText(full,x,y);
+  drawTitle(full,x,y,ink.color);
   const prefix=ink.priorityPrefix?.trim();
   if(prefix&&full.startsWith(prefix)){ctx.fillStyle="#FF453A";ctx.fillText(prefix,x,y);}
   ctx.restore();

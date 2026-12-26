@@ -589,6 +589,11 @@ async function main() {
     const overcast={...clouds,bands:[{left:cloudLeft,right:cloudLeft+cloudWidth,y:cloudTop,height:7,alpha:.7}]};
     const cloudInk=paintLabels([overcast]).ctx, scanY=Math.ceil(cloudTop)+1;
     assert.equal(cloudInk.getImageData(Math.ceil(cloudLeft)+2,scanY,1,1).data[3],0);
+    const cloudMiddle=Math.floor(cloudLeft+cloudWidth/2), cloudSampleY=Math.ceil(cloudTop+10);
+    const lightCloud={...overcast,bands:[{...overcast.bands[0],alpha:.2}]};
+    const lightAlpha=paintLabels([lightCloud]).ctx.getImageData(cloudMiddle,cloudSampleY,1,1).data[3];
+    const denseAlpha=cloudInk.getImageData(cloudMiddle,cloudSampleY,1,1).data[3];
+    assert(lightAlpha>0&&denseAlpha>lightAlpha,'Cloud opacity increases with forecast density');
     assert.equal(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth)-3,scanY,1,1).data[3],0);
     assert(cloudInk.getImageData(Math.floor(cloudLeft+cloudWidth/2)-3,scanY,7,12).data.some((v,i)=>i%4===3&&v>100),
       'The outlined cloud clears rounded corners and stays visible in the middle');
@@ -683,6 +688,23 @@ async function main() {
     const labelOp=timelineLabels(ops);
     assert.equal(labelOp.lineMarks,timeline.lineMarks);
     assert.equal(ops.filter(op=>op.type==='mediumTimelineTemperatures').length,1);
+    const sampleMark={x:500,y:200,value:'30°',temperature:30,maximum:true,left:0,right:1092};
+    const freeLabel=paintLabels([{...labelOp,lineMarks:[sampleMark],obstacles:[],minLabelTop:0}]).texts[0];
+    const marker={x:freeLabel.left,y:freeLabel.top,width:freeLabel.right-freeLabel.left,height:freeLabel.bottom-freeLabel.top};
+    const shiftedLabel=paintLabels([{...labelOp,lineMarks:[sampleMark],obstacles:[marker],minLabelTop:0}]).texts[0];
+    const labelOverlap=(label,rect)=>Math.max(0,Math.min(label.right,rect.x+rect.width)-Math.max(label.left,rect.x))*
+      Math.max(0,Math.min(label.bottom,rect.y+rect.height)-Math.max(label.top,rect.y));
+    assert(labelOverlap(shiftedLabel,marker)<labelOverlap(freeLabel,marker),'Temperature moves away from an overlapping marker');
+    assert(Math.abs((shiftedLabel.left+shiftedLabel.right)/2-sampleMark.x)<=22,'Temperature stays near its curve point');
+    for(const [kind,titleOp] of [
+      ['reminder',ops.find(op=>op.ink?.titleShadow&&op.ink?.markerColor)],
+      ['event',ops.find(op=>op.ink?.titleShadow&&!op.ink?.markerColor)],
+    ]){
+      assert(titleOp,'The fixture includes an '+kind+' title');
+      const titleInk=paintLabels([titleOp]);
+      assert(titleInk.shadows.some(edge=>edge.color==='rgba(0,0,0,0.78)'&&Math.abs(edge.width-1.2)<1e-5),
+        kind+' text gets a thin local shadow for contrast');
+    }
     if(width===364){
       const peak=labelOp.lineMarks.find(mark=>mark.maximum);
       const obstacle={x:peak.x-38,y:peak.y,width:76,height:85};
@@ -1144,8 +1166,23 @@ async function main() {
       changed++;
     }
     assert(changed>10,'Refraction changes the weather inside the lens');
-    const occupied=renderWeather(timeline),free=renderWeather({...timeline,obstacles:[]});
+    const occupied=renderWeather({...timeline,uvBars:[]}),free=renderWeather({...timeline,uvBars:[],obstacles:[]});
     assert.deepEqual(occupied,free,'The curve stays solid near agenda entries');
+    const uvBar=timeline.uvBars.find(bar=>bar.bottom-bar.y>30);
+    assert(uvBar,'The fixture includes a visible UV bar');
+    const uvObstacle={x:uvBar.x-4,y:(uvBar.y+uvBar.bottom)/2-5,width:8,height:10};
+    const uvOnly={...timeline,curve:[],bars:[],wind:null,uvBars:[uvBar],obstacles:[uvObstacle]};
+    const uvOccupied=renderWeather(uvOnly),uvFree=renderWeather({...uvOnly,obstacles:[]});
+    let uvChanges=0;
+    for(let i=0;i<uvFree.length;i+=4){
+      if(uvFree[i+3]===uvOccupied[i+3])continue;
+      const x=i/4%bitmap.width,y=Math.floor(i/4/bitmap.width);
+      assert(x>=uvObstacle.x-3&&x<=uvObstacle.x+uvObstacle.width+3&&y>=uvObstacle.y-3&&y<=uvObstacle.y+uvObstacle.height+3,
+        'UV dimming is limited to the area near the title');
+      assert(uvOccupied[i+3]<uvFree[i+3],'UV remains visible but less intense behind a title');
+      uvChanges++;
+    }
+    assert(uvChanges>0,'A UV bar crossing a title is visibly softened');
     const daylight=allSun[1], renderDaylight=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;
     assert.deepEqual(renderDaylight(daylight),renderDaylight({...daylight,obstacles:[]}),
