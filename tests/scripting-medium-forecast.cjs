@@ -214,7 +214,7 @@ async function main() {
     ctx.stroke=(...args)=>{pathStrokes++;strokeColors.push(ctx.strokeStyle);stroke(...args);};
     const strokeText=ctx.strokeText.bind(ctx);
     ctx.strokeText=(text,x,y)=>{
-      shadows.push({text,x,y,color:ctx.strokeStyle,width:ctx.lineWidth});
+      shadows.push({text,x,y,color:ctx.strokeStyle,width:ctx.lineWidth,blur:ctx.shadowBlur,shadowColor:ctx.shadowColor});
       strokeText(text,x,y);
     };
     const measureText=ctx.measureText.bind(ctx);
@@ -711,14 +711,25 @@ async function main() {
     assert.deepEqual(coldInk.map(mark=>mark.color.toUpperCase()),
       ['RGB(43,135,239)','RGB(101,184,249)','RGB(137,215,255)','RGB(137,215,255)','RGB(255,197,54)'],
       'Cold readings use blue tones that deepen as temperature drops');
+    const heatMarks=[26,30,35,40].map((temperature,i)=>({x:200+i*90,y:200,
+      value:temperature+'°',temperature,maximum:true,left:0,right:1092}));
+    const hotPaint=paintLabels([{...labelOp,lineMarks:heatMarks,obstacles:[]}]);
+    const bright=heatMarks.map(mark=>hotPaint.shadows.find(edge=>edge.text===mark.value&&edge.color==='rgba(255,255,255,0.9)'));
+    assert(bright.every(Boolean)&&bright[0].width<bright[1].width&&bright[1].width<bright[2].width&&Math.abs(bright[2].width-bright[3].width)<1e-5,
+      'Light outline increases with heat and stays bounded at high temperatures');
+    assert(bright[0].blur===0&&bright[2].blur>bright[1].blur&&bright[2].shadowColor==='rgba(255,255,255,0.78)',
+      'Hot temperatures add a white glow');
+    assert(hotPaint.texts.find(ink=>ink.text==='35°').color.toUpperCase()==='RGB(238,56,131)',
+      'The hot label retains its existing thermal color');
     for(const layer of [weekly,current]){
       const painted=paintLabels([layer]);
       const values=painted.texts.filter(ink=>ink.text.endsWith('°'));
       assert(values.length>0,'Thermal layer paints temperature values');
       for(const ink of values){
         const edges=painted.shadows.filter(edge=>edge.text===ink.text);
-        assert(edges.some(edge=>edge.color==='rgba(255,255,255,0.9)'&&Math.abs(edge.width-1.2)<1e-5),JSON.stringify({ink,edges}));
-        assert(edges.some(edge=>edge.color==='rgba(0,0,0,0.82)'&&Math.abs(edge.width-3.4)<1e-5),JSON.stringify({ink,edges}));
+        const heat=Math.max(0,Math.min(1,(parseFloat(ink.text)-28)/7));
+        assert(edges.some(edge=>edge.color==='rgba(255,255,255,0.9)'&&Math.abs(edge.width-(1.2+1.6*heat))<1e-5&&Math.abs(edge.blur-3*heat)<1e-5),JSON.stringify({ink,edges}));
+        assert(edges.some(edge=>edge.color==='rgba(0,0,0,0.82)'&&Math.abs(edge.width-(3.4+1.6*heat))<1e-5),JSON.stringify({ink,edges}));
       }
     }
     for (const nativeMode of [false,true]) {
@@ -729,9 +740,10 @@ async function main() {
       assert(ink.left>=labelOp.left&&ink.right<=labelOp.right);
       assert(shadows.some(stroke=>stroke.text===ink.text&&Math.abs(stroke.x-(ink.left+ink.right)/2)<1e-6));
       const borders=shadows.filter(stroke=>stroke.text===ink.text);
-      assert(borders.some(stroke=>stroke.color==='rgba(255,255,255,0.9)'&&Math.abs(stroke.width-1.2)<1e-5),
+      const heat=Math.max(0,Math.min(1,(parseFloat(ink.text)-28)/7));
+      assert(borders.some(stroke=>stroke.color==='rgba(255,255,255,0.9)'&&Math.abs(stroke.width-(1.2+1.6*heat))<1e-5&&Math.abs(stroke.blur-3*heat)<1e-5),
         'Every temperature has a thin light outline');
-      assert(borders.some(stroke=>stroke.color==='rgba(0,0,0,0.82)'&&Math.abs(stroke.width-3.4)<1e-5),
+      assert(borders.some(stroke=>stroke.color==='rgba(0,0,0,0.82)'&&Math.abs(stroke.width-(3.4+1.6*heat))<1e-5),
         'Every temperature has a dark outer edge');
       const belowDegree=labelCanvas.getImageData(Math.floor(ink.right-2),Math.floor(ink.bottom-1),1,1);
       assert.equal(belowDegree.data[3],0,'The space below the degree sign stays transparent');

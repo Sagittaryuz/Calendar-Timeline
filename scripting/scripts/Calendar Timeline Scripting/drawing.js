@@ -489,10 +489,13 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
 function thermalCanvasInk(ctx,text,x,y,color){
   ctx.save();ctx.textAlign='center';
   const {offset}=measureMiddleCanvasInk(ctx,text);
+  const temperature=parseFloat(text);
+  const heat=Number.isFinite(temperature)?Math.max(0,Math.min(1,(temperature-28)/7)):0;
   ctx.lineJoin='round';ctx.shadowColor='rgba(0,0,0,0.75)';ctx.shadowBlur=2.5;ctx.shadowOffsetY=1;
-  ctx.strokeStyle='rgba(0,0,0,0.82)';ctx.lineWidth=3.4;ctx.strokeText(text,x,y+offset);
-  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=1.2;ctx.strokeText(text,x,y+offset);
+  ctx.strokeStyle='rgba(0,0,0,0.82)';ctx.lineWidth=3.4+1.6*heat;ctx.strokeText(text,x,y+offset);
+  ctx.shadowColor='rgba(255,255,255,0.78)';ctx.shadowBlur=3*heat;ctx.shadowOffsetY=0;
+  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=1.2+1.6*heat;ctx.strokeText(text,x,y+offset);
+  ctx.shadowBlur=0;
   ctx.fillStyle=color;ctx.fillText(text,x,y+offset);ctx.restore();
 }
 
