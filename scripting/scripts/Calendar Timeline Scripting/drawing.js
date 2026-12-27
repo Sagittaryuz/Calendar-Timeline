@@ -726,7 +726,7 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
     }
     ctx.stroke();
   }
-  const size = weekly ? 5.5 : 8;
+  const size = weekly ? 5.5 : 12;
   ctx.fillStyle = '#FF150D';
   for (const run of wind.runs) {
     for (const {x, y, direction} of run) {

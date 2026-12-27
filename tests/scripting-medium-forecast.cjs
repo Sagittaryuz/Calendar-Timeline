@@ -1045,6 +1045,19 @@ async function main() {
         assert(points.some(point=>point.gustY===null),'A missing gust stays missing');
         assert(points.some(point=>point.gustY!==null&&point.gustY<point.y),'Stronger gusts extend above sustained wind');
       }
+      const arrowWidth=weekly=>{
+        const graph=weather(flatten(windy.image),weekly);
+        const point={x:500,y:graph.rect.y+graph.rect.height/2,direction:90,gustY:null};
+        const isolated={...graph,weekMask:undefined,agenda:null,curve:[],bars:[],uvBars:[],cloudBands:[],lineMarks:[],obstacles:[],wind:{runs:[[point]]}};
+        const pixels=paintLabels([isolated]).ctx.getImageData(480,Math.floor(point.y)-18,40,36).data;
+        const columns=[];
+        for(let x=0;x<40;x++)for(let y=0;y<36;y++)if(pixels[(y*40+x)*4+3]>60){columns.push(x);break;}
+        assert(columns.length,'The directional arrow is visible');
+        return Math.max(...columns)-Math.min(...columns)+1;
+      };
+      const upperArrow=arrowWidth(true),lowerArrow=arrowWidth(false);
+      assert(upperArrow>=10&&upperArrow<=13,'The weekly arrow keeps its original size');
+      assert(lowerArrow>=22&&lowerArrow<=26&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
       const bitmap=paint(windy.image);
       if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-vento-4x2.png'),bitmap.toBuffer('image/png'));
     }
