@@ -320,7 +320,7 @@ async function main() {
     assert(Math.abs(capsuleAfter.rect.y-(510-Math.max(...labels.map(op=>op.rect.y+op.rect.height))))<1e-7,
       'Top and bottom legend margins are equal');
     assert(model.touchSplit.charts.every(rect=>rect.y>=lowerAfter.rect.y&&rect.y+rect.height<=lowerAfter.rect.y+lowerAfter.rect.height),
-      'Agenda rows remain inside the frame after reserving half the rain range');
+      'Agenda rows remain inside the frame with a small clearance');
     if(width===364){
       const readings=forecast.map(hour=>{
         const time=new Date(hour.timestamp-hourMs/2);
@@ -427,9 +427,10 @@ async function main() {
       'A reminder inside the window stays inside the lens even near its edge');
     assert(afternoon.left>=lensRight-1e-6,'The 13:12 reminder stays outside a window that ends at 13:11');
     const [edgeEvent,lateEvent]=upcomingWeek.agenda.events;
-    assert(Math.abs(edgeEvent.left-mondayHour(11,45))<1e-6);
-    assert(edgeEvent.left<lensRight&&edgeEvent.right>lensRight,'The lens crosses the event at its true time');
-    assert(Math.abs(lateEvent.left-mondayHour(15))<1e-6&&lateEvent.left>lensRight);
+    assert(edgeEvent.count===1&&edgeEvent.left>=monday&&edgeEvent.x+edgeEvent.size/2<=lensRight+1e-6,
+      'The earlier event remains within the focused portion of Monday');
+    assert(lateEvent.count===1&&lateEvent.left>=lensRight&&lateEvent.x<=mondayHour(15)+lateEvent.size,
+      'The later event follows its scheduled time outside the lens');
     if(out&&width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-moldura-segunda-3x.png'),paint(upcoming.image).toBuffer('image/png'));
     for(const [day,hour,minute] of [[19,0,0],[19,12,0],[19,19,49],[19,23,50],[20,0,0]]){
       const weekend=await run(at(day,hour,minute),extended,[...crowdedItems,
@@ -1042,25 +1043,27 @@ async function main() {
     assert(birthdays.every(({rect})=>rect.height*height/model.height>=minimumBirthdayPoints),
       'The fifth row remains readable even with the reserved rain strip: '+birthdays.map(({rect})=>rect.height*height/model.height));
     assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
-    const weeklyBarPoints=weekly.agenda.barHeight*height/model.height;
-    assert(weeklyBarPoints>1.2&&weeklyBarPoints<1.75,'Weekly event bars remain thin at each display size');
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
-    assert(weekly.agenda.allDayEvents.length>0 && weekly.agenda.allDayEvents.every(item=>item.y===weekly.agenda.allDayY));
+    assert(weekly.agenda.events.some(item=>item.untimed),'All-day events share the events row');
     assert(weekly.agenda.birthdays.length>0 && weekly.agenda.birthdays.every(item=>item.y===weekly.agenda.birthdaysY),
-      'Birthdays appear on their own fourth row');
-    assert(weekly.agenda.eventsY<weekly.agenda.remindersY&&weekly.agenda.remindersY<weekly.agenda.allDayY&&
-      weekly.agenda.allDayY<weekly.agenda.birthdaysY);
+      'Birthdays appear on their own third row');
+    assert(weekly.agenda.eventsY<weekly.agenda.remindersY&&weekly.agenda.remindersY<weekly.agenda.birthdaysY);
+    assert(Math.abs((weekly.agenda.remindersY-weekly.agenda.eventsY)-(weekly.agenda.birthdaysY-weekly.agenda.remindersY))<1e-8,
+      'Three rows have equal spacing');
+    assert([...weekly.agenda.events,...weekly.agenda.reminders,...weekly.agenda.birthdays].every(item=>item.count>=1),
+      'Every indicator carries a positive count');
     assert(number(ops,8).glow && number(ops,8).color.hex!=='E5EBF3','Daytime hours use thermal color');
     assert(!number(ops,0).glow,'Midnight keeps its standard style');
     assert(weekly.agenda.reminders.some(item=>item.count===9));
     assert(weekly.agenda.reminders.some(item=>item.untimed));
-    assert(weekly.agenda.events.some(item=>item.colors.length>1));
+    assert(weekly.agenda.events.every(item=>typeof item.color==='string'));
     const extraReminders=Array.from({length:3},(_,i)=>event('three-'+i,'Lembrete em outro horário',
       at(17,16),at(18),'#89C971',{kind:'reminder'}));
     const late=event('short-event','Evento de cinco minutos',at(17,0),at(17,0,5),'#2969E3');
     const later=event('same-time','Evento simultâneo',at(17,14),at(17,16),'#DC5691');
-    const showcase=await run(at(17,15,6),forecast,[...crowdedItems,...extraReminders,late,later]);
+    const concurrent=event('same-time-2','Outro simultâneo',at(17,14),at(17,15),'#72A6E3');
+    const showcase=await run(at(17,15,6),forecast,[...crowdedItems,...extraReminders,late,later,concurrent]);
     if(width===364){
       const windyForecast=forecast.map((hour,i)=>({...hour,windSpeed:i%24===17?null:8+i%16,
         windGust:i%24===18?null:35+i%22,windDirection:90}));
@@ -1099,21 +1102,18 @@ async function main() {
     assert.deepEqual(inDay.map(item=>item.count),[9,4],'The narrow visible interval consolidates the same color without losing reminders');
     assert(inDay.every((item,i)=>item.left>=dayLeft&&item.x+item.size/2<dayRight&&
       (!i||inDay[i-1].x+inDay[i-1].size/2<item.left)));
-    assert(agenda.events.some(item=>Math.abs(item.left-dayLeft)<1e-7&&item.colors.includes('#2969E3')),
+    assert(agenda.events.some(item=>item.left>=dayLeft&&item.x<dayRight&&item.color==='#2969E3'),
       'Short events at midnight stay in their own day');
-    const overlap=agenda.events.find(item=>item.colors.includes('#DC5691')&&item.colors.length===2);
-    assert(overlap,'Concurrent events share one row');
+    const simultaneous=agenda.events.filter(item=>['#DC5691','#72A6E3'].includes(item.color)&&item.x>=dayLeft&&item.x<dayRight);
+    assert.equal(simultaneous.length,2,'Concurrent event colors keep distinct square counters');
+    assert(simultaneous.every(item=>item.y===agenda.eventsY&&item.count>=1));
+    const overlap=simultaneous.find(item=>item.color==='#DC5691');
     const overlapLayer={...showcaseWeek,weekMask:undefined,curve:[],cloudBands:[],bars:[],lineMarks:[],
       agenda:{...agenda,events:[overlap],reminders:[],allDayEvents:[],birthdays:[]}};
     const overlapCanvas=paint({...showcase.image,ops:[overlapLayer]}).getContext('2d');
-    const overlapPixels=overlapCanvas.getImageData(Math.floor((overlap.left+overlap.right)/2),
-      Math.floor(overlap.y-agenda.barHeight/2),1,Math.ceil(agenda.barHeight)+1).data;
-    for(const color of overlap.colors){
-      const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-      assert(Array.from({length:overlapPixels.length/4},(_,i)=>i*4).some(i=>
-        overlapPixels[i+3]>=140&&rgb.every((value,j)=>Math.abs(value-overlapPixels[i+j])<=20)),
-      'Each concurrent event keeps a distinct visible stripe: '+color+' '+JSON.stringify([...overlapPixels]));
-    }
+    const squarePixel=overlapCanvas.getImageData(Math.floor(overlap.x-overlap.size*.4),
+      Math.floor(overlap.y-overlap.size*.4),1,1).data;
+    assert(squarePixel[3]>200&&squarePixel[0]>squarePixel[1], 'Event indicator is a filled colored square');
     const {texts:showcaseLabels}=paintLabels([showcaseWeek]);
     const maximum=showcaseLabels.find(label=>label.text==='29°');
     assert(maximum&&inDay.every(mark=>maximum.right<=mark.left||maximum.left>=mark.x+mark.size/2||
@@ -1175,10 +1175,12 @@ async function main() {
     assert.equal(weekly.weekMask,frame.path);
     const splitX=Math.round(frame.rect.x),splitY=Math.round(weekly.agenda.eventsY);
     const crossing={...weekly,curve:[],bars:[],lineMarks:[],
-      agenda:{...weekly.agenda,events:[{left:splitX-20,right:splitX+20,y:splitY,colors:['#FF3344']}],
+      agenda:{...weekly.agenda,events:[
+        {x:splitX-20,y:splitY,size:24,fontSize:19,count:1,color:'#FF3344'},
+        {x:splitX+30,y:splitY,size:24,fontSize:19,count:1,color:'#FF3344'}],
         reminders:[],allDayEvents:[],birthdays:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
-    const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
+    const grayPixel=split.getImageData(splitX-28,splitY-8,1,1).data;
     assert(grayPixel[3]>20&&grayPixel[3]<255&&grayPixel[0]>grayPixel[1], 'Outside the lens event colors remain visible with transparency');
     const inLens=split.getImageData(Math.max(0,splitX),Math.floor(weekly.rect.y),
       Math.ceil(frame.rect.width),Math.ceil(weekly.rect.height)).data;
@@ -1360,8 +1362,9 @@ async function main() {
   const live=await readLive();
   const liveWeek=weather(flatten(live.image),true);
   assert.equal(live.panel.rows.length,0,'Historical reminders stay out of the lower timeline even when their due time is ahead');
-  assert.equal(liveWeek.agenda.events.length,1,'Past events still appear in the weekly chart');
-  assert.deepEqual(liveWeek.agenda.events[0].colors,['#72A6E3']);
+  assert.equal(liveWeek.agenda.events.reduce((sum,mark)=>sum+mark.count,0),4,
+    'Past events and each visible day of all-day events are counted without duplicates');
+  assert(liveWeek.agenda.events.every(mark=>mark.color==='#72A6E3'&&mark.y===liveWeek.agenda.eventsY));
   assert.deepEqual(liveWeek.agenda.reminders.map(item=>[item.count,item.untimed]),[[2,false],[1,true],[1,false],[1,false]],
     'Past completions appear on their scheduled day or completion day, and duplicate occurrences count once');
   assert(liveWeek.agenda.reminders.every(mark=>mark.completed),'History marks carry completion status to the renderer');
@@ -1370,7 +1373,7 @@ async function main() {
   const historyMarkers={...liveWeek,curve:[],bars:[],cloudBands:[],lineMarks:[],
     agenda:{...liveWeek.agenda,events:[],allDayEvents:[],birthdays:[]}};
   const past=paintLabels([historyMarkers]);
-  assert.deepEqual(past.texts.map(op=>op.text),['2'],'Single completed reminders use a check and groups keep their count');
+  assert.deepEqual(past.texts.map(op=>op.text),['2','1','1','1'],'Completed reminders show a count and a check');
   const single=liveWeek.agenda.reminders.find(mark=>mark.count===1);
   const checkPixels=past.ctx.getImageData(Math.floor(single.x-5),Math.floor(single.y-5),10,10).data;
   assert(Array.from({length:checkPixels.length/4},(_,i)=>i*4).some(i=>
@@ -1378,10 +1381,10 @@ async function main() {
     'A completed circle shows a high-contrast check');
   const dayWidth=liveWeek.rect.width/7;
   assert.deepEqual(liveWeek.agenda.reminders.map(item=>Math.floor((item.x-liveWeek.rect.x)/dayWidth)),[2,3,3,4]);
-  assert.deepEqual(liveWeek.agenda.allDayEvents.map(bar=>bar.colors.length),[1,2],
-    'Concurrent all-day events share the actual interval and duplicates count once');
-  assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays from the native calendar appear in the fourth row');
-  assert(liveWeek.agenda.events[0].right<liveWeek.agenda.reminders[0].x);
+  assert.equal(liveWeek.agenda.allDayEvents.length,0,'All-day events are no longer drawn on a separate row');
+  assert.equal(liveWeek.agenda.birthdays.length,1,'All-day birthdays appear in the third row');
+  assert.equal(liveWeek.agenda.birthdays[0].count,1);
+  assert(liveWeek.agenda.events[0].x<liveWeek.agenda.reminders[0].x);
   if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-historico-semanal-3x.png'),paint(live.image).toBuffer('image/png'));
   historyFails=true;
   const cachedHistory=weather(flatten((await readLive()).image),true).agenda.reminders;

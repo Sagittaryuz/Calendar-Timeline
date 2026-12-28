@@ -104,6 +104,20 @@ function assertCenteredCounts({replay},week){
     const zoom=frame.height/week.rect.height,cx=frame.x+frame.width/2;
     for(const mark of week.agenda.reminders.filter(mark=>mark.x>=frame.x&&mark.x<=frame.x+frame.width)){
       const x=cx+(mark.x-cx)*zoom,radius=mark.size*zoom/2;
+      // A marker belonging to the sliver of a neighboring day may be fully
+      // outside the magnified clip; it must not be moved into another day.
+      if(x+radius<=frame.x||x-radius>=frame.x+frame.width)continue;
+      const dayWidth=week.rect.width/7;
+      const dayLeft=week.rect.x+Math.floor((mark.x-week.rect.x)/dayWidth)*dayWidth;
+      const safeLeft=cx+(frame.x+4-cx)/zoom;
+      const safeRight=cx+(frame.x+frame.width-4-cx)/zoom;
+      if(dayLeft+dayWidth<=safeLeft||dayLeft>=safeRight)continue;
+      // A very narrow time segment can only be represented as a clipped
+      // sliver; keep it in its own day instead of moving it across midnight.
+      if(mark.size<4){
+        assert(mark.x-mark.size/2>=dayLeft-1e-6&&mark.x+mark.size/2<=dayLeft+dayWidth+1e-6);
+        continue;
+      }
       assert(x-radius>=frame.x+2&&x+radius<=frame.x+frame.width-2,
         JSON.stringify({hour,mark,frame,zoom,x,radius}));
     }

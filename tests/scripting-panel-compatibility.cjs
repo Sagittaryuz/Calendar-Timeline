@@ -112,11 +112,13 @@ async function main(){
 
     const all=panels(await run(at(20,8),wholeDay));
     assert.equal(all.ops.filter(op=>op.type==='text'&&op.text.startsWith('Evento inteiro')).length,2);
-    const [span]=all.week.agenda.allDayEvents;
-    assert.deepEqual(span.colors,[green,blue]);
+    const marks=all.week.agenda.events;
+    assert.deepEqual(marks.map(mark=>mark.color).sort(),[green,blue].sort());
+    assert(marks.every(mark=>mark.count===1&&mark.y===all.week.agenda.eventsY));
     const monday=all.week.rect.x+all.week.rect.width/7;
-    assert(near(span.left,monday)&&near(span.right,monday+all.week.rect.width/7),
-      'Each color spans the actual day, including Monday morning inside the lens');
+    const mondayEnd=monday+all.week.rect.width/7;
+    assert(marks.every(mark=>mark.left>=monday&&mark.x+mark.size/2<=mondayEnd),
+      'All-day event counters stay within their day');
 
     const thermal=panels(await run(at(20,13,20),[],hours));
     const first=thermal.timeline.curve[0];

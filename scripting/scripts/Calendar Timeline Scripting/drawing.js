@@ -948,53 +948,31 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
 }
 
 function drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink) {
-  const checkSize=fontSize*.55;
-  let checkX=0;
+  const text=String(count);
   ctx.save();
   ctx.translate(x,y);
-  if(count>1){
-    const text=String(count),gap=fontSize*.20;
-    const textWidth=ctx.measureText(text).width;
-    const scale=Math.min(1,size*.76/(checkSize+gap+textWidth));
-    ctx.scale(scale,scale);
-    checkX=-(textWidth+gap)/2;
-    centerCanvasInk(ctx,text,(checkSize+gap)/2,0,ink);
-  }
+  ctx.save();
+  const scale=Math.min(1,size*.65/Math.max(1,ctx.measureText(text).width));
+  ctx.scale(scale,scale);
+  centerCanvasInk(ctx,text,0,0,ink);
+  ctx.restore();
+  const checkSize=size*.23,checkX=size*.27,checkY=-size*.27;
   ctx.beginPath();
-  ctx.moveTo(checkX-checkSize*.47,0);
-  ctx.lineTo(checkX-checkSize*.11,checkSize*.33);
-  ctx.lineTo(checkX+checkSize*.48,-checkSize*.33);
+  ctx.moveTo(checkX-checkSize*.47,checkY);
+  ctx.lineTo(checkX-checkSize*.11,checkY+checkSize*.33);
+  ctx.lineTo(checkX+checkSize*.48,checkY-checkSize*.33);
   ctx.strokeStyle=ink;
-  ctx.lineWidth=fontSize*.13;
+  ctx.lineWidth=Math.max(.6,size*.065);
   ctx.lineCap='round';
   ctx.lineJoin='round';
   ctx.stroke();
   ctx.restore();
 }
 
-function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeight,markerSize},tint){
+function replayMediumAgenda(ctx,{events,reminders,birthdays,markerSize},tint){
   const bounds=[];
-  for(const {left,right,y,colors} of [...events,...allDayEvents]){
-    const top=y-barHeight/2,width=right-left;
-    ctx.save();
-    ctx.beginPath();
-    rainbowRoundedPath(ctx,left,top,width,barHeight,Math.min(3,width/2));
-    ctx.clip();
-    const stripeHeight=barHeight/colors.length;
-    for(const [index,color] of colors.entries()){
-      ctx.fillStyle=tint(color);
-      ctx.fillRect(left,top+index*stripeHeight,width,stripeHeight);
-      if(index>0 && color===colors[index-1] && stripeHeight>=1.5){
-        ctx.fillStyle=tint('rgba(23,27,33,0.66)');
-        ctx.fillRect(left,top+index*stripeHeight,width,Math.min(.85,stripeHeight*.18));
-      }
-    }
-    ctx.strokeStyle=tint('rgba(23,27,33,0.88)');
-    ctx.lineWidth=Math.min(barHeight*.12,width*.6);ctx.stroke();
-    ctx.restore();
-    bounds.push({x:left,y:top,width,height:barHeight});
-  }
-  for(const {x,y,count,size,fontSize,color='#B6EE96',completed} of reminders){
+  const indicators=[...events.map(mark=>({...mark,square:true})),...reminders,...birthdays];
+  for(const {x,y,count,size=markerSize,fontSize=19,color='#B6EE96',completed,square} of indicators){
     const hex=new Color(color).hex;
     const rgb=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))
       .map(channel=>completed?Math.round(channel*.54+7):channel);
@@ -1004,38 +982,14 @@ function replayMediumAgenda(ctx,{events,reminders,allDayEvents,birthdays,barHeig
     });
     const luminance=.2126*red+.7152*green+.0722*blue;
     const radius=size/2;
-    ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-    ctx.fillStyle=tint('rgb('+rgb.join(',')+')');ctx.fill();
+    ctx.fillStyle=tint('rgb('+rgb.join(',')+')');
+    if(square)ctx.fillRect(x-radius,y-radius,size,size);
+    else{ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();}
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
     const ink=tint(luminance>.179?'#000000':'#FFFFFF');
     if(completed)drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink);
     else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});
-  }
-  const birthdayColor=tint(BIRTHDAY_PINK);
-  ctx.textAlign='left';
-  for(const {x,y,count,left,size=markerSize} of birthdays){
-    const radius=size/2;
-    ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-    ctx.fillStyle=birthdayColor;ctx.fill();
-    if(count>1){
-      ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size*1.4));
-      const text=String(count),{metrics,offset}=measureMiddleCanvasInk(ctx,text);
-      const rise=metrics.actualBoundingBoxAscent??size,drop=metrics.actualBoundingBoxDescent??0;
-      const inkRight=metrics.actualBoundingBoxRight??metrics.width;
-      const inkWidth=(metrics.actualBoundingBoxLeft??0)+inkRight;
-      const scaleY=size/(rise+drop||size);
-      const right=x-radius-size*.5;
-      const scaleX=Math.min(scaleY,(right-left)/(inkWidth||size));
-      ctx.save();
-      ctx.translate(right,y);ctx.scale(scaleX,scaleY);
-      ctx.lineJoin='round';ctx.lineWidth=1.5;
-      ctx.strokeStyle=tint('rgba(23,27,33,0.92)');
-      ctx.strokeText(text,-inkRight,offset);
-      ctx.fillStyle=birthdayColor;ctx.fillText(text,-inkRight,offset);
-      ctx.restore();
-    }
-    bounds.push({x:left,y:y-radius,width:x+radius-left,height:size});
   }
   return bounds;
 }

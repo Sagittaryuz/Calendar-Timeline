@@ -5404,17 +5404,6 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside, al
   });
 }
 
-function mediumWeekEventBars(items,start,end,xAt,y) {
-  const bars=[];
-  const edges=[...new Set(items.flatMap(item=>[Math.max(start,item.start),Math.min(end,item.end)]))].sort((a,b)=>a-b);
-  for(let i=1;i<edges.length;i++){
-    const from=edges[i-1],to=edges[i];
-    const colors=items.filter(item=>item.start<to&&item.end>from).map(item=>item.color);
-    if(colors.length)bars.push({left:xAt(from),right:xAt(to),y,colors});
-  }
-  return bars;
-}
-
 function mediumWeekAgenda(days,xAt,top,bottom,lens) {
   const completed=loadResult.weekCompletedReminders??[];
   const completedKeys=new Set(completed.map(item=>item.occurrenceKey).filter(Boolean));
@@ -5445,17 +5434,44 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens) {
       cachedReminderColors.set(item.identifier+'::'+occurrence,item.color);
     }
   }
-  const center=(top+bottom)/2, rowGap=scaleVertical(20), markerSize=scaleVertical(12);
-  const eventsY=center-rowGap*1.5, remindersY=center-rowGap*.5;
-  const allDayY=center+rowGap*.5, birthdaysY=center+rowGap*1.5;
+  const center=(top+bottom)/2, rowGap=scaleVertical(28), markerSize=scaleVertical(12);
+  const eventsY=center-rowGap, remindersY=center, birthdaysY=center+rowGap;
   const events=[], reminders=[], allDayEvents=[], birthdays=[];
   const gap=scaleVertical(5), inset=scaleVertical(3);
+  const place=(markers,start,end,left,right,y)=>{
+    const result=[];
+    const edges=[left,...[visibleFrom,visibleUntil].filter(time=>start<time&&time<end).map(xAt),right];
+    for(let i=1;i<edges.length;i++){
+      const a=edges[i-1],b=edges[i];
+      let lo=a===left?Math.min(a+inset,(a+b)/2):a;
+      let hi=b===right?Math.max(b-inset,(a+b)/2):b;
+      const groups=markers.filter(mark=>mark.x>=a&&mark.x<b);
+      const insideLens=lens&&(a+b)/2>=lens.x&&(a+b)/2<lens.x+lens.width;
+      if(insideLens){
+        const grouped=fitMediumWeekMarkers(groups,lo,hi,y,markerSize,gap,true);
+        const zoom=lens.height/(bottom-top),cx=lens.x+lens.width/2;
+        const leftLimit=cx+(lens.x+4-cx)/zoom;
+        const rightLimit=cx+(lens.x+lens.width-4-cx)/zoom;
+        // Never move a marker into another day just to clear the lens edge.
+        // If the safe lens area does not intersect this day segment, retain
+        // the day bounds and let the lens clip the small partial overlap.
+        if(leftLimit<hi&&rightLimit>lo){lo=Math.max(lo,leftLimit);hi=Math.min(hi,rightLimit);}
+        result.push(...fitMediumWeekMarkers(grouped,lo,hi,y,markerSize,gap,true,false));
+      }else result.push(...fitMediumWeekMarkers(groups,lo,hi,y,markerSize,gap,true));
+    }
+    return result;
+  };
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end=days[index+1], left=xAt(start), right=xAt(end);
     const dayEvents=source.filter(item=>item.kind==='event'&&item.start<end&&item.end>start)
       .sort((a,b)=>a.start-b.start||a.end-b.end);
-    events.push(...mediumWeekEventBars(dayEvents.filter(item=>!item.isBirthday&&!item.isAllDay),start,end,xAt,eventsY));
-    allDayEvents.push(...mediumWeekEventBars(dayEvents.filter(item=>item.isAllDay&&!item.isBirthday),start,end,xAt,allDayY));
+    const eventGroups=new Map();
+    for(const item of dayEvents.filter(item=>!item.isBirthday)){
+      const time=Math.max(start,item.start),color=timelineChartSourceColor(item.color),key=time+':'+color;
+      if(!eventGroups.has(key))eventGroups.set(key,{x:xAt(time),count:0,color,untimed:!!item.isAllDay,completed:false});
+      eventGroups.get(key).count++;
+    }
+    events.push(...place([...eventGroups.values()].sort((a,b)=>a.x-b.x||a.color.localeCompare(b.color)),start,end,left,right,eventsY));
     const dayReminders=source.filter(item=>item.kind==='reminder'&&item.start>=start&&item.start<end);
     const groups=new Map();
     for (const item of dayReminders) {
@@ -5474,38 +5490,10 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens) {
       groups.get(key).count++;
     }
     const markers=[...groups.values()].sort((a,b)=>a.x-b.x||a.color.localeCompare(b.color)||Number(a.completed)-Number(b.completed));
-    // Fit markers independently on each side of the lens boundaries.
-    const edges=[left,...[visibleFrom,visibleUntil].filter(time=>start<time&&time<end).map(xAt),right];
-    for(let i=1;i<edges.length;i++){
-      const a=edges[i-1],b=edges[i];
-      let lo=a===left?Math.min(a+inset,(a+b)/2):a;
-      let hi=b===right?Math.max(b-inset,(a+b)/2):b;
-      const groups=markers.filter(mark=>mark.x>=a&&mark.x<b);
-      const insideLens=lens&&(a+b)/2>=lens.x&&(a+b)/2<lens.x+lens.width;
-      if(insideLens){
-        const grouped=fitMediumWeekMarkers(groups,lo,hi,remindersY,markerSize,gap,true);
-        const zoom=lens.height/(bottom-top),cx=lens.x+lens.width/2;
-        const leftLimit=cx+(lens.x+4-cx)/zoom;
-        const rightLimit=cx+(lens.x+lens.width-4-cx)/zoom;
-        if(leftLimit>=hi){
-          lo=leftLimit;
-          hi=Math.min(rightLimit,lo+markerSize);
-        }else if(rightLimit<=lo){
-          hi=rightLimit;
-          lo=Math.max(leftLimit,hi-markerSize);
-        }else{
-          lo=Math.max(lo,leftLimit);
-          hi=Math.min(hi,rightLimit);
-        }
-        reminders.push(...fitMediumWeekMarkers(grouped,lo,hi,remindersY,markerSize,gap,true,false));
-      } else reminders.push(...fitMediumWeekMarkers(groups,lo,hi,remindersY,markerSize,gap,true));
-    }
+    reminders.push(...place(markers,start,end,left,right,remindersY));
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
-    const birthdayGroups=Array.from({length:birthdayCount},(_,i)=>({
-      x:(left+right)/2+(i-(birthdayCount-1)/2)*(markerSize+gap),count:1,
-    }));
-    birthdays.push(...fitMediumWeekMarkers(birthdayGroups,left+inset,right-inset,birthdaysY,markerSize,gap,false));
+    if(birthdayCount)birthdays.push(...place([{x:(left+right)/2,count:birthdayCount,color:'#EAA9E0',completed:false}],start,end,left,right,birthdaysY));
   }
   // A crowded segment may need smaller badges. Apply the available diameter
   // to every completed badge so the count never changes its relative size.
@@ -5515,7 +5503,7 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens) {
     mark.fontSize*=completedSize/mark.size;
     mark.size=completedSize;
   }
-  return {events,reminders,allDayEvents,birthdays,center,eventsY,remindersY,allDayY,birthdaysY,
+  return {events,reminders,allDayEvents,birthdays,center,eventsY,remindersY,birthdaysY,
     markerSize,barHeight:scaleVertical(4.5)};
 }
 
@@ -8082,10 +8070,9 @@ function timelineChartTop() {
   if (mediumForecastLayout) {
     const seam = timelineGlassGeometry();
     if (seam) {
-      const graphBottom=CANVAS.timelineTop+mediumHourTickTopY()-mediumInteriorGap();
-      const halfway=mediumRainMaximumOrigin(seam.top,false)+
-        mediumRainMaximumHeight(seam.top,graphBottom,false)/2;
-      return Math.max(seam.top+chartToHoursGap(),halfway-5)-CANVAS.timelineTop;
+      // Reserve the maximum cloud depth plus a small gap. Rain may still
+      // overlap the cards and is painted above them.
+      return mediumRainMaximumOrigin(seam.top,false)-1.1+scaleVertical(3)-CANVAS.timelineTop;
     }
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
@@ -8098,7 +8085,7 @@ function timelineChartTop() {
 function timelineChartBottom() {
   // In the medium widget the tick marks are above the hour labels.
   const footerTop = mediumForecastLayout ? mediumHourTickTopY() : bottomHourLegendTopY();
-  return footerTop - chartToHoursGap() - (mediumForecastLayout ? 5 : 0);
+  return footerTop - chartToHoursGap() - (mediumForecastLayout ? TIMELINE_OUTER_BORDER_WIDTH : 0);
 }
 
 function timelineRowHeight(date = null, rowCount = null) {
