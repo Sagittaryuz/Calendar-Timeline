@@ -34,12 +34,16 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
     assert.equal(birthdays.length,1);assert.equal(birthdays[0].count,3);
     assert(events.every(m=>m.y===eventsY)&&reminders.every(m=>m.y===remindersY)&&birthdays.every(m=>m.y===birthdaysY));
     assert(Math.abs((remindersY-eventsY)-(birthdaysY-remindersY))<1e-8,'All three rows have equal spacing');
+    const laneHeight=(week.rect.y+week.rect.height-week.cloudAxisY)/3;
+    for(const [index,y] of [eventsY,remindersY,birthdaysY].entries())
+      assert(Math.abs(y-(week.cloudAxisY+(index+.5)*laneHeight))<1e-8,
+        'Three equally sized rows start at the cloud axis and end at the panel bottom');
     const ctx=createCanvas(Math.ceil(model.width),Math.ceil(model.height)).getContext('2d');
-    const texts=[],rects=[],circles=[];
+    const texts=[],textColors=[],rects=[],circles=[];
     const bridge=new Proxy(ctx,{
       set(target,key,value){target[key]=key==='font'&&typeof value!=='string'?(typeof value==='number'?value+'px sans-serif':'bold '+value.size+'px sans-serif'):value;return true},
       get(target,key){
-        if(key==='fillText')return (text,...args)=>{texts.push(text);target.fillText(text,...args)};
+        if(key==='fillText')return (text,...args)=>{texts.push(text);textColors.push(target.fillStyle);target.fillText(text,...args)};
         if(key==='fillRect')return (...args)=>{rects.push(args);target.fillRect(...args)};
         if(key==='arc')return (...args)=>{circles.push(args);target.arc(...args)};
         const value=target[key];return typeof value==='function'?value.bind(target):value;
@@ -51,6 +55,7 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
     assert.equal(circles.length,reminders.length+birthdays.length,'Reminders and birthdays are rendered as circles');
     assert.deepEqual(texts.map(String).sort(),[...events,...reminders,...birthdays].map(mark=>String(mark.count)).sort(),
       'Every indicator, including completed reminders, contains its count');
+    assert(textColors.every(color=>color.toLowerCase()==='#ffffff'),`Every indicator number is white: ${JSON.stringify(textColors)}`);
     const dayWidth=week.rect.width/7,dayLeft=week.rect.x+dayWidth*4,dayRight=dayLeft+dayWidth;
     for(const hour of [0,6,12,18,23]){
       const frame=flatten((await run(hour)).image).find(op=>op.type==='mediumWeather'&&op.weekly).agenda;

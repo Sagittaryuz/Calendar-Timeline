@@ -1042,7 +1042,7 @@ async function main() {
     const minimumBirthdayPoints = height < 160 ? 11.5 : 12.4;
     assert(birthdays.every(({rect})=>rect.height*height/model.height>=minimumBirthdayPoints),
       'The fifth row remains readable even with the reserved rain strip: '+birthdays.map(({rect})=>rect.height*height/model.height));
-    assert.equal(weekly.agenda.eventsY+weekly.agenda.birthdaysY,2*weekly.agenda.center);
+    assert(Math.abs(weekly.agenda.eventsY+weekly.agenda.birthdaysY-2*weekly.agenda.center)<1e-8);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
     assert(weekly.agenda.events.some(item=>item.untimed),'All-day events share the events row');

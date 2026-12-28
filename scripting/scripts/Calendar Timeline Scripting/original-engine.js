@@ -5019,7 +5019,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     color:mediumDayDividerColor(),
   });
   const weekLens=ctx.ops.find(op=>op.type==='titleGlass')?.rect;
-  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom,weekLens),
+  ctx.op('mediumWeather',{...graph,agenda:mediumWeekAgenda(days,xAt,graphTop,bottom,weekLens,graph.cloudAxisY),
     weekly:true,temperatureLabelSize:MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE});
   // Give the lunar disc a little clearance above without moving its cloud axis.
   const moonSize=Math.max(1,mediumWeekReminderDiameter({count:1,completed:false})-2);
@@ -5404,7 +5404,7 @@ function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside, al
   });
 }
 
-function mediumWeekAgenda(days,xAt,top,bottom,lens) {
+function mediumWeekAgenda(days,xAt,top,bottom,lens,cloudAxisY) {
   const completed=loadResult.weekCompletedReminders??[];
   const completedKeys=new Set(completed.map(item=>item.occurrenceKey).filter(Boolean));
   const scheduled=loadResult.weekAgenda??mediumAgendaFromItems(loadResult.items??[]);
@@ -5434,8 +5434,9 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens) {
       cachedReminderColors.set(item.identifier+'::'+occurrence,item.color);
     }
   }
-  const center=(top+bottom)/2, rowGap=scaleVertical(28), markerSize=scaleVertical(12);
-  const eventsY=center-rowGap, remindersY=center, birthdaysY=center+rowGap;
+  const laneHeight=(bottom-cloudAxisY)/3, center=cloudAxisY+laneHeight*1.5;
+  const markerSize=scaleVertical(12);
+  const eventsY=cloudAxisY+laneHeight*.5, remindersY=center, birthdaysY=cloudAxisY+laneHeight*2.5;
   const events=[], reminders=[], allDayEvents=[], birthdays=[];
   const gap=scaleVertical(5), inset=scaleVertical(3);
   const place=(markers,start,end,left,right,y)=>{
