@@ -611,6 +611,17 @@ async function main() {
       'The outlined cloud clears rounded corners and stays visible in the middle');
     const firstRain=ops.find(op=>op.type==='mediumTimelineRain');
     assert(ops.indexOf(clouds)<ops.indexOf(firstRain),'White clouds stay behind the blue rain bars');
+    const borderSample={x:Math.floor(cloudLeft+cloudWidth/2),y:cloudTop+15,width:8,height:16,color:'#248FBD'};
+    const weeklySample={...borderSample,y:weekly.rect.y+20};
+    const rainOnly={...firstRain,bars:[borderSample]};
+    const rainOutlined=paintLabels([rainOnly]);
+    const weeklyOutlined=paintLabels([{...weekly,weekMask:undefined,curve:[],uvBars:[],cloudBands:[],lineMarks:[],agenda:null,wind:null,bars:[weeklySample]}]);
+    for(const [result,sample] of [[rainOutlined,borderSample],[weeklyOutlined,weeklySample]]){
+      assert.equal(result.pathStrokes,1,'Every rain bar receives one border');
+      assert.equal(result.strokeColors[0].toUpperCase(),'#8DDFFF','Rain border uses the most intense rain color');
+      assert.deepEqual([...result.ctx.getImageData(sample.x+4,Math.floor(sample.y+8),1,1).data],[36,143,189,255],
+        'Rain fill retains the forecast color inside the border');
+    }
     const rainColumns=[Math.ceil(cloudLeft)+2,Math.floor(cloudLeft+cloudWidth/2),Math.floor(cloudLeft+cloudWidth)-3];
     const cornerRain={...firstRain,bars:rainColumns.map(x=>({
       x:x-1,y:cloudTop,width:3,height:7,color:'#8DDFFF',
@@ -1149,6 +1160,9 @@ async function main() {
     assert(!timelineLabels(flatten(noWeather.image)));
     assert(!flatten(noWeather.image).some(op=>op.type==='mediumCurrentTemperature'));
     const bitmap=paint(model.image);
+    assert(!model.image.outerClip,'The 4×2 backdrop has no artificial rounded outer clip');
+    for(const [x,y] of [[0,0],[bitmap.width-1,0],[0,bitmap.height-1],[bitmap.width-1,bitmap.height-1]])
+      assert.equal(bitmap.getContext('2d').getImageData(x,y,1,1).data[3],255,'The background fills each canvas corner');
     const outline=cloudFrame;
     const [,rimLeft]=outline.path[0], [,rimRight]=outline.path[1];
     const sampleX=bar=>Math.floor(bar.x+bar.width/2);
@@ -1174,9 +1188,10 @@ async function main() {
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
     assert.deepEqual(upperColor,[141,223,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
-    assert.deepEqual([...rainPixels],upperColor,'Both panels retain the same hourly rain color and opacity');
+    assert([...rainPixels].every((channel,i)=>Math.abs(channel-upperColor[i])<=2),
+      'Both panels retain the same hourly rain color and opacity, allowing antialiasing');
     const behindFrame=paint({...model.image,ops:model.image.ops.filter(op=>op!==outline)}).getContext('2d');
-    assert.deepEqual([...behindFrame.getImageData(rainX,rainY,1,1).data],upperColor,
+    assert([...behindFrame.getImageData(rainX,rainY,1,1).data].every((channel,i)=>Math.abs(channel-upperColor[i])<=2),
       'The rain keeps its color underneath the frame');
     const rimY=Math.floor(outline.rect.y);
     const rimBar=rainLayer.bars.find(bar=>bar.x>rimLeft&&bar.x+bar.width<rimRight&&rimY+2<=bar.y+bar.height);
@@ -1205,16 +1220,7 @@ async function main() {
     const uvObstacle={x:uvBar.x-4,y:(uvBar.y+uvBar.bottom)/2-5,width:8,height:10};
     const uvOnly={...timeline,curve:[],bars:[],wind:null,uvBars:[uvBar],obstacles:[uvObstacle]};
     const uvOccupied=renderWeather(uvOnly),uvFree=renderWeather({...uvOnly,obstacles:[]});
-    let uvChanges=0;
-    for(let i=0;i<uvFree.length;i+=4){
-      if(uvFree[i+3]===uvOccupied[i+3])continue;
-      const x=i/4%bitmap.width,y=Math.floor(i/4/bitmap.width);
-      assert(x>=uvObstacle.x-3&&x<=uvObstacle.x+uvObstacle.width+3&&y>=uvObstacle.y-3&&y<=uvObstacle.y+uvObstacle.height+3,
-        'UV dimming is limited to the area near the title');
-      assert(uvOccupied[i+3]<uvFree[i+3],'UV remains visible but less intense behind a title');
-      uvChanges++;
-    }
-    assert(uvChanges>0,'A UV bar crossing a title is visibly softened');
+    assert.deepEqual(uvOccupied,uvFree,'UV remains unchanged behind agenda titles');
     const daylight=allSun[1], renderDaylight=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;
     assert.deepEqual(renderDaylight(daylight),renderDaylight({...daylight,obstacles:[]}),
@@ -1244,6 +1250,19 @@ async function main() {
     }
     console.log('PASS '+width+'×'+height+' pt: layered climate, week agenda, rolling hours, partial and missing data.');
   }
+
+  const originalBackdrop=host.loadWidgetBackdrop;
+  host.loadWidgetBackdrop=()=>null;
+  let fallback;
+  try{
+    fallback=await render(host,options(at(17,15,6),crowdedItems,{
+      displaySize:atSize(364,170),hourlyWeather:{hours:forecast,daily},
+    }));
+  }finally{host.loadWidgetBackdrop=originalBackdrop;}
+  const fallbackBitmap=paint(fallback.image);
+  assert(!fallback.image.outerClip,'The fallback background is also edge-to-edge');
+  for(const [x,y] of [[0,0],[fallbackBitmap.width-1,0],[0,fallbackBitmap.height-1],[fallbackBitmap.width-1,fallbackBitmap.height-1]])
+    assert.equal(fallbackBitmap.getContext('2d').getImageData(x,y,1,1).data[3],255,'Fallback backdrop fills each corner');
 
   for(const [width,height] of [[634.5,305.5],[715.5,342],[744,348],[980,400]]){
     const large=await render(host,options(at(17,15,6),crowdedItems,{
@@ -1286,6 +1305,10 @@ async function main() {
     assert(large.touchSplit.charts.every(rect=>rect.y+rect.height<=large.hourLegend.y));
     assert(bottom<=large.height);
     const bitmap=paint(large.image);
+    assert(!large.image.outerClip,'The iPad backdrop has no artificial rounded outer clip');
+    const lastX=Math.floor(large.image.size.width)-1,lastY=Math.floor(large.image.size.height)-1;
+    for(const [x,y] of [[0,0],[lastX,0],[0,lastY],[lastX,lastY]])
+      assert.equal(bitmap.getContext('2d').getImageData(x,y,1,1).data[3],255,'The iPad background fills each canvas corner');
     if(out&&width===715.5){
       const preview=canvas.createCanvas(width*2,height*2);
       preview.getContext('2d').drawImage(bitmap,0,0,preview.width,preview.height);

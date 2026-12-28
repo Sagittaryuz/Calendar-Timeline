@@ -4120,6 +4120,9 @@ async function renderWidget(items, loadError) {
   // The rim encloses the whole panel, including rain and the overflow badges.
   if (timelineOutline) contentCtx.op('timelineGlass',timelineOutline);
   const finalImage=contentCtx.getImage();
+  // The horizontal widgets paint their backdrop edge-to-edge; iOS itself
+  // determines the native outer silhouette. Inner timeline clips remain.
+  if(mediumForecastLayout)return finalImage;
   const clipPoints=widgetLeftContourPoints(WIDGET_CONTOUR.strokeInset);
   const clipPath=new Path();clipPath.move(clipPoints[0]);
   for(const p of clipPoints.slice(1))clipPath.addLine(p);

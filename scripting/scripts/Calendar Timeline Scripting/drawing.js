@@ -771,21 +771,8 @@ function replayMediumWeather(ctx,op,tint=originalColor){
       gradient.addColorStop(uv/maximum,tint(color));
     if(maximum>11)gradient.addColorStop(1,tint('#D22CE8'));
     ctx.strokeStyle=gradient;ctx.lineWidth=1.0;ctx.lineCap='butt';ctx.beginPath();
-    const dimmed=[];
     for(const bar of op.uvBars){
-      if(!bend){
-        const intervals=(!weekly?op.obstacles??[]:[]).filter(r=>bar.x>=r.x-2&&bar.x<=r.x+r.width+2)
-          .map(r=>[Math.max(bar.y,r.y-2),Math.min(bar.bottom,r.y+r.height+2)])
-          .filter(([top,bottom])=>bottom>top).sort((a,b)=>a[0]-b[0]);
-        let cursor=bar.y;
-        for(const [top,bottom] of intervals){
-          if(top>cursor){ctx.moveTo(bar.x,cursor);ctx.lineTo(bar.x,top);}
-          if(bottom>cursor)dimmed.push([bar.x,Math.max(cursor,top),bottom]);
-          cursor=Math.max(cursor,bottom);
-        }
-        if(cursor<bar.bottom){ctx.moveTo(bar.x,cursor);ctx.lineTo(bar.x,bar.bottom);}
-        continue;
-      }
+      if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
       const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
       for(let i=0;i<=count;i++){
         const y=bar.bottom+(bar.y-bar.bottom)*i/count,p=bend(bar.x,y);
@@ -793,11 +780,6 @@ function replayMediumWeather(ctx,op,tint=originalColor){
       }
     }
     ctx.stroke();
-    if(dimmed.length){
-      ctx.save();ctx.globalAlpha*=.38;ctx.beginPath();
-      for(const [x,top,bottom] of dimmed){ctx.moveTo(x,top);ctx.lineTo(x,bottom);}
-      ctx.stroke();ctx.restore();
-    }
   }
   if (op.wind?.runs.length) {
     const labelBounds = lineMarks.map(mark => {
@@ -876,6 +858,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
 }
 
 function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
+  ctx.save();
   for(const {x,y,width,height,color} of bars){
     if(width<=0||height<=0)continue;
     const anchor=bend?bend(x+width/2,y):{x:x+width/2,y};
@@ -884,7 +867,14 @@ function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
     ctx.beginPath();
     rainbowRoundedPath(ctx,left,anchor.y,width,height,Math.min(1,width/2,height/2));
     ctx.fill();
+    // Keep the outline within the original bar and preserve its forecast fill.
+    const border=Math.min(.6,width*.3,height*.25),inset=border/2;
+    ctx.beginPath();
+    rainbowRoundedPath(ctx,left+inset,anchor.y+inset,width-border,height-border,
+      Math.max(0,Math.min(1,width/2,height/2)-inset));
+    ctx.lineWidth=border;ctx.strokeStyle=tint('#8DDFFF');ctx.stroke();
   }
+  ctx.restore();
 }
 
 function coveredArea(x,y,width,height,obstacles){
