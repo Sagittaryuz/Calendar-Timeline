@@ -347,20 +347,28 @@ function replayMaskedWeek(ctx,op,width,height){
       const enlargedY=lens.y+lens.height/2+(mark.y-graph.y-graph.height/2)*zoom;
       return {...mark,y:mark.y+(enlargedY-mark.y)*weight,size:mark.size*(1+(zoom-1)*weight)};
     });
-    replayMediumMoon(ctx,{marks});
+    ctx.save();
+    if(op.weekPass==='focused'){
+      ctx.beginPath();for(const [method,...args] of op.weekMask)ctx[method](...args);ctx.clip();
+    }else if(op.weekPass==='outsideBase')ctx.globalAlpha=(Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1)*.85;
+    replayMediumMoon(ctx,{marks});ctx.restore();
     return;
   }
   // The clockwise lens and the counterclockwise canvas form complementary clips.
   for(const focused of [false,true]){
+    if(op.weekPass==='focused'&&!focused||op.weekPass==='outsideBase'&&focused)continue;
     const tint=originalColor;
     if(focused&&!op.weekMask.length)continue;
     ctx.save();
-    ctx.beginPath();
-    if(!focused){
-      ctx.moveTo(0,0);ctx.lineTo(0,height);ctx.lineTo(width,height);ctx.lineTo(width,0);ctx.closePath();
+    if(op.weekPass==='outsideBase')ctx.globalAlpha=(Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1)*.85;
+    if(op.weekPass!=='outsideBase'){
+      ctx.beginPath();
+      if(!focused){
+        ctx.moveTo(0,0);ctx.lineTo(0,height);ctx.lineTo(width,height);ctx.lineTo(width,0);ctx.closePath();
+      }
+      for(const [method,...args] of op.weekMask)ctx[method](...args);
+      ctx.clip();
     }
-    for(const [method,...args] of op.weekMask)ctx[method](...args);
-    ctx.clip();
     if(focused&&op.type!=='mediumWeekDividers'&&op.type!=='mediumMoon'&&op.lensRect&&op.lensGraphRect){
       const r=op.lensRect,cx=r.x+r.width/2,cy=r.y+r.height/2;
       const graphCenter=op.lensGraphRect.y+op.lensGraphRect.height/2;
@@ -484,18 +492,13 @@ function centerCanvasInk(ctx,text,x,y,color,shadow=false){
   ctx.fillText(text,x,y+offset);
 }
 
-// A thin light edge makes every thermal value legible while its dark outer
-// shadow separates it from bright weather, event and birthday backgrounds.
+// Neutral labels keep a dark edge and shadow over weather and calendar items.
 function thermalCanvasInk(ctx,text,x,y,color){
   ctx.save();ctx.textAlign='center';
   const {offset}=measureMiddleCanvasInk(ctx,text);
-  const temperature=parseFloat(text);
-  const heat=Number.isFinite(temperature)?Math.max(0,Math.min(1,(temperature-28)/7)):0;
   ctx.lineJoin='round';ctx.shadowColor='rgba(0,0,0,0.75)';ctx.shadowBlur=2.5;ctx.shadowOffsetY=1;
-  ctx.strokeStyle='rgba(0,0,0,0.82)';ctx.lineWidth=3.4+1.6*heat;ctx.strokeText(text,x,y+offset);
-  ctx.shadowColor='rgba(255,255,255,0.78)';ctx.shadowBlur=3*heat;ctx.shadowOffsetY=0;
-  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=1.2+1.6*heat;ctx.strokeText(text,x,y+offset);
-  ctx.shadowBlur=0;
+  ctx.strokeStyle='rgba(0,0,0,0.82)';ctx.lineWidth=3.4;ctx.strokeText(text,x,y+offset);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   ctx.fillStyle=color;ctx.fillText(text,x,y+offset);ctx.restore();
 }
 
@@ -916,7 +919,7 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);
   ctx.fillStyle=color;ctx.fill();ctx.restore();
   if(Math.abs(cy-y)>20)ctx.font=canvasFont(new Font('AvenirNext-DemiBold',18));
-  if(showValue)thermalCanvasInk(ctx,value,left+width/2,cy,color);
+  if(showValue)thermalCanvasInk(ctx,value,left+width/2,cy,'#D8DEE6');
   ctx.restore();
 }
 
@@ -925,9 +928,8 @@ function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,t
   const height=size+1;
   const gap=7;
   const placed=[];
-  for(const {x,y,value,temperature,left,right} of lineMarks){
-    const numeric=Number.isFinite(temperature)?temperature:parseFloat(value);
-    const color=tint(thermalColor(numeric));
+  for(const {x,y,value,maximum,left,right} of lineMarks){
+    const color=tint(maximum?'#FFFFFF':'#AEB8C2');
     const width=ctx.measureText(value).width+6;
     const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
       Math.min(Math.min(panelRight,right)-width/2-1,px));
@@ -1204,8 +1206,8 @@ const segmentCache=new WeakMap();
 export function segments(image,viewport={x:0,y:0,width:image.size.width,height:image.size.height}){
   const key=[viewport.x,viewport.y,viewport.width,viewport.height].join(',');
   let cached=segmentCache.get(image);if(cached?.has(key))return cached.get(key);
-  const result=[];let run=[],runEdgeFade;
-  function flush(){if(run.length){result.push({type:'canvas',ops:run,edgeFade:runEdgeFade});run=[];runEdgeFade=undefined;}}
+  const result=[];let run=[],runEdgeFade,runWeekBlur,runWeekMask;
+  function flush(){if(run.length){result.push({type:'canvas',ops:run,edgeFade:runEdgeFade,weekBlurRadius:runWeekBlur,weekMask:runWeekMask});run=[];runEdgeFade=undefined;runWeekBlur=undefined;runWeekMask=undefined;}}
   for(const op of image.ops){
     const box=bounds(op);
     if(box&&!intersect(box,viewport))continue;
@@ -1214,8 +1216,9 @@ export function segments(image,viewport={x:0,y:0,width:image.size.width,height:i
       else if(op.image.native)run.push({type:'raster',image:op.image.native,rect:op.rect});
       else {flush();result.push(op);}
     }else {
-      if(run.length&&runEdgeFade!==op.weekEdgeFade)flush();
+      if(run.length&&(runEdgeFade!==op.weekEdgeFade||runWeekBlur!==op.weekBlurRadius||runWeekMask!==op.weekMask))flush();
       runEdgeFade=op.weekEdgeFade;
+      runWeekBlur=op.weekBlurRadius;runWeekMask=op.weekMask;
       // Merge adjacent equal-color scanline fills without altering their union.
       const previous=run.at(-1),a=previous?.rect,b=op.rect;
       if(previous?.type==='fillRect'&&op.type==='fillRect'&&previous.state.fill.css()===op.state.fill.css()

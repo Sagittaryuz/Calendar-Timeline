@@ -114,7 +114,19 @@ async function main() {
     });
     for(const part of d.segments(image)){
       if(part.type==='canvas'){
-        if(part.edgeFade){
+        if(part.weekBlurRadius){
+          const map=pass=>part.ops.map(op=>({...op,weekBlurRadius:undefined,weekPass:pass}));
+          const base=paint({size:image.size,ops:map('outsideBase')});
+          const blurred=canvas.createCanvas(output.width,output.height),b=blurred.getContext('2d');
+          b.filter='blur('+part.weekBlurRadius+'px)';b.drawImage(base,0,0);b.filter='none';
+          const mask=canvas.createCanvas(output.width,output.height),m=mask.getContext('2d');
+          const graph=part.ops[0].lensGraphRect;
+          if(graph){m.beginPath();m.rect(graph.x,graph.y,graph.width,graph.height);m.clip();}
+          m.beginPath();m.moveTo(0,0);m.lineTo(0,height);m.lineTo(width,height);m.lineTo(width,0);m.closePath();
+          for(const [method,...args] of part.weekMask??[])m[method](...args);
+          m.fillStyle='white';m.fill();b.globalCompositeOperation='destination-in';b.drawImage(mask,0,0);ctx.drawImage(blurred,0,0);
+          ctx.drawImage(paint({size:image.size,ops:map('focused')}),0,0);
+        }else if(part.edgeFade){
           const layer=paint({size:image.size,ops:part.ops.map(op=>({...op,weekEdgeFade:undefined}))});
           const mask=canvas.createCanvas(output.width,output.height),maskCtx=mask.getContext('2d');
           d.drawWeeklyEdgeMask(maskCtx,part.edgeFade);
@@ -713,7 +725,7 @@ async function main() {
       assert(Math.abs((moved.left+moved.right)/2-peak.x)<=22,'A crowded peak keeps its label close');
       assert.equal(movedLabels.pathStrokes,0,'Temperature markers never draw connectors');
       assert.equal(moved.opacity,1,'A dimmed background leaves the label fully opaque');
-      assert.equal(moved.color.toUpperCase(),'RGB(255,83,41)');
+      assert.equal(moved.color.toUpperCase(),'#FFFFFF');
     }
     const birthdays=ops.filter(op=>op.role==='birthday-chart');
     assert.equal(birthdays.length,2);
@@ -725,35 +737,29 @@ async function main() {
       'Timeline extrema do not display the 24h suffix');
     const paintedLabels=allPaintedLabels.filter(label=>label.text.endsWith('°'));
     assert.deepEqual(paintedLabels.map(label=>label.text),['21°','30°']);
-    assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['RGB(255,174,31)','RGB(255,83,41)'],
-      'Minimum and maximum labels follow their curve colors');
+    assert.deepEqual(paintedLabels.map(label=>label.color.toUpperCase()),['#AEB8C2','#FFFFFF'],
+      'Minimum and maximum labels use distinct neutral tones');
     const coldMarks=[0,8,13,13.9,14].map((temperature,i)=>({x:200+i*90,y:200,
       value:temperature+'°',temperature,maximum:true,left:0,right:1092}));
     const coldInk=paintLabels([{...labelOp,lineMarks:coldMarks,obstacles:[]}]).texts;
-    assert.deepEqual(coldInk.map(mark=>mark.color.toUpperCase()),
-      ['RGB(43,135,239)','RGB(101,184,249)','RGB(137,215,255)','RGB(137,215,255)','RGB(255,197,54)'],
-      'Cold readings use blue tones that deepen as temperature drops');
+    assert(coldInk.every(mark=>mark.color.toUpperCase()==='#FFFFFF'),
+      'Maximum labels stay white across cold temperatures');
     const heatMarks=[26,30,35,40].map((temperature,i)=>({x:200+i*90,y:200,
       value:temperature+'°',temperature,maximum:true,left:0,right:1092}));
     const hotPaint=paintLabels([{...labelOp,lineMarks:heatMarks,obstacles:[]}]);
-    const bright=heatMarks.map(mark=>hotPaint.shadows.find(edge=>edge.text===mark.value&&edge.color==='rgba(255,255,255,0.9)'));
-    assert(bright.every(Boolean)&&bright[0].width<bright[1].width&&bright[1].width<bright[2].width&&Math.abs(bright[2].width-bright[3].width)<1e-5,
-      'Light outline increases with heat and stays bounded at high temperatures');
-    assert(bright[0].blur===0&&bright[2].blur>bright[1].blur&&bright[2].shadowColor==='rgba(255,255,255,0.78)',
-      'Hot temperatures add a white glow');
-    assert(hotPaint.texts.find(ink=>ink.text==='35°').color.toUpperCase()==='RGB(238,56,131)',
-      'The hot label retains its existing thermal color');
+    assert(hotPaint.texts.every(ink=>ink.color.toUpperCase()==='#FFFFFF'),
+      'Maximum labels stay white at high temperatures');
     for(const layer of [weekly,current]){
       const painted=paintLabels([layer]);
       const values=painted.texts.filter(ink=>ink.text.endsWith('°'));
       assert(values.length>0,'Thermal layer paints temperature values');
       for(const ink of values){
         const edges=painted.shadows.filter(edge=>edge.text===ink.text);
-        const heat=Math.max(0,Math.min(1,(parseFloat(ink.text)-28)/7));
-        assert(edges.some(edge=>edge.color==='rgba(255,255,255,0.9)'&&Math.abs(edge.width-(1.2+1.6*heat))<1e-5&&Math.abs(edge.blur-3*heat)<1e-5),JSON.stringify({ink,edges}));
-        assert(edges.some(edge=>edge.color==='rgba(0,0,0,0.82)'&&Math.abs(edge.width-(3.4+1.6*heat))<1e-5),JSON.stringify({ink,edges}));
+        assert(edges.some(edge=>edge.color==='rgba(0,0,0,0.82)'&&Math.abs(edge.width-3.4)<1e-5),JSON.stringify({ink,edges}));
       }
     }
+    assert(paintLabels([current]).texts.some(ink=>ink.text===current.value&&ink.color.toUpperCase()==='#D8DEE6'),
+      'Current temperature is a light gray between maximum and minimum');
     for (const nativeMode of [false,true]) {
       assertThermalLabelSide(weekly.lineMarks,paintLabels([weekly],nativeMode).texts);
       assertThermalLabelSide(timeline.lineMarks,paintLabels([labelOp],nativeMode).texts);
@@ -762,10 +768,7 @@ async function main() {
       assert(ink.left>=labelOp.left&&ink.right<=labelOp.right);
       assert(shadows.some(stroke=>stroke.text===ink.text&&Math.abs(stroke.x-(ink.left+ink.right)/2)<1e-6));
       const borders=shadows.filter(stroke=>stroke.text===ink.text);
-      const heat=Math.max(0,Math.min(1,(parseFloat(ink.text)-28)/7));
-      assert(borders.some(stroke=>stroke.color==='rgba(255,255,255,0.9)'&&Math.abs(stroke.width-(1.2+1.6*heat))<1e-5&&Math.abs(stroke.blur-3*heat)<1e-5),
-        'Every temperature has a thin light outline');
-      assert(borders.some(stroke=>stroke.color==='rgba(0,0,0,0.82)'&&Math.abs(stroke.width-(3.4+1.6*heat))<1e-5),
+      assert(borders.some(stroke=>stroke.color==='rgba(0,0,0,0.82)'&&Math.abs(stroke.width-3.4)<1e-5),
         'Every temperature has a dark outer edge');
       const belowDegree=labelCanvas.getImageData(Math.floor(ink.right-2),Math.floor(ink.bottom-1),1,1);
       assert.equal(belowDegree.data[3],0,'The space below the degree sign stays transparent');
@@ -946,6 +949,20 @@ async function main() {
     assert(focusedPixels>0&&dimmedPixels>0,'The advancing frame can highlight part of a weekday title');
     const frameSegment=d.segments(model.image).find(part=>part.ops?.includes(glass));
     assert(frameSegment&&!frameSegment.edgeFade,'The weekly lens stays on a canvas outside the graph mask');
+    assert(!frameSegment.weekBlurRadius,'The lens frame is never blurred');
+    const blurSegments=d.segments(model.image).filter(part=>part.weekBlurRadius);
+    assert(blurSegments.length>0&&blurSegments.every(part=>part.weekBlurRadius===1.5&&part.weekMask===glass.path),
+      'Weekly graphical layers use the same lens mask and a subtle blur');
+    const bandProbe={type:'fillRect',rect:new d.Rect(weekly.rect.x,weekly.rect.y,weekly.rect.width,weekly.rect.height),
+      state:{fill:new d.Color('#FF0000')},weekMask:glass.path,weekBlurRadius:1.5,lensRect:glass.rect,lensGraphRect:weekly.rect};
+    const maskProbe=paint({size:model.image.size,ops:[bandProbe]}).getContext('2d');
+    const blurSampleY=Math.floor(weekly.rect.y+weekly.rect.height/2);
+    const outX=Math.floor(weekly.rect.x+15),inX=Math.floor(glass.rect.x+glass.rect.width/2);
+    const outsideAlpha=maskProbe.getImageData(outX,blurSampleY,1,1).data[3],insideAlpha=maskProbe.getImageData(inX,blurSampleY,1,1).data[3];
+    assert(outsideAlpha>180&&outsideAlpha<230&&insideAlpha>250,'Only content outside the lens is translucent');
+    const lineProbe={...bandProbe,rect:new d.Rect(outX,blurSampleY-10,1,20)};
+    const blurredLine=paint({size:model.image.size,ops:[lineProbe]}).getContext('2d');
+    assert(blurredLine.getImageData(outX+2,blurSampleY,1,1).data[3]>0,'Outside content is actually blurred');
     const frameInk=paint({...model.image,outerClip:undefined,ops:[glass]}).getContext('2d');
     const frameX=Math.floor(glass.rect.x+glass.rect.width/2);
     const frameTop=Math.ceil(glass.rect.y),frameBottom=Math.floor(glass.rect.y+glass.rect.height)-1;
@@ -963,8 +980,10 @@ async function main() {
     const lineAlpha=x=>ruleInk.getImageData(Math.floor(x),lineY,1,1).data[3];
     const lineLeft=lineAlpha(rule.rect.x+1),lineMiddle=lineAlpha(rule.rect.x+rule.rect.width/2);
     const lineRight=lineAlpha(rule.rect.x+rule.rect.width-2);
-    assert(Math.abs(lineLeft-lineMiddle)<=1&&Math.abs(lineRight-lineMiddle)<=1&&lineMiddle>0,
-      'The weekly baseline stays fully visible at both sides');
+    assert(lineLeft>0&&lineRight>0&&lineMiddle>0,
+      'The weekly baseline remains visible outside and inside the lens');
+    assert.equal(weekly.weekBlurRadius,1.5,'A subtle blur is applied only to weekly graphics');
+    assert(capsules.every(op=>!op.weekBlurRadius),'Weekday names remain sharp');
     assert(!weekly.weekEdgeFade,'The weekly graph has no side fade');
     assert(capsules.every(op=>!op.weekEdgeFade),'Weekday titles do not receive the side fade');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
@@ -1146,7 +1165,7 @@ async function main() {
         reminders:[],allDayEvents:[],birthdays:[]}};
     const split=paint({size:model.image.size,ops:[crossing]}).getContext('2d');
     const grayPixel=split.getImageData(splitX-8,splitY,1,1).data;
-    assert(grayPixel[3]===255&&grayPixel[0]>grayPixel[1], 'Outside the lens event colors stay opaque');
+    assert(grayPixel[3]>20&&grayPixel[3]<255&&grayPixel[0]>grayPixel[1], 'Outside the lens event colors remain visible with transparency');
     const inLens=split.getImageData(Math.max(0,splitX),Math.floor(weekly.rect.y),
       Math.ceil(frame.rect.width),Math.ceil(weekly.rect.height)).data;
     assert(inLens.some((v,i)=>i%4===0&&v===255&&inLens[i+1]===51&&inLens[i+2]===68&&inLens[i+3]===255),

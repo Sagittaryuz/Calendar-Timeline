@@ -29,6 +29,26 @@ export function GraphView({image,width,height,viewport}:{image:any;width:number;
     blur={image.blurRadius ? image.blurRadius*Math.min(sx,sy) : undefined}>
     {segments(image,visible).map((part:any,index:number)=>{
       if(part.type==='canvas'){
+        if(part.weekBlurRadius){
+          const outside=part.ops.map((op:any)=>({...op,weekPass:'outsideBase'}))
+          const inside=part.ops.map((op:any)=>({...op,weekPass:'focused'}))
+          const edgeMask=<Canvas frame={{width,height}} opaque={false} draw={(ctx,size)=>runCanvasDraw(()=>{
+            ctx.scale(size.width/image.size.width,size.height/image.size.height)
+            const graph=part.ops[0].lensGraphRect
+            if(graph){ctx.beginPath();ctx.rect(graph.x,graph.y,graph.width,graph.height);ctx.clip()}
+            ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,image.size.height);ctx.lineTo(image.size.width,image.size.height);ctx.lineTo(image.size.width,0);ctx.closePath()
+            for(const [method,...args] of part.weekMask??[])ctx[method](...args)
+            ctx.fillStyle='white';ctx.fill()
+          })}/>
+          return <ZStack key={String(index)} frame={{width,height}}>
+            <ZStack frame={{width,height}} mask={edgeMask}>
+              <ZStack frame={{width,height}} blur={part.weekBlurRadius*Math.min(sx,sy)}>
+                <Canvas frame={{width,height}} opaque={false} draw={(ctx,size)=>runCanvasDraw(()=>replay(ctx,outside,image.size.width,image.size.height,size.width,size.height,resolveSymbol))}/>
+              </ZStack>
+            </ZStack>
+            <Canvas frame={{width,height}} opaque={false} draw={(ctx,size)=>runCanvasDraw(()=>replay(ctx,inside,image.size.width,image.size.height,size.width,size.height,resolveSymbol))}/>
+          </ZStack>
+        }
         const canvas=<Canvas frame={{width,height}} opaque={false}
           draw={(ctx,size)=>runCanvasDraw(()=>replay(ctx,part.ops,image.size.width,image.size.height,size.width,size.height,resolveSymbol))} />
         if(!part.edgeFade)return <Canvas key={String(index)} frame={{width,height}} opaque={false}
