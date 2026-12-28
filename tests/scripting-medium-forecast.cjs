@@ -1259,6 +1259,22 @@ async function main() {
     assert.equal(ops.filter(op=>op.type==='weekdayCapsule').length,7);
     assert(ops.some(op=>op.type==='mediumWeekDividers'&&op.rect.y===weekly.rect.y));
     assert(ops.some(op=>op.type==='titleGlass'&&op.lightRim));
+    const ipadLens=ops.find(op=>op.type==='titleGlass'&&op.lightRim);
+    assert.equal(weekly.weekBlurRadius,1.5,'The iPad uses the same subtle outside-lens blur');
+    assert.equal(weekly.weekMask,ipadLens.path,'The iPad blur follows the moving lens');
+    assert(ops.filter(op=>op.type==='weekdayCapsule').every(op=>!op.weekBlurRadius),
+      'The iPad weekday titles stay sharp');
+    for(const layer of [weekly,timelineLabels(ops)]){
+      const marks=layer.lineMarks;
+      const inks=paintLabels([layer]).texts.filter(ink=>ink.text.endsWith('°'));
+      assert.equal(inks.length,marks.length,'The iPad shows each forecast extreme');
+      for(const [index,mark] of marks.entries())assert.equal(inks[index].color.toUpperCase(),mark.maximum?'#FFFFFF':'#AEB8C2',
+        'iPad temperature colors match the 4×2 widget');
+    }
+    const ipadCurrent=ops.find(op=>op.type==='mediumCurrentTemperature');
+    assert(ipadCurrent?.showValue,'The iPad fixture shows the current temperature');
+    assert(paintLabels([ipadCurrent]).texts.some(ink=>ink.text===ipadCurrent.value&&ink.color.toUpperCase()==='#D8DEE6'),
+      'The iPad current temperature uses the intermediate light gray');
     assertTimelineOutline(large,timeline);
     assert(weekly.curve.length>10000&&timeline.curve.length>1000);
     assert(weekly.agenda.reminders.length>0&&ops.some(op=>op.ink?.markerColor));

@@ -18,6 +18,12 @@ const {timelineLayout,TimelineView}=loadModule(buildSync({
   entryPoints:[path.join(root,'timeline-view.tsx')],bundle:true,write:false,
   platform:'node',format:'cjs',external:['scripting'],jsxFactory:'createElement'
 }).outputFiles[0].text,()=>sdk);
+const {GraphView}=loadModule(buildSync({
+  entryPoints:[path.join(root,'graph-view.tsx')],bundle:true,write:false,
+  platform:'node',format:'cjs',external:['scripting'],jsxFactory:'createElement'
+}).outputFiles[0].text,()=>sdk);
+const treeNodes=node=>Array.isArray(node)?node.flatMap(treeNodes):
+  !node||typeof node!=='object'?[]:[node,...treeNodes(node.children??[])];
 const entry=fs.readFileSync(path.join(root,'widget.tsx'),'utf8').replace(/main\(\)\s*$/,'module.exports=main');
 const widgetCode=ts.transpileModule(entry,{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,jsxFactory:'createElement'}
@@ -66,6 +72,15 @@ async function main(){
     assert.equal(extraLarge,family==='systemExtraLarge');
     assert.equal(ops.filter(op=>op.type==='weekdayCapsule').length,7);
     assert(ops.some(op=>op.type==='mediumWeather'&&op.weekly));
+    const weekly=ops.find(op=>op.type==='mediumWeather'&&op.weekly);
+    const lens=ops.find(op=>op.type==='titleGlass');
+    assert.equal(weekly.weekBlurRadius,1.5,'Both widget families share the lens blur');
+    assert.equal(weekly.weekMask,lens.path,'The blur is cut around the moving lens');
+    const graphTree=GraphView({image:model.image,width,height});
+    const nativeBlur=treeNodes(graphTree).filter(node=>typeof node.props?.blur==='number');
+    assert(nativeBlur.length>0,'The native view receives the outside-lens blur');
+    assert(nativeBlur.every(node=>Math.abs(node.props.blur-1.5*height/model.height)<1e-8),
+      'The blur scales uniformly with the widget height');
     assert(ops.some(op=>op.ink?.markerColor&&op.text===upcoming.title));
     const layout=timelineLayout(model.width,model.height,width,height,extraLarge);
     close(layout.width,width);
