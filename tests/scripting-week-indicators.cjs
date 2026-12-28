@@ -55,7 +55,18 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
     assert.equal(circles.length,reminders.length+birthdays.length,'Reminders and birthdays are rendered as circles');
     assert.deepEqual(texts.map(String).sort(),[...events,...reminders,...birthdays].map(mark=>String(mark.count)).sort(),
       'Every indicator, including completed reminders, contains its count');
-    assert(textColors.every(color=>color.toLowerCase()==='#ffffff'),`Every indicator number is white: ${JSON.stringify(textColors)}`);
+    const markers=[...events,...reminders,...birthdays];
+    for(const [index,mark] of markers.entries()){
+      const channels=[1,3,5].map(i=>parseInt(mark.color.slice(i,i+2),16))
+        .map(v=>mark.completed?Math.round(v*.54+7):v)
+        .map(v=>{const c=v/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4});
+      const brightness=.2126*channels[0]+.7152*channels[1]+.0722*channels[2];
+      const expected=brightness>.179?'#000000':'#ffffff';
+      assert.equal(textColors[index].toLowerCase(),expected,
+        `Number must use the higher-contrast black or white on ${mark.color}`);
+    }
+    assert.equal(textColors[events.length+reminders.findIndex(mark=>!mark.completed)].toLowerCase(),'#000000',
+      'Academy green uses black digits');
     const dayWidth=week.rect.width/7,dayLeft=week.rect.x+dayWidth*4,dayRight=dayLeft+dayWidth;
     for(const hour of [0,6,12,18,23]){
       const frame=flatten((await run(hour)).image).find(op=>op.type==='mediumWeather'&&op.weekly).agenda;

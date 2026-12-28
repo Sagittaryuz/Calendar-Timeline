@@ -39,7 +39,7 @@ function assertCenteredCounts({replay},week){
       const {data}=ctx.getImageData(startX,startY,width,height);
       let top=Infinity,bottom=-Infinity,inkLeft=Infinity,inkRight=-Infinity;
       for(let i=0;i<data.length;i+=4){
-        if(data[i+3]<230||data[i]<230||data[i+1]<230||data[i+2]<230)continue;
+        if(data[i+3]<230||data[i]+data[i+1]+data[i+2]>125)continue;
         const row=startY+Math.floor(i/4/width);
         const column=startX+i/4%width;
         top=Math.min(top,row);

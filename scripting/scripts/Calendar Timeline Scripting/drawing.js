@@ -976,12 +976,17 @@ function replayMediumAgenda(ctx,{events,reminders,birthdays,markerSize},tint){
     const hex=new Color(color).hex;
     const rgb=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))
       .map(channel=>completed?Math.round(channel*.54+7):channel);
+    const [red,green,blue]=rgb.map(channel=>{
+      const srgb=channel/255;
+      return srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4;
+    });
+    const luminance=.2126*red+.7152*green+.0722*blue;
     const radius=size/2;
     ctx.fillStyle=tint('rgb('+rgb.join(',')+')');
     if(square)ctx.fillRect(x-radius,y-radius,size,size);
     else{ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();}
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
-    const ink=tint('#FFFFFF');
+    const ink=tint(luminance>.179?'#000000':'#FFFFFF');
     if(completed)drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink);
     else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});
