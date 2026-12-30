@@ -616,7 +616,7 @@ async function main() {
     const weeklySample={...borderSample,y:weekly.rect.y+20};
     const rainOnly={...firstRain,bars:[borderSample]};
     const rainOutlined=paintLabels([rainOnly]);
-    const weeklyOutlined=paintLabels([{...weekly,weekMask:undefined,curve:[],uvBars:[],cloudBands:[],lineMarks:[],agenda:null,wind:null,bars:[weeklySample]}]);
+    const weeklyOutlined=paintLabels([{...weekly,weekMask:undefined,curve:[],uvBars:[],cloudBands:[],lineMarks:[],agenda:null,wind:null,rainProbability:[],weatherMarks:[],bars:[weeklySample]}]);
     for(const [result,sample] of [[rainOutlined,borderSample],[weeklyOutlined,weeklySample]]){
       assert.equal(result.pathStrokes,1,'Every rain bar receives one border');
       assert.equal(result.strokeColors[0].toUpperCase(),'#8DDFFF','Rain border uses the most intense rain color');
@@ -690,7 +690,7 @@ async function main() {
       assert.equal(bars.length,3*n);
       assert.equal(bars[0].height,bars[n].height);
       assert(bars[2*n].height>bars[n].height);
-      assert(bars.every((bar,i)=>bar.color===(i<n?'#248FBD':'#8DDFFF')));
+      assert(bars.every(bar=>bar.color==='#52CBE5'),'Amount uses a consistent color regardless of probability');
     }
     assert(weekly && timeline,'Weather is drawn in both panels');
     assert.equal(weekly.curve.length,10081);
@@ -790,7 +790,7 @@ async function main() {
     assert(rainCenters.length>50);
     const weeklyCurrentX=weekly.rect.x+weekly.rect.width*(4+15.5/24)/7;
     const weeklyCurrentBar=weekly.bars.find(({x,width})=>x<=weeklyCurrentX&&x+width>=weeklyCurrentX);
-    assert.equal(weeklyCurrentBar.color,'#8DDFFF');
+    assert.equal(weeklyCurrentBar.color,'#52CBE5');
     assert(timeline.bars.slice(0,5).every(bar=>bar.color===weeklyCurrentBar.color),
       'The five visible ten-minute bars of the partial hour inherit the weekly color');
     assert(timeline.bars.every(bar=>bar.width<tenMinutes/2));
@@ -799,11 +799,10 @@ async function main() {
     assert(rainSteps.filter(step=>Math.abs(step-1)<1e-7).length>40);
     assert(rainCenters.every(x=>Math.abs((x-midnightAt(model))/tenMinutes-Math.round((x-midnightAt(model))/tenMinutes))<1e-7));
     for(const graph of [weekly,timeline]){
-      assert(graph.bars.every(({x,y,width})=>{
-        const center=x+width/2;
-        const cloud=graph.cloudBands.find(band=>band.left<=center&&center<band.right);
-        return !cloud||y>=cloud.y+10+Math.max(1,cloud.height*.6);
-      }),'Rain starts below the forecast cloud at its hour');
+      assert(graph.bars.every(({y,height})=>Math.abs(y+height-graph.rainBase)<1e-7),
+        'Rain rises from the bottom of both graphs');
+      assert(graph.weatherMarks.every(mark=>mark.y>graph.cloudAxisY&&mark.y<graph.rainBase),
+        'Weather symbols occupy the lane immediately below the cloud axis');
     }
     assert(timeline.bars.every(bar=>bar.height>0 && bar.y>=timeline.rect.y && bar.y+bar.height<=timeline.rect.y+timeline.rect.height+1e-7));
     const allSun=ops.filter(op=>op.type==='mediumDaylight');
@@ -824,7 +823,7 @@ async function main() {
     const rainLayer=ops.find(op=>op.type==='mediumTimelineRain');
     assert.equal(rainLayer.clip,cloudFrame.path);
     assert.deepEqual(rainLayer.bars,timeline.bars,
-      'Timeline rain shares the cloud baseline and keeps its timing, height and color');
+      'Timeline rain shares the same forecast geometry and uses the bottom baseline');
     assert(ops.indexOf(timeline)<ops.indexOf(labelOp)&&ops.indexOf(labelOp)<firstChart,
       'Temperature labels sit above their curve and behind the agenda');
     const rainIndex=ops.indexOf(rainLayer);
@@ -859,13 +858,13 @@ async function main() {
       assert.equal(tintedCorners.getImageData(x,Math.floor(weekly.rect.y)-1,1,1).data[3],0);
       assert(tintedCorners.getImageData(x,insideTop,1,1).data[3]>0);
     }
-    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],uvBars:[],cloudBands:[],lineMarks:[]}]).ctx;
+    const blankWeek=paintLabels([{...weekly,agenda:undefined,curve:[],bars:[],uvBars:[],cloudBands:[],lineMarks:[],rainProbability:[],weatherMarks:[]}]).ctx;
     for(const y of [weekly.rect.y,bottom]){
       const pixels=blankWeek.getImageData(0,Math.floor(y)-1,1092,3).data;
       assert(pixels.every(channel=>channel===0),'The weather panel does not draw horizontal guides');
     }
     assert.equal(dividers.centers.length,6);
-    assert.equal(dividers.rect.y,weekly.rect.y,'Day dividers start at the weekly rain baseline');
+    assert.equal(dividers.rect.y,weekly.rect.y,'Day dividers still start at the weekly graph top');
     assert(weekly.bars.length>0&&weekly.bars.every(({y})=>y>dividers.rect.y));
     assert(Math.abs(dividers.rect.y+dividers.rect.height-bottom)<1e-7);
     assert(dividers.centers.every((x,index)=>Math.abs(x-weekly.rect.x-(index+1)*weekly.rect.width/7)<1e-7));
@@ -1167,7 +1166,7 @@ async function main() {
     const [,rimLeft]=outline.path[0], [,rimRight]=outline.path[1];
     const sampleX=bar=>Math.floor(bar.x+bar.width/2);
     const sampleY=bar=>Math.floor(bar.y+bar.height*.62);
-    const lowerBar=rainLayer.bars.find(bar=>bar.color==='#8DDFFF'&&bar.x>rimLeft&&
+    const lowerBar=rainLayer.bars.find(bar=>bar.color==='#52CBE5'&&bar.x>rimLeft&&
       bar.x+bar.width<rimRight);
     assert(lowerBar,'An unclipped rain bar remains available for color validation');
     const rainX=sampleX(lowerBar), rainY=sampleY(lowerBar);
@@ -1188,21 +1187,17 @@ async function main() {
       'Event colors remain opaque inside the magnifying lens');
     const unmasked=paintLabels([{...weekly,cloudBands:[],curve:[],lineMarks:[],agenda:null}]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
-    assert.deepEqual(upperColor,[141,223,255,255]);
+    assert.deepEqual(upperColor,[82,203,229,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
-    assert([...rainPixels].every((channel,i)=>Math.abs(channel-upperColor[i])<=2),
-      'Both panels retain the same hourly rain color and opacity, allowing antialiasing');
+    const borderColor=[141,223,255];
+    assert(rainPixels[3]>=250 && upperColor.slice(0,3).every((channel,i)=>
+      rainPixels[i]>=channel-2 && rainPixels[i]<=borderColor[i]+2),
+      'The narrow timeline bars use the same fill and border as the weekly bars');
     const behindFrame=paint({...model.image,ops:model.image.ops.filter(op=>op!==outline)}).getContext('2d');
-    assert([...behindFrame.getImageData(rainX,rainY,1,1).data].every((channel,i)=>Math.abs(channel-upperColor[i])<=2),
+    assert([...behindFrame.getImageData(rainX,rainY,1,1).data].every((channel,i)=>Math.abs(channel-rainPixels[i])<=2),
       'The rain keeps its color underneath the frame');
-    const rimY=Math.floor(outline.rect.y);
-    const rimBar=rainLayer.bars.find(bar=>bar.x>rimLeft&&bar.x+bar.width<rimRight&&rimY+2<=bar.y+bar.height);
-    assert(rimBar,'The fixture has rain crossing the upper edge of the frame');
-    const rimX=Math.floor(rimBar.x+rimBar.width/2);
-    const underRim=behindFrame.getImageData(rimX,rimY,1,2).data;
-    const overRain=bitmap.getContext('2d').getImageData(rimX,rimY,1,2).data;
-    assert([0,4].some(index=>overRain[index]>underRim[index]+25),
-      'The white rim is visible through the rain crossing at either subpixel alignment');
+    assert(rainLayer.bars.every(bar=>bar.y>outline.rect.y+outline.rect.height*.75),
+      'Rain leaves the upper edge and the event title area clear');
     assert.equal(weekly.lensRect,frame.rect);
     const renderWeather=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;

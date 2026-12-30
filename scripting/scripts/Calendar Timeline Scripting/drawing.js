@@ -756,10 +756,9 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   ctx.save();
   ctx.beginPath();ctx.rect(rect.x,rect.y-22,rect.width,rect.height+30);ctx.clip();
   const bend=weekly&&tint===originalColor?lensBend(op):null;
-  if(weekly){
-    replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
-    replayMediumRainBars(ctx,bars,tint,bend);
-  }
+  replayMediumRainProbability(ctx,op,tint,bend);
+  if(weekly)replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
+  replayMediumPrecipitationSymbols(ctx,op.weatherMarks,weekly,tint,bend);
   if(op.uvBars?.length){
     // The same vertical level represents the same UV index in every line.
     const bottom=op.uvBars[0].bottom;
@@ -810,6 +809,7 @@ function replayMediumWeather(ctx,op,tint=originalColor){
     }
     ctx.stroke();
   }
+  if(weekly)replayMediumRainBars(ctx,bars,tint,bend);
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
     const anchors=bend?lineMarks.map(mark=>({...mark,...bend(mark.x,mark.y)})):lineMarks;
@@ -855,6 +855,49 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     ctx.stroke();
   }
   ctx.restore();
+}
+
+// Probability uses a continuous scale independent of the precipitation bars.
+function replayMediumRainProbability(ctx, op, tint, bend) {
+  const height=op.rect.height*(op.weekly?.32:.23), base=op.rainBase;
+  const map=(x,y)=>bend?bend(x,y):{x,y};
+  const put=(method,x,y)=>{const p=map(x,y);ctx[method](p.x,p.y);};
+  for(const run of op.rainProbability??[]){
+    if(!run.some(p=>p.chance>0))continue;
+    const first=run[0],last=run.at(-1);
+    const points=[{...first,x:first.left},...run,{...last,x:last.right}];
+    const yAt=p=>base-height*p.chance/100;
+    ctx.beginPath();
+    put('moveTo',first.left,base);
+    for(const p of points)put('lineTo',p.x,yAt(p));
+    put('lineTo',last.right,base);
+    ctx.closePath();
+    ctx.fillStyle=tint('rgba(65,146,169,0.27)');ctx.fill();
+    ctx.beginPath();
+    for(const [index,p] of points.entries())put(index?'lineTo':'moveTo',p.x,yAt(p));
+    ctx.strokeStyle=tint('rgba(115,200,221,0.58)');ctx.lineWidth=op.weekly?1:1.35;ctx.stroke();
+  }
+}
+function replayMediumPrecipitationSymbols(ctx, marks, weekly, tint, bend) {
+  const scale=weekly?.69:1.06;
+  for(const mark of marks??[]){
+    const anchor=bend?bend(mark.x,mark.y):mark;
+    ctx.save();ctx.translate(anchor.x,anchor.y);ctx.scale(scale,scale);
+    if(mark.rain){
+      const x=mark.storm?-4:0;
+      ctx.beginPath();ctx.moveTo(x,0);
+      ctx.bezierCurveTo(x-1.6,2.4,x-3.4,4.2,x-3.4,6.2);
+      ctx.bezierCurveTo(x-3.4,10,x+3.4,10,x+3.4,6.2);
+      ctx.bezierCurveTo(x+3.4,4.2,x+1.6,2.4,x,0);
+      ctx.fillStyle=tint('#64D6E8');ctx.fill();
+    }
+    if(mark.storm){
+      ctx.translate(mark.rain?4:0,0);
+      ctx.beginPath();ctx.moveTo(1,0);ctx.lineTo(-3,5);ctx.lineTo(0,5);ctx.lineTo(-1,10);
+      ctx.lineTo(4,3.7);ctx.lineTo(1,3.7);ctx.closePath();ctx.fillStyle=tint('#FFE6AD');ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){

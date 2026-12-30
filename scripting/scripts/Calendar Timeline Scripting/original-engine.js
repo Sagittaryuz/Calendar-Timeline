@@ -5166,7 +5166,7 @@ function mediumSolarProfile(rise,set,hours) {
 }
 
 function mediumRainMaximumHeight(top,bottom,weekly) {
-  return (bottom-top)*(weekly?.31:.26);
+  return (bottom-top)*(weekly?.27:.12);
 }
 function mediumRainMaximumOrigin(top,weekly) {
   return top+scaleVertical(weekly?2:7)+10+Math.max(1,scaleVertical(weekly?5:7)*.6)+1.1;
@@ -5255,7 +5255,53 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
     : marksForRange(visibleSamples,xAt(from),xAt(to));
-  const rainHeight = mediumRainMaximumHeight(top,bottom,weekly);
+  const rainBase = bottom-(weekly?1.5:1);
+  const rainHeight = Math.min(mediumRainMaximumHeight(top,bottom,weekly),
+    weekly ? Infinity : Math.max(2,rainBase-CANVAS.timelineTop-timelineChartBottom()-1));
+  const rainProbability = [];
+  const weatherMarks = [];
+  const marksByHour = new Map();
+  const probabilityByHour = new Map();
+  for (const forecast of hours) {
+    const timestamp = finiteWeatherNumber(forecast.timestamp);
+    if (timestamp === null) continue;
+    const statedStart = finiteWeatherNumber(forecast.rainStartTimestamp);
+    const start = statedStart !== null && statedStart < timestamp ? statedStart : timestamp - WEATHER_HOUR_MS;
+    const end = Math.min(timestamp,start + WEATHER_HOUR_MS);
+    const left = Math.max(from,start), right = Math.min(to,end);
+    if (left >= right) continue;
+    const x = xAt((left + right) / 2);
+    // An explicit null is a missing reading, distinct from 0% rain chance.
+    const chance = finiteWeatherNumber(
+      forecast.headerRainChance === undefined ? forecast.rainChance : forecast.headerRainChance
+    );
+    if (chance !== null) probabilityByHour.set(start,{
+      x,left:xAt(left),right:xAt(right),start,end,chance:Math.max(0,Math.min(100,chance)),
+    });
+    const storm = forecastHasThunder(forecast);
+    const rain = (finiteWeatherNumber(forecast.rainMM) ?? 0) >= .2;
+    if (storm || rain) marksByHour.set(start,{start,end,x,storm,rain});
+  }
+  let previousRainEnd=-Infinity;
+  let lastDrop=-Infinity;
+  for (const mark of [...marksByHour.values()].sort((a,b)=>a.start-b.start)) {
+    // Keep even a one-hour shower visible. Space symbols out in longer episodes.
+    const rain=mark.rain&&(mark.storm||mark.start>previousRainEnd||
+      mark.start-lastDrop>=WEATHER_HOUR_MS*(weekly?3:2));
+    if (mark.rain) previousRainEnd=Math.max(previousRainEnd,mark.end);
+    if (rain) lastDrop=mark.start;
+    if (rain || mark.storm) weatherMarks.push({
+      x:mark.x,y:rainOrigin(mark.x)+(weekly?2:3),storm:mark.storm,rain,
+    });
+  }
+  let series=[];
+  for (const sample of [...probabilityByHour.values()].sort((a,b)=>a.start-b.start)) {
+    if (series.length&&sample.start>series.at(-1).end) {
+      rainProbability.push(series);series=[];
+    }
+    series.push(sample);
+  }
+  if (series.length) rainProbability.push(series);
   for (const [index,start] of days.slice(0,-1).entries()) {
     const end = days[index+1];
     const date = new Date(start);
@@ -5274,9 +5320,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       if (finish===null) continue;
       const amount=finiteWeatherNumber(record.rainMM);
       if (amount===null || amount<SETTINGS.rainEvidenceMinMM) continue;
-      const chance=finiteWeatherNumber(record.headerRainChance ?? record.rainChance);
-      const color=chance!==null && chance>=0 && chance<=100
-        ? RAIN_CHANCE_SHADES[rainChanceBand(chance)] : '#76DFE9';
+      const color='#52CBE5';
       const stated = finiteWeatherNumber(record.rainStartTimestamp);
       const time = stated!==null && stated<finish ? stated : finish-WEATHER_HOUR_MS;
       if (time<start || time>=end) continue;
@@ -5289,7 +5333,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
         seen.add(time);
         const x=xAt(left), slotWidth=xAt(right)-x;
         const inset=Math.min(1,slotWidth*.24);
-        bars.push({x:x+inset,width:slotWidth-2*inset,y:rainOrigin(x+slotWidth/2),height,color});
+        bars.push({x:x+inset,width:slotWidth-2*inset,y:rainBase-height,height,color});
         continue;
       }
       // All six marks describe the same hourly forecast.
@@ -5299,7 +5343,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
         if (seen.has(tick)) continue;
         seen.add(tick);
         const x=xAt(tick);
-        bars.push({x:x-width/2,width,y:rainOrigin(x),height,color});
+        bars.push({x:x-width/2,width,y:rainBase-height,height,color});
       }
     }
   }
@@ -5342,7 +5386,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   }, 40);
   const wind = mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, windMaximum);
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,uvScaleTop,wind,cloudBands,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum,windMaximum:wind.maximum},
+    curve,bars,uvBars,uvScaleTop,wind,cloudBands,rainProbability,weatherMarks,rainBase,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum,windMaximum:wind.maximum},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
@@ -8086,7 +8130,8 @@ function timelineChartTop() {
 function timelineChartBottom() {
   // In the medium widget the tick marks are above the hour labels.
   const footerTop = mediumForecastLayout ? mediumHourTickTopY() : bottomHourLegendTopY();
-  return footerTop - chartToHoursGap() - (mediumForecastLayout ? TIMELINE_OUTER_BORDER_WIDTH : 0);
+  // Reserve the bottom strip for precipitation independently of the forecast.
+  return footerTop - chartToHoursGap() - (mediumForecastLayout ? TIMELINE_OUTER_BORDER_WIDTH + scaleVertical(28) : 0);
 }
 
 function timelineRowHeight(date = null, rowCount = null) {

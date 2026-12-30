@@ -8,7 +8,8 @@ const start = new Date(2026,11,19,10);
 const end = new Date(+start + 3*3600000);
 const event = {kind:'event',identifier:'work',title:'Vistoria',start:new Date(+start+3600000),end,color:'#C96372',isAllDay:false};
 const hours = Array.from({length:25},(_,i)=>({
-  timestamp:+start+i*3600000,temperature:23+(i%6),rainMM:i===2?90:i===3?.9:0,rainChance:i===2?100:50
+  timestamp:+start+i*3600000,temperature:23+(i%6),rainMM:i===2?90:i===3?.9:0,
+  rainChance:i===2?100:50,headerRainChance:i===4?null:i===2?100:50,symbol:i===2?'thunderstorm':'d0'
 }));
 async function main(){
   const {host,options}=await fixture();
@@ -25,20 +26,28 @@ async function main(){
     assert(card?.height>0);
     assert(wet.chartBand.top>wet.chartBand.cloudBottom&&wet.chartBand.top-wet.chartBand.cloudBottom<4,
       'The rows begin with a small clearance under the clouds');
-    assert(wet.chartBand.frameBottom>wet.chartBand.bottom&&wet.chartBand.frameBottom-wet.chartBand.bottom<6,
-      'The rows end with a small clearance above the frame');
-    const maxRain=rain.bars[0];
-    assert(card.y>=maxRain.y&&card.y-maxRain.y<10,
-      'The first chart starts just below the reserved cloud depth');
+    assert(wet.chartBand.frameBottom-wet.chartBand.bottom>20,
+      'The timeline reserves a bottom strip under the agenda');
     assert(card.y+card.height<wet.hourLegend.y,'Charts stay above the hour legend');
-    const overlappingX=rain.bars.filter(b=>b.x>=card.x&&b.x<card.x+card.width);
-    assert(overlappingX.some(b=>b.y<card.y+card.height&&b.y+b.height>card.y),
-      'Heavy rain reaches into the first card instead of reserving a separate row');
+    const graph=wetOps.find(op=>op.type==='mediumWeather'&&!op.weekly);
+    assert(rain.bars.every(bar=>Math.abs(bar.y+bar.height-graph.rainBase)<1e-7),
+      'Every precipitation bar rises from the same baseline');
+    assert(Math.min(...rain.bars.map(bar=>bar.y))>=wet.chartBand.bottom-1,
+      'Even saturated rainfall stays below the available agenda rows');
+    assert(graph.weatherMarks.some(mark=>mark.rain&&mark.storm&&mark.y>graph.cloudAxisY),
+      'The forecast storm and rain keep distinct symbols below the clouds');
+    assert(graph.rainProbability.length===2&&
+      graph.rainProbability[0].at(-1).end<graph.rainProbability[1][0].start,
+      'A missing probability breaks the trace instead of turning into zero');
     const chartLayer=wetOps.find(op=>op.type==='translucentChart');
     assert(chartLayer&&wetOps.indexOf(chartLayer)<wetOps.indexOf(rain),'Rain is painted over the card');
     assert(rain.bars[0].height>rain.bars.at(-1).height,'Heavier rain still draws taller bars');
     assert.deepEqual(wet.touchSplit.charts,dry.touchSplit.charts,'Weather refresh does not move the cards');
-    assert(!flatten(dry.image).some(op=>op.type==='mediumTimelineRain'),'No invented rain in dry hours');
+    const dryOps=flatten(dry.image);
+    assert(!dryOps.some(op=>op.type==='mediumTimelineRain'),'Probability alone cannot produce volume bars');
+    const dryGraph=dryOps.find(op=>op.type==='mediumWeather'&&!op.weekly);
+    assert.deepEqual(dryGraph.rainProbability,graph.rainProbability,'The independent probability series stays visible');
+    assert(dryGraph.weatherMarks.every(mark=>!mark.rain),'Probability alone cannot produce drops');
   }
   console.log('PASS: cloud and bottom clearances and rain layering across 4×2 and iPad sizes.');
 }
