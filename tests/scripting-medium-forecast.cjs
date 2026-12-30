@@ -619,19 +619,19 @@ async function main() {
     const weeklyOutlined=paintLabels([{...weekly,weekMask:undefined,curve:[],uvBars:[],cloudBands:[],lineMarks:[],agenda:null,wind:null,rainProbability:[],weatherMarks:[],bars:[weeklySample]}]);
     for(const [result,sample] of [[rainOutlined,borderSample],[weeklyOutlined,weeklySample]]){
       assert.equal(result.pathStrokes,1,'Every rain bar receives one border');
-      assert.equal(result.strokeColors[0].toUpperCase(),'#8DDFFF','Rain border uses the most intense rain color');
+      assert.equal(result.strokeColors[0].toUpperCase(),'#B2F2FF','Rain border uses the bright edge color');
       assert.deepEqual([...result.ctx.getImageData(sample.x+4,Math.floor(sample.y+8),1,1).data],[36,143,189,255],
         'Rain fill retains the forecast color inside the border');
     }
     const rainColumns=[Math.ceil(cloudLeft)+2,Math.floor(cloudLeft+cloudWidth/2),Math.floor(cloudLeft+cloudWidth)-3];
     const cornerRain={...firstRain,bars:rainColumns.map(x=>({
-      x:x-1,y:cloudTop,width:3,height:7,color:'#8DDFFF',
+      x:x-1,y:cloudTop,width:3,height:7,color:'#B2F2FF',
     }))};
     const rainInk=paintLabels([cornerRain]).ctx;
     const rainAt=x=>[...rainInk.getImageData(x,scanY,1,1).data];
     assert.equal(rainAt(rainColumns[0])[3],0,'Rain clears the rounded top-left corner');
     assert.equal(rainAt(rainColumns[2])[3],0,'Rain clears the rounded top-right corner');
-    assert.deepEqual(rainAt(rainColumns[1]),[141,223,255,255],'Rain stays fully visible along the straight edge');
+    assert.deepEqual(rainAt(rainColumns[1]),[178,242,255,255],'Rain stays fully visible along the straight edge');
     const controlled=forecast.map(hour=>{
       const time=hour.timestamp;
       const cloudiness=time===+at(17,16)?0:time===+at(17,17)?20:time===+at(17,18)?80:null;
@@ -690,7 +690,7 @@ async function main() {
       assert.equal(bars.length,3*n);
       assert.equal(bars[0].height,bars[n].height);
       assert(bars[2*n].height>bars[n].height);
-      assert(bars.every(bar=>bar.color==='#52CBE5'),'Amount uses a consistent color regardless of probability');
+      assert(bars.every(bar=>bar.color==='#65E1FF'),'Amount uses a consistent color regardless of probability');
     }
     assert(weekly && timeline,'Weather is drawn in both panels');
     assert.equal(weekly.curve.length,10081);
@@ -790,10 +790,11 @@ async function main() {
     assert(rainCenters.length>50);
     const weeklyCurrentX=weekly.rect.x+weekly.rect.width*(4+15.5/24)/7;
     const weeklyCurrentBar=weekly.bars.find(({x,width})=>x<=weeklyCurrentX&&x+width>=weeklyCurrentX);
-    assert.equal(weeklyCurrentBar.color,'#52CBE5');
+    assert.equal(weeklyCurrentBar.color,'#65E1FF');
     assert(timeline.bars.slice(0,5).every(bar=>bar.color===weeklyCurrentBar.color),
       'The five visible ten-minute bars of the partial hour inherit the weekly color');
-    assert(timeline.bars.every(bar=>bar.width<tenMinutes/2));
+    assert(timeline.bars.every(bar=>bar.width<=tenMinutes*.55+1e-7),
+      'Brighter, wider bars still leave a gap between ten-minute samples');
     const rainSteps=rainCenters.slice(1).map((x,i)=>(x-rainCenters[i])/tenMinutes);
     assert(rainSteps.every(step=>Math.abs(step-Math.round(step))<1e-7),'Bars land on the ten-minute grid');
     assert(rainSteps.filter(step=>Math.abs(step-1)<1e-7).length>40);
@@ -1166,7 +1167,7 @@ async function main() {
     const [,rimLeft]=outline.path[0], [,rimRight]=outline.path[1];
     const sampleX=bar=>Math.floor(bar.x+bar.width/2);
     const sampleY=bar=>Math.floor(bar.y+bar.height*.62);
-    const lowerBar=rainLayer.bars.find(bar=>bar.color==='#52CBE5'&&bar.x>rimLeft&&
+    const lowerBar=rainLayer.bars.find(bar=>bar.color==='#65E1FF'&&bar.x>rimLeft&&
       bar.x+bar.width<rimRight);
     assert(lowerBar,'An unclipped rain bar remains available for color validation');
     const rainX=sampleX(lowerBar), rainY=sampleY(lowerBar);
@@ -1187,9 +1188,9 @@ async function main() {
       'Event colors remain opaque inside the magnifying lens');
     const unmasked=paintLabels([{...weekly,cloudBands:[],curve:[],lineMarks:[],agenda:null}]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
-    assert.deepEqual(upperColor,[82,203,229,255]);
+    assert.deepEqual(upperColor,[101,225,255,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
-    const borderColor=[141,223,255];
+    const borderColor=[178,242,255];
     assert(rainPixels[3]>=250 && upperColor.slice(0,3).every((channel,i)=>
       rainPixels[i]>=channel-2 && rainPixels[i]<=borderColor[i]+2),
       'The narrow timeline bars use the same fill and border as the weekly bars');

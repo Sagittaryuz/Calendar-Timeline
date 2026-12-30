@@ -5331,7 +5331,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       if (finish===null) continue;
       const amount=finiteWeatherNumber(record.rainMM);
       if (amount===null || amount<SETTINGS.rainEvidenceMinMM) continue;
-      const color='#52CBE5';
+      const color='#65E1FF';
       const stated = finiteWeatherNumber(record.rainStartTimestamp);
       const time = stated!==null && stated<finish ? stated : finish-WEATHER_HOUR_MS;
       if (time<start || time>=end) continue;
@@ -5345,13 +5345,13 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
         if (seen.has(time)) continue;
         seen.add(time);
         const x=xAt(left), slotWidth=xAt(right)-x;
-        const inset=Math.min(1,slotWidth*.24);
+        const inset=Math.min(1,slotWidth*.16);
         bars.push({x:x+inset,width:slotWidth-2*inset,y:rainBase-height,...precipitation});
         continue;
       }
       // All six marks describe the same hourly forecast.
       const step=WEATHER_HOUR_MS/6;
-      const width=scaleVertical(2.2);
+      const width=Math.min(scaleVertical(3.3),(xAt(left+step)-xAt(left))*.55);
       for (let tick=start+Math.ceil((left-start)/step)*step; tick<right; tick+=step) {
         if (seen.has(tick)) continue;
         seen.add(tick);
