@@ -859,7 +859,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
 
 // Probability uses a continuous scale independent of the precipitation bars.
 function replayMediumRainProbability(ctx, op, tint, bend) {
-  const height=op.rect.height*(op.weekly?.32:.23), base=op.rainBase;
+  const base=op.rainBase, height=(base-op.rect.y)*.32;
   const map=(x,y)=>bend?bend(x,y):{x,y};
   const put=(method,x,y)=>{const p=map(x,y);ctx[method](p.x,p.y);};
   for(const run of op.rainProbability??[]){

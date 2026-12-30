@@ -827,8 +827,8 @@ async function main() {
     assert(ops.indexOf(timeline)<ops.indexOf(labelOp)&&ops.indexOf(labelOp)<firstChart,
       'Temperature labels sit above their curve and behind the agenda');
     const rainIndex=ops.indexOf(rainLayer);
-    assert(rainIndex>firstChart&&birthdays.every(op=>ops.indexOf(op)<rainIndex),
-      'Timeline rain is painted in front of both events and birthdays');
+    assert(rainIndex<firstChart&&birthdays.every(op=>ops.indexOf(op)>rainIndex),
+      'Timeline rain is painted behind events and birthdays to keep text clear');
     const capsules=ops.filter(op=>op.type==='weekdayCapsule');
     assert.equal(capsules.length,7);
     const capsule=capsules.find(op=>op.filled), glass=lens(model);
@@ -1193,11 +1193,8 @@ async function main() {
     assert(rainPixels[3]>=250 && upperColor.slice(0,3).every((channel,i)=>
       rainPixels[i]>=channel-2 && rainPixels[i]<=borderColor[i]+2),
       'The narrow timeline bars use the same fill and border as the weekly bars');
-    const behindFrame=paint({...model.image,ops:model.image.ops.filter(op=>op!==outline)}).getContext('2d');
-    assert([...behindFrame.getImageData(rainX,rainY,1,1).data].every((channel,i)=>Math.abs(channel-rainPixels[i])<=2),
-      'The rain keeps its color underneath the frame');
-    assert(rainLayer.bars.every(bar=>bar.y>outline.rect.y+outline.rect.height*.75),
-      'Rain leaves the upper edge and the event title area clear');
+    assert(rainLayer.bars.every(bar=>bar.y+bar.height<=outline.rect.y+outline.rect.height),
+      'The rain base remains inside the frame');
     assert.equal(weekly.lensRect,frame.rect);
     const renderWeather=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;
@@ -1296,7 +1293,7 @@ async function main() {
     assert(weekly.agenda.reminders.length>0&&ops.some(op=>op.ink?.markerColor));
     assert(ops.some(op=>op.role==='birthday-chart')&&ops.some(op=>/^\+\d+ [ELA]\.$/.test(op.text??'')));
     assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'));
-    assert(ops.findIndex(op=>op.type==='mediumTimelineRain')>ops.findIndex(op=>op.type==='translucentChart'));
+    assert(ops.findIndex(op=>op.type==='mediumTimelineRain')<ops.findIndex(op=>op.type==='translucentChart'));
     assert.equal(number(ops,0).text,'0');
     const bottom=large.hourLegend.y+large.hourLegend.height;
     assert(large.touchSplit.charts.every(rect=>rect.y+rect.height<=large.hourLegend.y));

@@ -151,9 +151,14 @@ async function main(){
     assert(near(relativeHeight(tuesdayThermal.timeline,35),1),
       'As the window rolls forward, 35°C reaches a higher level than 32°C');
     const extendedThermal=panels(await run(at(25,8),[],weeklyReadings,72));
-    assert.equal(extendedThermal.timeline.temperatureScale.high,35);
+    assert.equal(extendedThermal.week.temperatureScale.high,40);
+    assert.equal(extendedThermal.timeline.temperatureScale.high,40);
     assert.equal(relativeHeight(extendedThermal.timeline,40),1,
-      'A real reading beyond the week keeps its label and stays inside the plot');
+      'A real reading beyond the week expands the shared range');
+    const point38=extendedThermal.timeline.curve.find(point=>near(degrees(extendedThermal.timeline,point),38));
+    assert(point38&&point38.y>extendedThermal.timeline.temperatureScale.top,
+      'A second reading above the old thermal ceiling keeps its own height');
+    assert(near(relativeHeight(extendedThermal.week,35),.75));
   }
   const old=[
     {identifier:'old-time',title:'Vencido com hora',dueDate:at(16,10),dueDateIncludesTime:true},
