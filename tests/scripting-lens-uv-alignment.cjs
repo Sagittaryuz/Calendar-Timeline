@@ -28,12 +28,13 @@ const {fixture}=require('./scripting-rolling.cjs');
    assert(Math.hypot(uvTop[1]-curvePoint[1],uvTop[2]-curvePoint[2])<1e-7,
     'UV endpoint and thermal point share the same lens distortion');
   }
-  assert.equal(texts.length,2);
-  const normal=paths[1][0],focused=paths[4][0];
-  assert(Math.abs((texts[1].x-texts[0].x)-(focused[1]-normal[1]))<1e-7,
-   'Temperature label follows the refracted thermal anchor horizontally');
-  assert(Math.abs((texts[1].y-texts[0].y)-(focused[2]-normal[2]))<1e-7,
-   'Temperature label follows the refracted thermal anchor vertically');
+  assert.equal(texts.length,1,'The refracted extremum has one complete label');
+  const [label]=texts,focused=paths[4][0];
+  const halfWidth=ctx.measureText(label.text).width/2;
+  assert(label.x-halfWidth>lensRect.x&&label.x+halfWidth<lensRect.x+lensRect.width,
+   'The lens contains both the digits and the degree sign');
+  assert(Math.abs(label.x-focused[1])<30&&label.y<focused[2]&&focused[2]-label.y<25,
+   'The complete label stays near the refracted thermal anchor');
  }
  console.log('PASS: UV, curve and temperature anchors follow both lens edges.');
 })().catch(e=>{console.error(e);process.exitCode=1});

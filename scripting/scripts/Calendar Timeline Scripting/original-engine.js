@@ -4014,16 +4014,17 @@ async function renderWidget(items, loadError) {
   if (backdrop) contentCtx.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
   const weeklyTemperatureScale = drawDatePanel(contentCtx, loadResult.holidayDates, backdrop);
 
-  let lower = new DrawContext();
+  const lower = new DrawContext();
   lower.size = contentCtx.size;
   lower.opaque = false;
   lower.respectScreenScale = false;
-  if (backdrop) {
-    if(!mediumForecastLayout)lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
-  } else {
-    drawIOSDarkGradient(lower);
-    drawCurrentDaySpecialBackground(lower);
-    drawTimelineFallbackTints(lower);
+  if(!mediumForecastLayout){
+    if(backdrop)lower.drawImageInRect(backdrop,new Rect(0,0,CANVAS.width,CANVAS.height));
+    else {
+      drawIOSDarkGradient(lower);
+      drawCurrentDaySpecialBackground(lower);
+      drawTimelineFallbackTints(lower);
+    }
   }
   if (SETTINGS.showSolarGlow && !mediumForecastLayout) {
     drawWidgetAtmosphere(lower, upperAtmosphereStrips(hourlyWeather));
@@ -4031,13 +4032,7 @@ async function renderWidget(items, loadError) {
   const timelineOutline = mediumForecastLayout ? mediumTimelineOutline() : null;
   const lowerClip = timelineOutline?.path ?? timelineContentClip();
   if(mediumForecastLayout && lowerClip){
-    if(!backdrop){
-      contentCtx.drawImageAtPoint({...lower.getImage(),outerClip:lowerClip},new Point(0,0));
-      lower=new DrawContext();
-      lower.size=contentCtx.size;
-      lower.opaque=false;
-      lower.respectScreenScale=false;
-    }
+    contentCtx.op('mediumPanelBase',{rect:timelineOutline?.rect??new Rect(0,0,CANVAS.width,CANVAS.height),clip:lowerClip});
     drawCalendarDayBands(contentCtx,timelineOutline?.path);
   }else if(!mediumForecastLayout)drawCalendarDayBands(lower);
   const astroTicks = mediumForecastLayout ? [] : weatherConditionTicks(hourlyWeather);
@@ -4999,6 +4994,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     return week.weekFrameLeft + step*(day+(time-days[day])/(days[day+1]-days[day]));
   };
   const graph = mediumWeatherGraph(days, from, to, xAt, graphTop, bottom, true);
+  ctx.op('mediumPanelBase',{rect:graph.rect});
   const firstWeeklyOp=ctx.ops.length;
   const weekendContour=mediumWeekendContour();
   for(let index=0;index<count;index++){
@@ -5065,7 +5061,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
   return graph.temperatureScale;
 }
 
-function mediumCloudBands(hours, days, from, to, xAt, top, maxHeight) {
+function mediumCloudBands(hours, from, to, xAt, top, maxHeight) {
   const coverageByTime=new Map();
   for(const record of hours){
     const time=finiteWeatherNumber(record?.timestamp);
@@ -5073,33 +5069,28 @@ function mediumCloudBands(hours, days, from, to, xAt, top, maxHeight) {
     if(time!==null)coverageByTime.set(time,coverage===null?null:Math.max(0,Math.min(100,coverage)));
   }
   const samples=[...coverageByTime].sort(([a],[b])=>a-b);
-  if(!samples.length)return [];
-  const step=WEATHER_HOUR_MS/6;
   const bands=[];
-  let cursor=-1;
-  for(let day=0;day<days.length-1;day++){
-    const start=days[day],end=Math.min(to,days[day+1]);
-    let previous=null;
-    for(let tick=start+Math.floor(Math.max(0,from-start)/step)*step;tick<end;tick+=step){
-      while(samples[cursor+1]?.[0]<=tick)cursor++;
-      const [time,coverage]=samples[cursor]??[];
-      if(coverage==null||tick-time>=WEATHER_HOUR_MS)continue;
-      const [nextTime,nextCoverage]=samples[cursor+1]??[];
-      const value=nextCoverage!=null&&nextTime-time<=WEATHER_HOUR_MS
-        ? coverage+(nextCoverage-coverage)*(tick-time)/(nextTime-time) : coverage;
-      if(value<=0)continue;
-      // A thin band spans the ten-minute slot. Quantizing the visual levels
-      // lets adjacent slots share a rectangle and avoids hairline seams.
-      const level=Math.max(1,Math.round(value/10));
-      const left=xAt(Math.max(from,tick)),right=xAt(Math.min(end,tick+step));
-      if(previous?.level===level&&previous.right===left){
-        previous.right=right;
-      }else{
-        const density=level/10;
-        previous={left,right,y:top,height:maxHeight*(.18+.82*density),alpha:.14+.56*density,level};
-        bands.push(previous);
-      }
-    }
+  for(const [index,[time,coverage]] of samples.entries()){
+    if(coverage===null)continue;
+    const [nextTime=Infinity,nextCoverage=null]=samples[index+1]??[];
+    const end=Math.min(time+WEATHER_HOUR_MS,nextTime);
+    const left=Math.max(from,time),right=Math.min(to,end);
+    if(right<=left)continue;
+    // Keep observed zero separate from missing data. Only interpolate
+    // between nearby readings, and never continue through a missing hour.
+    const endCoverage=nextTime===end&&nextCoverage!==null?nextCoverage:coverage;
+    const densityAt=instant=>(coverage+(endCoverage-coverage)*(instant-time)/(end-time))/100;
+    const startDensity=densityAt(left),endDensity=densityAt(right);
+    if(Math.max(startDensity,endDensity)<=0)continue;
+    const [previousTime,previousCoverage]=samples[index-1]??[];
+    bands.push({
+      left:xAt(left),right:xAt(right),y:top,
+      startHeight:maxHeight*startDensity,endHeight:maxHeight*endDensity,
+      height:maxHeight*Math.max(startDensity,endDensity),
+      startAlpha:.14+.56*startDensity,endAlpha:.14+.56*endDensity,
+      openStart:left===from&&(left>time||previousCoverage!=null&&time-previousTime<=WEATHER_HOUR_MS),
+      openEnd:right===to&&(right<end||nextCoverage>0&&nextTime===end),
+    });
   }
   return bands;
 }
@@ -5186,8 +5177,9 @@ function mediumWeatherLanes(top,height,weekly) {
     solarTop:top+height*(weekly?.04:.06),
     cloudAxisY:top+height*(weekly?.122:.13),
     cloudHeight:scaleVertical(weekly?5:7),
-    rainLane:top+height*(weekly?.158:.167),
+    rainLane:top+height*(weekly?.158:.162),
     rainGap:weekly?2:3,
+    symbolScale:weekly?.86:1.28,
   };
 }
 
@@ -5240,7 +5232,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const high = sharedScale?.high ?? (values.length ? Math.max(...values) : 0);
   // Both panels allocate the same relative span to temperature and UV.
   const plotHeight=bottom-top;
-  const {solarTop,cloudAxisY,cloudHeight,rainLane,rainGap}=mediumWeatherLanes(top,plotHeight,weekly);
+  const {solarTop,cloudAxisY,cloudHeight,rainLane,rainGap,symbolScale}=mediumWeatherLanes(top,plotHeight,weekly);
   const curveTop=top+plotHeight*MEDIUM_THERMAL_TOP_FRACTION;
   const curveBottom=top+plotHeight*MEDIUM_THERMAL_BOTTOM_FRACTION;
   const yAt = value => high>low
@@ -5257,7 +5249,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const bars = [];
   const daylight = [];
   const hours = hourlyWeather?.hours ?? [];
-  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,cloudAxisY-10,cloudHeight);
+  const cloudBands=mediumCloudBands(hours,from,to,xAt,cloudAxisY-10,cloudHeight);
   // Keep forecast rain even when cloud data is absent or inconsistent.
   const rainOrigin=x=>{
     const cloud=cloudBands.find(band=>band.left<=x&&x<band.right);
@@ -5311,7 +5303,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
     if (mark.rain) previousRainEnd=Math.max(previousRainEnd,mark.end);
     if (rain) lastDrop=mark.start;
     if (rain || mark.storm) weatherMarks.push({
-      x:mark.x,y:rainOrigin(mark.x),storm:mark.storm,rain,
+      x:mark.x,y:rainOrigin(mark.x),storm:mark.storm,rain,scale:symbolScale,
     });
   }
   let series=[];
@@ -8133,10 +8125,10 @@ function timelineChartTop() {
   if (mediumForecastLayout) {
     const band=timelineDayBoundaryBand();
     if (band.length>0) {
-      const {cloudAxisY,cloudHeight,rainLane,rainGap}=mediumWeatherLanes(band.top,band.length,false);
+      const {cloudAxisY,cloudHeight,rainLane,rainGap,symbolScale}=mediumWeatherLanes(band.top,band.length,false);
       const cloudBottom=cloudAxisY+cloudHeight*.6+1.1;
       // Keep the precipitation symbols in their own lane above the agenda.
-      return Math.max(cloudBottom,rainLane)+rainGap+12;
+      return Math.max(cloudBottom,rainLane)+rainGap+symbolScale*10+1.4;
     }
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();

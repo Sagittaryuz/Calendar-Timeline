@@ -24,7 +24,7 @@ async function main(){
     const card=wet.touchSplit.charts[0];
     assert(card?.height>0);
     const graph=wetOps.find(op=>op.type==='mediumWeather'&&!op.weekly);
-    const symbolsBottom=Math.max(...graph.weatherMarks.map(mark=>mark.y+10.6));
+    const symbolsBottom=Math.max(...graph.weatherMarks.map(mark=>mark.y+mark.scale*10));
     assert(wet.chartBand.top>symbolsBottom&&wet.chartBand.top-symbolsBottom<7,
       'The rows begin just below the precipitation symbols');
     assert(wet.chartBand.frameBottom-wet.chartBand.bottom>=2,
@@ -50,6 +50,8 @@ async function main(){
       'Amounts above the old 10 mm ceiling remain distinct');
     assert(graph.weatherMarks.some(mark=>mark.rain&&mark.storm&&mark.y>graph.cloudAxisY),
       'The forecast storm and rain keep distinct symbols below the clouds');
+    assert(weekly.weatherMarks.every(mark=>mark.scale>=.85)&&graph.weatherMarks.every(mark=>mark.scale>=1.25),
+      'Drops and bolts share the increased size on both panels');
     assert(graph.rainProbability.length===2&&
       graph.rainProbability[0].at(-1).end<graph.rainProbability[1][0].start,
       'A missing probability breaks the trace instead of turning into zero');

@@ -282,8 +282,64 @@ async function main() {
     assert.equal(weekly.temperatureScale.low,timeline.temperatureScale.low);
     assert.equal(weekly.temperatureScale.high,timeline.temperatureScale.high);
     assert.equal(weekly.temperatureScale.uvScaleMaximum,timeline.temperatureScale.uvScaleMaximum);
-    assert(timeline.weatherMarks.every(mark=>timeline.obstacles.every(obstacle=>mark.y+10<obstacle.y)),
+    assert(timeline.weatherMarks.every(mark=>timeline.obstacles.every(obstacle=>mark.y+10*mark.scale<obstacle.y)),
       'The solar, cloud and precipitation lanes stay above agenda content');
+  }
+  function assertCloudContour(weekly,timeline){
+    for(const graph of [weekly,timeline]){
+      const axis=graph.cloudAxisY;
+      const spans=[
+        {left:260,right:360,startHeight:2,endHeight:2},
+        {left:360,right:460,startHeight:2,endHeight:7},
+        {left:460,right:560,startHeight:7,endHeight:3},
+        {left:560,right:660,startHeight:3,endHeight:3},
+      ];
+      const bands=spans.map(span=>({...span,y:axis-10,alpha:.7,
+        height:Math.max(span.startHeight,span.endHeight)}));
+      const layer=graph.weekly?{...graph,curve:[],bars:[],uvBars:[],wind:null,
+        rainProbability:[],weatherMarks:[],lineMarks:[],agenda:null,cloudBands:bands}:
+        {type:'mediumTimelineClouds',rect:graph.rect,bands};
+      const ink=paintLabels([layer]).ctx;
+      const thickness=x=>{
+        const pixels=ink.getImageData(x,Math.floor(axis)-8,1,17).data;
+        return pixels.filter((value,index)=>index%4===3&&value>70).length;
+      };
+      assert(thickness(260)<thickness(312)&&thickness(659)<thickness(610),
+        'Each cloud narrows to a point at both ends');
+      assert(thickness(365)<thickness(405)&&thickness(405)<thickness(459)&&
+        thickness(459)>thickness(520)&&thickness(520)>=thickness(555),
+        'The cloud grows and thins continuously with coverage');
+      for(const x of [365,405,459,520,555]){
+        assert(Math.abs(thickness(x+1)-thickness(x))<=2,'There is no step or seam in the contour');
+      }
+    }
+  }
+  function assertAmoledPanels(model,bitmap) {
+    const bases=model.image.ops.filter(op=>op.type==='mediumPanelBase');
+    assert.equal(bases.length,2,'Both graph interiors have a black base');
+    const frame=flatten(model.image).find(op=>op.type==='timelineGlass');
+    assert.equal(bases[1].clip,frame.path,'The lower black base respects the rounded outline');
+    const pixel=(ctx,x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data];
+    const black=[0,0,0,255];
+    for(const {rect,clip} of bases){
+      const op=bases.find(base=>base.rect===rect);
+      const isolated=paint({...model.image,ops:[op]}).getContext('2d');
+      const cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
+      assert.deepEqual(pixel(isolated,cx,cy),black,'The fill is exactly HEX #000000');
+      assert.equal(pixel(isolated,rect.x-2,cy)[3],0,'The fill stays inside the panel bounds');
+      if(clip)assert.equal(pixel(isolated,rect.x+1,rect.y+1)[3],0,'The rounded corner reveals the outer backdrop');
+    }
+    const composite=bitmap.getContext('2d');
+    const external=paint({...model.image,ops:model.image.ops.slice(0,2)}).getContext('2d');
+    for(const x of [1,bitmap.width-2])for(const y of [20,bitmap.height/2,bitmap.height-5]){
+      assert.deepEqual(pixel(composite,x,y),pixel(external,x,y),'The exterior keeps the shared widget background');
+    }
+    for(const {rect} of [...bases,lens(model)]){
+      const left=Math.ceil(rect.x+10),top=Math.ceil(rect.y+15);
+      const ink=composite.getImageData(left,top,Math.floor(rect.width)-20,Math.floor(rect.height)-30).data;
+      assert(ink.some((value,i)=>i%4===0&&value===0&&ink[i+1]===0&&ink[i+2]===0&&ink[i+3]===255),
+        'Uncovered pixels stay pure black after all of the weather and glass layers render');
+    }
   }
   function assertFocusedPeak(weekly,frame){
     const {x,y,width,height}=frame.rect,zoom=height/weekly.rect.height;
@@ -534,6 +590,7 @@ async function main() {
     }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
     assertProportionalWeather(weekly,timeline);
+    assertCloudContour(weekly,timeline);
     assertFocusedPeak(weekly,lens(model));
     const moons=ops.filter(op=>op.type==='mediumMoon');
     assert.equal(moons.length,2,'Weekly and timeline moon markers are drawn');
@@ -684,10 +741,12 @@ async function main() {
     for(const isWeekly of [true,false]){
       const graph=weather(dry,isWeekly),step=graph.rect.width/(isWeekly?7*144:144);
       const xOf=n=>graph.rect.x+step*(isWeekly?4*144+16*6+n:n);
-      const atTick=n=>graph.cloudBands.find(band=>band.left<xOf(n+.5)&&band.right>xOf(n+.5));
-      assert(!atTick(0),'Clear sky has no white mark at the 16:00 tick');
-      assert(atTick(1)&&atTick(6)&&atTick(12),'Cloud coverage appears on ten-minute ticks even when rain is absent');
-      assert(atTick(12).height>atTick(6).height&&atTick(12).alpha>atTick(6).alpha);
+      const atTick=n=>graph.cloudBands.find(band=>band.left<=xOf(n+.5)&&band.right>xOf(n+.5));
+      assert(Math.abs(atTick(0).left-xOf(0))<1e-6&&atTick(0).startHeight===0,
+        'Known clear sky begins with a zero-depth tip at the 16:00 reading');
+      assert(atTick(1)&&atTick(6)&&atTick(12),'Cloud coverage is represented between hourly readings without rain');
+      assert(atTick(12).startHeight>atTick(6).startHeight&&atTick(12).startAlpha>atTick(6).startAlpha);
+      assert.equal(atTick(6).endHeight,atTick(12).startHeight,'Adjacent cloud intervals meet at the same thickness');
       assert(!atTick(18)&&graph.bars.length===0,'Missing coverage does not add a cloud mark');
       assert(graph.cloudBands.every(band=>band.right<=xOf(18)+1e-6));
       assert(graph.cloudBands.every(band=>[band.left,band.right].every(x=>{
@@ -1047,8 +1106,8 @@ async function main() {
     assert(capsules.every(op=>!op.weekEdgeFade),'Weekday titles do not receive the side fade');
     assert.deepEqual(capsules.filter(op=>op.filled).map(op=>op.title),['QUI 17']);
     const firstBand=model.image.ops.findIndex(op=>op.type==='weekendBand');
-    assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image'],
-      'Only the shared background is painted before the weekly content');
+    assert.deepEqual(model.image.ops.slice(0,firstBand).map(op=>op.type),['fillRect','image','mediumPanelBase'],
+      'The black panel base is drawn over the shared widget background');
     for(const graph of [weekly,timeline]){
       const sun=graph.daylight[0];
       assert(sun.solarTop>sun.top,'The solar strip is inset from the frame');
@@ -1112,7 +1171,8 @@ async function main() {
     const concurrent=event('same-time-2','Outro simultâneo',at(17,14),at(17,15),'#72A6E3');
     const showcase=await run(at(17,15,6),forecast,[...crowdedItems,...extraReminders,late,later,concurrent]);
     if(width===364){
-      const windyForecast=forecast.map((hour,i)=>({...hour,windSpeed:i%24===17?null:8+i%16,
+      const windyForecast=forecast.map((hour,i)=>({...hour,
+        ...(hour.rainStartTimestamp===+at(18,12)?{symbol:'thunderstorm'}:{}),windSpeed:i%24===17?null:8+i%16,
         windGust:i%24===18?null:35+i%22,windDirection:90}));
       const windy=await run(at(17,15,6),windyForecast,[...crowdedItems,...extraReminders,late,later]);
       const upperWind=weather(flatten(windy.image),true).wind;
@@ -1207,6 +1267,7 @@ async function main() {
     assert(!timelineLabels(flatten(noWeather.image)));
     assert(!flatten(noWeather.image).some(op=>op.type==='mediumCurrentTemperature'));
     const bitmap=paint(model.image);
+    assertAmoledPanels(model,bitmap);
     assert(!model.image.outerClip,'The 4×2 backdrop has no artificial rounded outer clip');
     for(const [x,y] of [[0,0],[bitmap.width-1,0],[0,bitmap.height-1],[bitmap.width-1,bitmap.height-1]])
       assert.equal(bitmap.getContext('2d').getImageData(x,y,1,1).data[3],255,'The background fills each canvas corner');
@@ -1310,7 +1371,8 @@ async function main() {
     assert.equal(fallbackBitmap.getContext('2d').getImageData(x,y,1,1).data[3],255,'Fallback backdrop fills each corner');
 
   for(const [width,height] of [[634.5,305.5],[715.5,342],[744,348],[980,400]]){
-    const ipadForecast=forecast.map((hour,index)=>({...hour,windSpeed:8+index%16,
+    const ipadForecast=forecast.map((hour,index)=>({...hour,
+      ...(hour.rainStartTimestamp===+at(18,12)?{symbol:'thunderstorm'}:{}),windSpeed:8+index%16,
       windGust:index%24===18?null:16+index%18,windDirection:90*(Math.floor(index/6)%4)}));
     const large=await render(host,options(at(17,15,6),crowdedItems,{
       displaySize:atSize(width,height,'systemExtraLarge'),hourlyWeather:{hours:ipadForecast,daily},
@@ -1327,6 +1389,7 @@ async function main() {
     assert(ops.some(op=>op.type==='titleGlass'&&op.lightRim));
     const ipadLens=ops.find(op=>op.type==='titleGlass'&&op.lightRim);
     assertProportionalWeather(weekly,timeline);
+    assertCloudContour(weekly,timeline);
     assertFocusedPeak(weekly,ipadLens);
     for(const graph of [weekly,timeline]){
       const points=graph.wind.runs.flat();
@@ -1361,6 +1424,7 @@ async function main() {
     assert(large.touchSplit.charts.every(rect=>rect.y+rect.height<=large.hourLegend.y));
     assert(bottom<=large.height);
     const bitmap=paint(large.image);
+    assertAmoledPanels(large,bitmap);
     assert(!large.image.outerClip,'The iPad backdrop has no artificial rounded outer clip');
     const lastX=Math.floor(large.image.size.width)-1,lastY=Math.floor(large.image.size.height)-1;
     for(const [x,y] of [[0,0],[lastX,0],[0,lastY],[lastX,lastY]])

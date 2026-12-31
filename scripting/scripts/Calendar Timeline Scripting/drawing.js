@@ -134,6 +134,17 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='weekdayShade')replayWeekdayShade(ctx,r,op.transition,op.opaque);
     else if(op.type==='weekdayDividers')replayWeekdayDividers(ctx,op);
     else if(op.type==='weekdayCapsule')replayWeekdayCapsule(ctx,op);
+    else if(op.type==='mediumPanelBase'){
+      ctx.save();
+      if(op.clip){
+        ctx.beginPath();
+        for(const [method,...args] of op.clip)ctx[method](...args);
+        ctx.clip();
+      }
+      ctx.fillStyle='#000000';
+      ctx.fillRect(r.x,r.y,r.width,r.height);
+      ctx.restore();
+    }
     else if(op.type==='weekendBand'){
       ctx.save();ctx.beginPath();
       for(const [method,...args] of op.path)ctx[method](...args);
@@ -798,7 +809,7 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   const bend=focused?lensRefraction:null;
   replayMediumRainProbability(ctx,op,tint,bend);
   if(weekly)replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
-  replayMediumPrecipitationSymbols(ctx,op.weatherMarks,weekly,tint,bend);
+  replayMediumPrecipitationSymbols(ctx,op.weatherMarks,tint,bend);
   if(op.uvBars?.length){
     // The same vertical level represents the same UV index in every line.
     const bottom=op.uvBars[0].bottom;
@@ -865,37 +876,73 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
 function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
   const groups=[];
   for(const band of bands){
-    const x0=band.left;
-    const x1=band.right;
-    if(x1<=x0)continue;
-    const part={left:x0,right:x1,base:band.y+10,depth:Math.max(1,band.height*.6),alpha:band.alpha};
+    if(band.right<=band.left)continue;
+    const first={x:band.left,depth:(band.startHeight??band.height)*.6,alpha:band.startAlpha??band.alpha};
+    const last={x:band.right,depth:(band.endHeight??band.height)*.6,alpha:band.endAlpha??band.alpha};
+    const base=band.y+10;
     const current=groups.at(-1);
-    if(current&&Math.abs(current.at(-1).right-x0)<1.5&&current.at(-1).base===part.base&&
-      Math.abs(current[0].alpha-part.alpha)<.12)current.push(part);
-    else groups.push([part]);
+    const previous=current?.points.at(-1);
+    if(previous&&Math.abs(previous.x-first.x)<1e-6&&current.base===base&&previous.depth>0&&first.depth>0){
+      current.points.push(last);
+      current.openEnd=band.openEnd;
+    }else{
+      groups.push({base,points:[first,last],openStart:band.openStart,openEnd:band.openEnd});
+    }
   }
   ctx.save();
   ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.2;
   const map=(x,y)=>bend?bend(x,y):{x,y};
   const move=(x,y)=>{const p=map(x,y);ctx.moveTo(p.x,p.y);};
-  const line=(x,y)=>{const p=map(x,y);ctx.lineTo(p.x,p.y);};
   const bezier=(x1,y1,x2,y2,x3,y3)=>{const a=map(x1,y1),b=map(x2,y2),c=map(x3,y3);ctx.bezierCurveTo(a.x,a.y,b.x,b.y,c.x,c.y);};
-  for(const group of groups){
-    const first=group[0],last=group.at(-1);
-    ctx.beginPath();move(first.left,first.base);
-    for(const part of group){
-      const mid=(part.left+part.right)/2;
-      bezier(part.left,part.base-part.depth,mid,part.base-part.depth,part.right,part.base-part.depth);
+  for(const {base,points,openStart,openEnd} of groups){
+    const first=points[0],last=points.at(-1);
+    if(!openStart&&first.depth>0){
+      const inset=Math.min(18,(points[1].x-first.x)*.3);
+      points.splice(1,0,{...first,x:first.x+inset});
+      first.depth=0;
     }
-    line(last.right,last.base);
-    for(const part of group.slice().reverse()){
-      const mid=(part.left+part.right)/2;
-      bezier(part.right,part.base+part.depth,mid,part.base+part.depth,part.left,part.base+part.depth);
+    if(!openEnd&&last.depth>0){
+      const inset=Math.min(18,(last.x-points.at(-2).x)*.3);
+      points.splice(-1,0,{...last,x:last.x-inset});
+      last.depth=0;
     }
-    ctx.closePath();
-    const alpha=group.reduce((sum,part)=>sum+part.alpha,0)/group.length;
-    ctx.fillStyle=tint('rgba(215,228,241,'+Math.min(.57,.14+alpha*.63)+')');ctx.fill();
-    ctx.strokeStyle=tint('rgba(243,249,255,'+Math.min(.96,.42+alpha*.81)+')');
+    const rates=points.slice(1).map((point,i)=>(point.depth-points[i].depth)/(point.x-points[i].x));
+    // A bounded slope keeps the contour smooth without inventing a thicker
+    // cloud between two readings or flattening each interval into a step.
+    const slopes=points.map((_,i)=>{
+      const before=rates[i-1],after=rates[i];
+      return before*after>0?2*before*after/(before+after):0;
+    });
+    const trace=(sign,begin,end)=>{
+      const step=Math.sign(end-begin);
+      for(let i=begin;i!==end;i+=step){
+        const a=points[i],b=points[i+step],dx=(b.x-a.x)/3;
+        bezier(a.x+dx,base+sign*(a.depth+dx*slopes[i]),
+          b.x-dx,base+sign*(b.depth-dx*slopes[i+step]),b.x,base+sign*b.depth);
+      }
+    };
+    const path=fill=>{
+      ctx.beginPath();
+      move(first.x,base-first.depth);
+      trace(-1,0,points.length-1);
+      const turn=map(last.x,base+last.depth);
+      if(fill||!openEnd)ctx.lineTo(turn.x,turn.y);
+      else ctx.moveTo(turn.x,turn.y);
+      trace(1,points.length-1,0);
+      if(fill||!openStart&&!openEnd)ctx.closePath();
+    };
+    const tone=(rgb,max,baseAlpha,gain)=>{
+      const color=alpha=>tint('rgba('+rgb+','+Math.min(max,baseAlpha+alpha*gain)+')');
+      if(points.every(point=>point.alpha===first.alpha))return color(first.alpha);
+      const gradient=ctx.createLinearGradient(first.x,0,last.x,0);
+      for(const point of points)gradient.addColorStop((point.x-first.x)/(last.x-first.x),color(point.alpha));
+      return gradient;
+    };
+    path(true);
+    ctx.fillStyle=tone('215,228,241',.57,.14,.63);
+    ctx.fill();
+    if(openStart||openEnd)path(false);
+    ctx.strokeStyle=tone('243,249,255',.96,.42,.81);
     ctx.stroke();
   }
   ctx.restore();
@@ -922,11 +969,10 @@ function replayMediumRainProbability(ctx, op, tint, bend) {
     ctx.strokeStyle=tint('rgba(145,181,245,0.62)');ctx.lineWidth=op.weekly?1:1.35;ctx.stroke();
   }
 }
-function replayMediumPrecipitationSymbols(ctx, marks, weekly, tint, bend) {
-  const scale=weekly?.69:1.06;
+function replayMediumPrecipitationSymbols(ctx, marks, tint, bend) {
   for(const mark of marks??[]){
     const anchor=bend?bend(mark.x,mark.y):mark;
-    ctx.save();ctx.translate(anchor.x,anchor.y);ctx.scale(scale,scale);
+    ctx.save();ctx.translate(anchor.x,anchor.y);ctx.scale(mark.scale,mark.scale);
     if(mark.rain){
       const x=mark.storm?-4:0;
       ctx.beginPath();ctx.moveTo(x,0);
@@ -1118,22 +1164,15 @@ function replayTitleGlass(ctx,{type,path,rect:{x,y,width,height},backdrop,chroma
   trace();ctx.clip();
 
   if(lightRim){
-    const glow=ctx.createLinearGradient?.(0,y,0,y+height);
     const rim=ctx.createLinearGradient?.(0,y,0,y+height);
-    if(glow?.addColorStop&&rim?.addColorStop){
-      glow.addColorStop(0,'rgba(250,252,255,0.16)');
-      glow.addColorStop(.26,'rgba(220,230,244,0.042)');
-      glow.addColorStop(1,'rgba(220,230,244,0.028)');
+    if(rim?.addColorStop){
       rim.addColorStop(0,upperLens?'rgba(255,255,255,0.96)':'rgba(255,255,255,0.89)');
       rim.addColorStop(.27,upperLens?'rgba(255,255,255,0.58)':'rgba(255,255,255,0.44)');
       rim.addColorStop(1,upperLens?'rgba(255,255,255,0.48)':'rgba(255,255,255,0.34)');
-      ctx.fillStyle=glow;
       ctx.strokeStyle=rim;
     }else{
-      ctx.fillStyle='rgba(220,230,244,0.042)';
       ctx.strokeStyle='rgba(255,255,255,0.43)';
     }
-    if(!frameBand)ctx.fillRect(x,y,width,height);
     ctx.lineWidth=upperLens?3.1:2.8;
     ctx.stroke();
     if(upperLens){
