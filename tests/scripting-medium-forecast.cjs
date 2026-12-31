@@ -240,7 +240,7 @@ async function main() {
     const bridge=new Proxy(ctx,{
       set(o,k,v){
         if(k==='globalAlpha'&&unreadableAlpha)assert(Number.isFinite(v),'Canvas opacity must stay finite');
-        if(noSolarGlow&&k==='shadowBlur'&&v===7)v=0;
+        if(noSolarGlow&&k==='shadowBlur')v=0;
         o[k]=k==='font'&&typeof v!=='string'
           ? (typeof v==='number'?v+'px sans-serif':'bold '+v.size+'px sans-serif') : v;
         return true;
@@ -450,7 +450,7 @@ async function main() {
       const bottom=(ctx,band)=>alpha(ctx,band,Math.round(band.bottom)-1);
       const sunnyTop=top(solarInk,upper.bands[4]), cloudyTop=top(solarInk,upper.bands[5]);
       const withoutGlow=paintLabels([upper],false,1,false,false,true).ctx;
-      const glowY=Math.ceil(upper.bands[4].solarTop)+6;
+      const glowY=Math.ceil(upper.bands[4].solarTop)+8;
       assert(alpha(solarInk,upper.bands[4],glowY)>alpha(withoutGlow,upper.bands[4],glowY),
         'The solar bar casts a visible glow around the strip');
       const sunnyBar=alpha(solarInk,upper.bands[4],Math.ceil(upper.bands[4].solarTop)+1);

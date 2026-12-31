@@ -600,10 +600,21 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip,bend=null){
     const bar=ctx.createLinearGradient?.(dawn,0,dusk,0);
     if(bar?.addColorStop){
       for(const {position,strength} of solar)
-        bar.addColorStop(position,tint('rgba(255,209,54,'+Math.min(1,strength*1.13)+')'));
-      ctx.save();ctx.fillStyle=bar;
-      ctx.shadowColor='rgba(255,189,48,0.84)';ctx.shadowBlur=7;
-      fillBand(left,right,solarTop,solarTop+3);
+        bar.addColorStop(position,tint('rgba(255,210,24,'+Math.min(1,strength*1.13)+')'));
+      const solarBottom=solarTop+3;
+      ctx.save();
+      ctx.fillStyle=bar;
+      // Share the same hourly gradient so both the core and its halo dim
+      // together when sunlight weakens.
+      ctx.globalAlpha=opacity*.46;
+      ctx.shadowColor='rgba(255,190,40,0.94)';
+      ctx.shadowBlur=11;
+      fillBand(left,right,solarTop-2,solarBottom+2);
+      ctx.shadowBlur=0;
+      ctx.globalAlpha=opacity*.28;
+      fillBand(left,right,solarTop-1,solarBottom+1);
+      ctx.globalAlpha=opacity;
+      fillBand(left,right,solarTop,solarBottom);
       ctx.restore();
     }
   }
