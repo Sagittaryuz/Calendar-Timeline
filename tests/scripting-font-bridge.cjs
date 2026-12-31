@@ -14,7 +14,8 @@ const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
   assert.equal(titles.length,7);assert(hours.length>=11);
   for(const item of [...titles,...hours]){
    assert.equal(item.font.name,'SFProText-Medium','Weekday and hour use the same system font');
-   assert.equal(item.font.size,27,'Weekday and hour use the same font size');
+   assert.equal(item.font.size,item.type==='weekdayCapsule'?30:27,
+    'Weekdays use the approved larger type and the hour ruler keeps its size');
   }
   const hour=hours[0];calls.length=0;d.replay(ctx,[hour],1092,510,1092,510,()=>null);
   const measured=calls.filter(call=>call.type==='measure'&&call.text===hour.text);
@@ -31,5 +32,5 @@ const {fixture,compile,flatten,raw}=require('./scripting-rolling.cjs');
  c.GlobalFonts.registerFromPath(path.join(__dirname,'fixtures/fonts','BarlowCondensed-Black.ttf'),'BodyHeavy');
  const density=name=>{const cv=c.createCanvas(400,70),x=cv.getContext('2d');x.font='29px '+name;x.textBaseline='top';x.fillStyle='white';x.fillText('DOM 28 EVENTO',10,5);const pixels=x.getImageData(0,0,400,70).data;let ink=0;for(let i=3;i<pixels.length;i+=4)ink+=pixels[i]/255;return ink/x.measureText('DOM 28 EVENTO').width};
  const rasterDensity={headerDemi:density('Semi'),headerHeavy:density('Heavy'),bodyRegular:density('BodyRegular'),bodyHeavy:density('BodyHeavy')};assert(rasterDensity.headerHeavy>rasterDensity.headerDemi*1.1);assert(rasterDensity.bodyHeavy>rasterDensity.bodyRegular*1.2);
- console.log(JSON.stringify({bridgeFaces:faces,headers,rasterDensity,sameFaceForMeasureAndDraw:true,hourDraws:1,size:27,nativeIOS:'not executed; Canvas contract tested, UIKit/SwiftUI raster remains unverified'}));
+ console.log(JSON.stringify({bridgeFaces:faces,headers,rasterDensity,sameFaceForMeasureAndDraw:true,hourDraws:1,weekdaySize:30,hourSize:27,nativeIOS:'not executed; Canvas contract tested, UIKit/SwiftUI raster remains unverified'}));
 })().catch(e=>{console.error(e);process.exitCode=1});

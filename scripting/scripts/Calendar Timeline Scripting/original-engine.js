@@ -205,6 +205,8 @@ const LEGACY_CONTENT_BOTTOM_EDGE = 497;
 const ASSETS_VERTICAL_INSET_PT = 8;
 const MEDIUM_WEEK_CAPSULE_OUTLINE = 1.65;
 const MEDIUM_WEEK_CAPSULE_HEIGHT = 34;
+const MEDIUM_WEEK_CAPSULE_WIDTH_FRACTION = .964;
+const MEDIUM_WEEK_CAPSULE_FONT_SIZE = 30;
 const MEDIUM_WEEK_THERMAL_TOP = 40;
 const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_WEEK_HEIGHT_REDUCTION = 3;
@@ -4984,6 +4986,8 @@ function drawDatePanel(ctx, holidayDates, backdrop) {
 function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holidayDates) {
   const week = weekHeaderStyle();
   const step = (week.weekFrameRight - week.weekFrameLeft) / count;
+  const captionWidth=step*MEDIUM_WEEK_CAPSULE_WIDTH_FRACTION;
+  const captionOffset=(step-captionWidth)/2;
   const {capsuleTop,graphTop,bottom} = mediumWeekVerticalBounds(firstCard);
   const todayStart = startOfDay(now);
   const days = Array.from({length:count+1},(_,index)=>+addDays(firstDay,index));
@@ -5028,12 +5032,12 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
     const fields = weekHeaderFields(date);
     const left = xAt(time);
     const today = +date === +todayStart;
-    const font = Font.mediumSystemFont(27);
+    const font = Font.mediumSystemFont(MEDIUM_WEEK_CAPSULE_FONT_SIZE);
     const weekday = date.getDay();
     const weekdayColor = holidayDates.has(dateKey(date)) ? HOLIDAY_COLOR :
       weekday === 0 ? "#FF6973" : weekday === 6 ? "#71BAFF" : null;
     ctx.op('weekdayCapsule',{
-      rect:new Rect(left+step*.085,capsuleTop,step*.83,MEDIUM_WEEK_CAPSULE_HEIGHT),
+      rect:new Rect(left+captionOffset,capsuleTop,captionWidth,MEDIUM_WEEK_CAPSULE_HEIGHT),
       title:fields.headline,font,weekday,weekdayColor,filled:today,strokeWidth:MEDIUM_WEEK_CAPSULE_OUTLINE,
       fillColor:today&&weekday===6 ? new Color(SATURDAY_CAPSULE_BLUE,0.9) : null,
     });
