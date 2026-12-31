@@ -5217,7 +5217,7 @@ function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
   return {runs, maximum};
 }
 
-function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScale) {
+function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScale, upperLaneBottom=bottom) {
   const samples = orderedWeatherSamples(hourlyWeather?.hours)
     .filter((sample,i,all)=>!i||sample.timestamp!==all[i-1].timestamp);
   const display = mediumTemperaturePoints(samples,from,to);
@@ -5237,7 +5237,9 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const high = sharedScale?.high ?? (values.length ? Math.max(...values) : 0);
   // Both panels allocate the same relative span to temperature and UV.
   const plotHeight=bottom-top;
-  const {solarTop,cloudAxisY,cloudHeight,rainLane,rainGap,symbolScale}=mediumWeatherLanes(top,plotHeight,weekly);
+  // The lower weather plot can reach the frame without moving clouds, moon,
+  // or the precipitation-symbol lane into the event/reminder rows.
+  const {solarTop,cloudAxisY,cloudHeight,rainLane,rainGap,symbolScale}=mediumWeatherLanes(top,upperLaneBottom-top,weekly);
   const curveTop=top+plotHeight*MEDIUM_THERMAL_TOP_FRACTION;
   const curveBottom=top+plotHeight*MEDIUM_THERMAL_BOTTOM_FRACTION;
   const yAt = value => high>low
@@ -5272,7 +5274,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
     : marksForRange(visibleSamples,xAt(from),xAt(to));
-  const rainBase = bottom-plotHeight*.01;
+  const rainBase = weekly ? bottom-plotHeight*.01 : bottom;
   const rainHeight = rainBase-top;
   const rainReference = sharedScale?.rainReference ?? mediumRainReference(hours,scaleFrom,scaleTo);
   const rainProbability = [];
@@ -5573,8 +5575,12 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
   for (let day=startOfDay(windowStart); +day<to; day=addDays(day,1)) days.push(+day);
   days.push(+addDays(new Date(days.at(-1)),1));
   const xAt=time=>CANVAS.plotLeft+timeToX(new Date(time));
+  const plotTop=CANVAS.timelineTop+band.top, agendaBottom=CANVAS.timelineTop+band.bottom;
+  // The weather uses the rounded timeline's outer lower edge; the agenda and
+  // hour ruler still respect their existing independent margins.
+  const weatherBottom=Math.max(agendaBottom,outline ? outline.rect.y+outline.rect.height : agendaBottom);
   const graph=mediumWeatherGraph(days,from,to,xAt,
-    CANVAS.timelineTop+band.top,CANVAS.timelineTop+band.bottom,false,weeklyTemperatureScale);
+    plotTop,weatherBottom,false,weeklyTemperatureScale,agendaBottom);
   const obstacles=mediumWeatherObstacles(foreground,items);
   const daylight=outline ? graph.daylight.map(sun=>({...sun,bottom:outline.rect.y+outline.rect.height})) : graph.daylight;
   ctx.op('mediumDaylight',{rect:graph.rect,bands:daylight,clip:outline?.path,obstacles});

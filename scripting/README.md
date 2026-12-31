@@ -1,3 +1,7 @@
+## Scripting 0.3.346 - clima até a borda inferior
+
+A área meteorológica inferior passa a utilizar a borda arredondada da timeline, sem a margem interna reservada à agenda. A chuva e o UV chegam à borda; a curva térmica e o vento passam a usar a altura expandida. As nuvens, a lua, os símbolos de chuva, os compromissos, os lembretes, os bolos, as margens e a régua de horas preservam as posições. A moldura arredondada continua recortando todas as camadas, evitando invadir a legenda.
+
 ## Scripting 0.3.345 - quadros semanais mais nítidos
 
 Reduz em 25% o raio de desfoque dos gráficos semanais fora da lente (1,2 → 0,9 na escala do canvas). Não altera a opacidade, a geometria, o destaque do dia atual, os dados, os nomes, os ícones ou a timeline inferior. Os aniversários da 0.3.344 permanecem iguais.

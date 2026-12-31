@@ -8,6 +8,8 @@ process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
 const previousRender = compile(require('node:child_process').execFileSync('git',
   ['show','dbaaf62:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+const weatherBottomBefore=compile(require('node:child_process').execFileSync('git',[
+  'show','4f72842:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 const centerX = op => op.rect.x + op.rect.width / 2;
 const lens = model => flatten(model.image).find(op=>op.type==='titleGlass');
 const midnightAt = model => model.hourLegend.x+model.temporal.midnightX;
@@ -65,8 +67,10 @@ function assertTimelineOutline(model, timeline) {
   const labelTop=Math.min(...ops.filter(op=>op.type==='hourRulerNumber').map(op=>op.rect.y));
   assert(labelTop>tickBottom,'Hour numbers stay clear of the lowered ticks');
   const bottom=outline.rect.y+outline.rect.height;
-  assert(outline.rect.y>=outline.frameBand.top&&bottom>timeline.rect.y+timeline.rect.height&&bottom<rulerTop,
-    'The closed outline starts at the weekly seam and ends above the hour ticks');
+  assert(outline.rect.y>=outline.frameBand.top&&Math.abs(bottom-timeline.rect.y-timeline.rect.height)<1e-7&&bottom<rulerTop,
+    'Weather reaches the rounded lower border while the frame remains above the hour ticks');
+  assert.equal(timeline.rainBase,bottom,'Rain reaches the lower border of the weather plot');
+  assert(timeline.uvBars.every(bar=>bar.bottom===bottom),'UV also extends to the same lower boundary');
   const cornerWidth=frame=>frame.path[0][1]-frame.rect.x;
   assert(Math.abs(cornerWidth(outline)-cornerWidth(lens(model)))<1e-7,
     'The two frames have the same curvature with an unclipped weekly lens');
@@ -393,6 +397,21 @@ async function main() {
       hourlyWeather:{hours:forecast,daily},holidayDates:new Set(),
     }));
     const beforeOps=flatten(previous.image),afterOps=flatten(model.image);
+    const beforeBottom=await weatherBottomBefore(host,options(at(17,15,6),crowdedItems,{
+      displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},
+      hourlyWeather:{hours:forecast,daily},holidayDates:new Set(),
+    }));
+    const beforeBottomOps=flatten(beforeBottom.image);
+    const oldWeather=weather(beforeBottomOps,false),newWeather=weather(afterOps,false);
+    const unchanged=ops=>ops.filter(op=>op.ink||op.type==='translucentChart'||op.type==='weekdayCapsule'||
+      op.type==='titleGlass'||op.type==='timelineGlass'||op.type==='hourRulerNumber'||(op.type==='mediumWeather'&&op.weekly));
+    assert.deepEqual(unchanged(beforeBottomOps),unchanged(afterOps),'Agenda, birthdays, week lens, ring, and hour labels keep all geometry and styling');
+    assert.equal(oldWeather.cloudAxisY,newWeather.cloudAxisY,'Cloud and moon levels are unchanged');
+    assert.deepEqual(oldWeather.cloudBands,newWeather.cloudBands,'Cloud widths and profiles stay fixed');
+    assert.deepEqual(oldWeather.weatherMarks,newWeather.weatherMarks,'Upper precipitation symbols remain clear of the agenda');
+    assert(newWeather.rainBase>oldWeather.rainBase,'Rain baseline moves down to the lower border');
+    assert.equal(newWeather.rect.y,oldWeather.rect.y,'Only the weather lower extent changes');
+    assert.deepEqual(beforeBottom.touchSplit,model.touchSplit,'All touch regions remain unchanged');
     const weekBefore=weather(beforeOps,true),weekAfter=weather(afterOps,true);
     const lowerBefore=beforeOps.find(op=>op.type==='timelineGlass');
     const lowerAfter=afterOps.find(op=>op.type==='timelineGlass');
@@ -1341,6 +1360,23 @@ async function main() {
       native.getContext('2d').drawImage(bitmap,0,0,width,height);
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),native.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),bitmap.toBuffer('image/png'));
+       if(width===364){
+         const oldWeatherImage=paint(beforeBottom.image),beforePixels=oldWeatherImage.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
+         const afterPixels=bitmap.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
+         const outline=ops.find(op=>op.type==='timelineGlass').rect;
+         let changeCount=0;
+         for(let i=0;i<beforePixels.length;i+=4){
+           if(beforePixels[i]===afterPixels[i]&&beforePixels[i+1]===afterPixels[i+1]&&beforePixels[i+2]===afterPixels[i+2]&&beforePixels[i+3]===afterPixels[i+3])continue;
+           const y=Math.floor(i/4/bitmap.width);
+           assert(y>=outline.y-2&&y<=outline.y+outline.height+2,'Weather never leaks onto the week or hour ruler');changeCount++;
+         }
+         assert(changeCount>100,'The extended weather has a visible difference');
+         const comparison=canvas.createCanvas(bitmap.width,bitmap.height*2+88),c=comparison.getContext('2d');
+         c.fillStyle='#171717';c.fillRect(0,0,comparison.width,comparison.height);c.font='bold 24px sans-serif';c.fillStyle='#FFFFFF';
+         c.fillText('Antes · 0.3.345',20,30);c.drawImage(oldWeatherImage,0,44);
+         c.fillText('Depois · 0.3.346 · clima até a borda',20,bitmap.height+74);c.drawImage(bitmap,0,bitmap.height+88);
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-comparativo-clima-borda-0346.png'),comparison.toBuffer('image/png'));
+       }
        if(width===364){
          const beforeBlur=paint({...model.image,ops:model.image.ops.map(op=>op.weekBlurRadius?{...op,weekBlurRadius:1.2}:op)});
          const previous=beforeBlur.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
