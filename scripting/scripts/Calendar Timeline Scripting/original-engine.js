@@ -13354,11 +13354,13 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
   }
 }
 
-function birthdayChartTitle(item) {
+function birthdayChartNames(item) {
   const names = (item.birthdayItems ?? [item]).map(birthday =>
     cleanTitle(birthday?.title, "").replace(/^\s*🎂\s*/u, "").trim()).filter(Boolean);
-  return names.join("  •  ") || "Aniversário";
+  return names.length?names:["Aniversário"];
 }
+
+function birthdayChartTitle(item) { return birthdayChartNames(item).join("  •  "); }
 
 // Birthdays use the same unfilled marker + title treatment as reminders. A
 // birthday group still occupies its original row and stops at civil midnight.
@@ -13374,17 +13376,17 @@ function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles 
     Number.isFinite(badgeLeft)?badgeLeft-pad:bounds.right);
   const fontSize=reminderTitleFontSize(), gap=scaleVertical(6);
   if(limit-left<=fontSize*.72+2)return;
-  const name=birthdayChartTitle(item);
-  const title=visibleTimelineChartTitle(mediumForecastLayout?name:name.toLocaleUpperCase("pt-BR"));
+  const names=birthdayChartNames(item).map(name=>visibleTimelineChartTitle(mediumForecastLayout?name:name.toLocaleUpperCase("pt-BR")));
+  const title=names.join("  •  ");
   const barRight=Math.min(limit,Math.max(...segments.map(segment=>segment.x+segment.width)));
   const rect=new Rect(left,y+scaleVertical(2),Math.max(1,barRight-left),height-scaleVertical(4));
-  const ink={color:"#FFFFFF",markerColor:"#EAA9E0",markerGap:gap,birthdayLabel:true,
+  const ink={color:"#FFFFFF",markerColor:"#EAA9E0",markerGap:gap,birthdayLabel:true,birthdayNames:names,
     overflowRight:true,overflowLimitX:limit,
     ...(mediumForecastLayout?{characterLimit:30,titleShadow:true}:{}),
     collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
   ctx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
   const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),
-    left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
+    left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad+Math.max(0,names.length-1)*fontSize*.55);
   if(hitRight>left)recordTimelineChartRect(new Rect(left,y,hitRight-left,height),
     mediumForecastLayout?Math.max(0,(height-fontSize)/2):0);
 }

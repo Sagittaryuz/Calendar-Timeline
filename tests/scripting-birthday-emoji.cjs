@@ -9,6 +9,7 @@ const render=compile(raw);
  assert.equal(titles.length,1);assert.equal(titles[0].text,'Ana  •  Bruno');
  assert(titles[0].rect.width>0&&titles[0].rect.height>0,'The title fits in the agenda row');
  assert(titles[0].ink.markerColor==='#EAA9E0'&&titles[0].ink.color==='#FFFFFF');
+ assert.deepEqual(titles[0].ink.birthdayNames,['Ana','Bruno'],'Individual names drive one vector cake each');
  const weekly=flatten(model.image).find(op=>op.type==='mediumWeather'&&op.weekly);
  assert.equal(weekly.agenda.birthdays[0].count,2);
  assert.equal(weekly.agenda.birthdays[0].shape,'cake');

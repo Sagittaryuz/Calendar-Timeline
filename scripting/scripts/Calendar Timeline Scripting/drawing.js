@@ -1613,6 +1613,29 @@ function replayOverflowChartTitle(ctx,op,canvasWidth){
     const diameter=Math.min(rect.height,extent>0?extent:size*.73);
     const start=rect.x+pad;
     if(start+diameter>=boundary){ctx.restore();return;}
+    if(ink.birthdayLabel && Array.isArray(ink.birthdayNames)){
+      // Give each visible birthday name its own cake. The original plain row,
+      // font, marker footprint, spacing and midnight/collision clipping remain.
+      const gap=ink.markerGap??4,iconSize=Math.min(rect.height,diameter*1.2);
+      let cursor=start,remaining=Number.isFinite(ink.characterLimit)?ink.characterLimit:Infinity;
+      ctx.beginPath();ctx.rect(rect.x,rect.y,Math.max(0,rightLimit-rect.x),rect.height);ctx.clip();
+      for(const name of ink.birthdayNames){
+        const parts=timelineTitleParts(name),room=rightLimit-(cursor+diameter+gap)-1;
+        if(remaining<=1||room<=0)break;
+        const shortened=parts.length>remaining;
+        const candidate=shortened?parts.slice(0,remaining-1).join("").trimEnd()+"\u2026":name;
+        const shown=fitTimelineLabel(ctx,candidate,room,collision);
+        if(!shown||shown==="\u2026")break; // Never paint an orphan cake.
+        const actual=ctx.measureText(shown),offset=Number(actual.actualBoundingBoxLeft);
+        const textStart=cursor+diameter+gap;
+        replayBirthdayCake(ctx,{point:{x:cursor+diameter/2,y:op.point.y},size:iconSize});
+        drawTitle(shown,textStart+(Number.isFinite(offset)?offset:0),y,ink.color);
+        if(shortened||shown!==candidate)break;
+        remaining-=parts.length+5;
+        cursor=textStart+Math.max(actual.width,Number(actual.actualBoundingBoxLeft)+Number(actual.actualBoundingBoxRight)||0)+size*.55;
+      }
+      ctx.restore();return;
+    }
     ctx.globalAlpha=1;ctx.fillStyle=ink.markerColor;
     ctx.beginPath();ctx.ellipse(ink.markerCenterX??start+diameter/2,op.point.y,diameter/2,diameter/2,0,0,Math.PI*2);
     ctx.fill();

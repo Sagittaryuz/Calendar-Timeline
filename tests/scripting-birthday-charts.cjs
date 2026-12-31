@@ -40,24 +40,27 @@ const event=(i,d,h)=>({kind:'event',identifier:'e'+i,title:'E '+i,color:'#334455
  const titles=ops.filter(o=>o.ink?.birthdayLabel).sort((a,b)=>a.rect.x-b.rect.x);
  assert.equal(titles.length,2);
  assert(titles.every(o=>o.type==='text'&&o.ink.markerColor==='#EAA9E0'&&o.ink.color==='#FFFFFF'&&o.ink.overflowRight),
-   'Birthdays use the plain reminder marker and white title');
+   'Birthdays preserve the plain reminder-style white title');
  assert.deepEqual(titles.map(o=>o.text),['ANA (29)  •  BETO (37)','CARLA (42)']);
  assert(titles[0].ink.overflowLimitX<=titles[1].rect.x,'Adjacent birthday text stops at civil midnight');
  // Actual canvas replay must paint text and a marker, but leave the rest of
  // the row transparent. This is the same renderer used by reminders.
  const {createCanvas}=require('@napi-rs/canvas');
- const canvas=createCanvas(620,100),native=canvas.getContext('2d'),draws=[],ellipses=[];
+ const canvas=createCanvas(620,100),native=canvas.getContext('2d'),draws=[],cakeBodies=[],cakeCenters=[];
  const raster=new Proxy(native,{
   get(t,k){if(k==='fillText')return(label,...args)=>{draws.push([label,t.fillStyle]);t.fillText(label,...args);};
-   if(k==='ellipse')return(...args)=>{ellipses.push(args);t.ellipse(...args);};
+   if(k==='fillRect')return(...args)=>{if(String(t.fillStyle).toUpperCase()==='#DD5B87')cakeBodies.push(args);t.fillRect(...args);};
+   if(k==='translate')return(...args)=>{cakeCenters.push(args);t.translate(...args);};
    const v=t[k];return typeof v==='function'?v.bind(t):v;},
   set(t,k,v){t[k]=k==='font'&&typeof v==='number'?v+'px Segoe UI':k==='font'&&typeof v==='object'?v.size+'px Segoe UI':v;return true;},
  });
  const sample={...titles[0],rect:new d.Rect(20,15,550,50),point:new d.Point(20,40),
    ink:{...titles[0].ink,overflowLimitX:580,collisionLimitX:undefined}};
  d.replay(raster,[sample],620,100,620,100,()=>null);
- assert(draws.some(row=>row[0].includes('ANA')),'Actual name ink is visible');
- assert.equal(ellipses.length,1,'Plain marker is painted once');
+ assert.deepEqual(draws.map(row=>row[0]),['ANA (29)','BETO (37)'],'Both names receive separate visible ink');
+ assert.equal(cakeBodies.length,2,'One actual cake body per visible birthday name');
+ assert.equal(cakeCenters.length,2,'Each cake is rendered once');
+ assert(cakeCenters[0][0]<cakeCenters[1][0],'Cakes are positioned before their respective names');
  assert.equal(native.getImageData(540,40,1,1).data[3],0,'Unoccupied part of birthday row has no fill');
  const dense=[...Array.from({length:5},(_,i)=>event(i,5,13+i)),...names];
  const full=await engine(host,options(at(5,12),dense));

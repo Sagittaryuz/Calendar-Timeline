@@ -1,3 +1,7 @@
+## Scripting 0.3.344 - bolo ao lado de cada aniversariante
+
+Preserva a timeline sem charts, os nomes brancos e o bolo com contador nos quadros superiores. Na lista inferior, o marcador rosa passa a ser um pequeno bolo vetorial à esquerda de cada nome visível, inclusive quando dois ou mais aniversariantes dividem a mesma linha. Os lembretes comuns não mudam.
+
 ## Scripting 0.3.343 - aniversários sem charts
 
 Na timeline, aniversários usam o mesmo marcador e tipografia dos lembretes, com nomes brancos e marcador rosa, sem fundo, moldura ou faixa de chart. Os aniversários do dia continuam agrupados na linha reservada e respeitam a meia-noite, a contagem de excedentes e os demais compromissos. Na agenda semanal, um bolo vetorial com vela substitui o círculo rosa; a quantidade real de aniversariantes fica dentro do bolo. O ícone não depende da fonte de emoji.

@@ -1338,6 +1338,18 @@ async function main() {
       native.getContext('2d').drawImage(bitmap,0,0,width,height);
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),native.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),bitmap.toBuffer('image/png'));
+       if(width===364){
+         const multiple=await render(host,options(at(17,8),[
+           event('birthday-ana','Ana (29)',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
+           event('birthday-bruno','Bruno (31)',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
+           event('birthday-alice','Alice (30)',at(18),at(19),'#CF9BE2',{isBirthday:true,isAllDay:true}),
+           event('reminder-compare','Conferir documentos',at(17,13),at(18),'#89C971',{kind:'reminder'}),
+           event('event-compare','Reunião',at(17,10),at(17,11),'#5DB392')],{
+             displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},
+             hourlyWeather:{hours:forecast,daily},holidayDates:new Set(),
+           }));
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-aniversariantes-4x2-3x.png'),paint(multiple.image).toBuffer('image/png'));
+       }
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-19h49-agenda-cheia-3x.png'),paint(evening.image).toBuffer('image/png'));
       if(width===364){
         const blue='#007AFF',orange='#FF9500';
