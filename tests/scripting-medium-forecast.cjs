@@ -8,8 +8,13 @@ process.env.TZ = 'America/Sao_Paulo';
 const render = compile(raw);
 const previousRender = compile(require('node:child_process').execFileSync('git',
   ['show','dbaaf62:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+// Isolate the earlier weather-bottom regression from the intentionally new
+// agenda redistribution; the remaining tests exercise the production renderer.
+const weatherBottomAfter=compile(raw.replace('if(mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)','if(false&&mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)'));
 const weatherBottomBefore=compile(require('node:child_process').execFileSync('git',[
   'show','4f72842:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+const carryoverBefore=compile(require('node:child_process').execFileSync('git',[
+  'show','dae3d45:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 const centerX = op => op.rect.x + op.rect.width / 2;
 const lens = model => flatten(model.image).find(op=>op.type==='titleGlass');
 const midnightAt = model => model.hourLegend.x+model.temporal.midnightX;
@@ -401,17 +406,21 @@ async function main() {
       displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},
       hourlyWeather:{hours:forecast,daily},holidayDates:new Set(),
     }));
-    const beforeBottomOps=flatten(beforeBottom.image);
-    const oldWeather=weather(beforeBottomOps,false),newWeather=weather(afterOps,false);
+    const isolatedWeatherAfter=await weatherBottomAfter(host,options(at(17,15,6),crowdedItems,{
+      displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},
+      hourlyWeather:{hours:forecast,daily},holidayDates:new Set(),
+    }));
+    const beforeBottomOps=flatten(beforeBottom.image),weatherAfterOps=flatten(isolatedWeatherAfter.image);
+    const oldWeather=weather(beforeBottomOps,false),newWeather=weather(weatherAfterOps,false);
     const unchanged=ops=>ops.filter(op=>op.ink||op.type==='translucentChart'||op.type==='weekdayCapsule'||
       op.type==='titleGlass'||op.type==='timelineGlass'||op.type==='hourRulerNumber'||(op.type==='mediumWeather'&&op.weekly));
-    assert.deepEqual(unchanged(beforeBottomOps),unchanged(afterOps),'Agenda, birthdays, week lens, ring, and hour labels keep all geometry and styling');
+    assert.deepEqual(unchanged(beforeBottomOps),unchanged(weatherAfterOps),'Agenda, birthdays, week lens, ring, and hour labels keep all geometry and styling');
     assert.equal(oldWeather.cloudAxisY,newWeather.cloudAxisY,'Cloud and moon levels are unchanged');
     assert.deepEqual(oldWeather.cloudBands,newWeather.cloudBands,'Cloud widths and profiles stay fixed');
     assert.deepEqual(oldWeather.weatherMarks,newWeather.weatherMarks,'Upper precipitation symbols remain clear of the agenda');
     assert(newWeather.rainBase>oldWeather.rainBase,'Rain baseline moves down to the lower border');
     assert.equal(newWeather.rect.y,oldWeather.rect.y,'Only the weather lower extent changes');
-    assert.deepEqual(beforeBottom.touchSplit,model.touchSplit,'All touch regions remain unchanged');
+    assert.deepEqual(beforeBottom.touchSplit,isolatedWeatherAfter.touchSplit,'All touch regions remain unchanged');
     const weekBefore=weather(beforeOps,true),weekAfter=weather(afterOps,true);
     const lowerBefore=beforeOps.find(op=>op.type==='timelineGlass');
     const lowerAfter=afterOps.find(op=>op.type==='timelineGlass');
@@ -1361,8 +1370,24 @@ async function main() {
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),native.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),bitmap.toBuffer('image/png'));
        if(width===364){
+         const todayNames=['Conferir calhas','Revisar orçamento','Pagar boletos','Conferir o andamento das obras','Medir serviços','Verificar documentos','Comprar materiais','Revisar relatório'];
+         const tomorrowNames=['Ligar para fornecedor','Agendar reunião','Conferir entrega'];
+         const entries=[...todayNames.map((title,i)=>event('carryover-preview-'+i,title,at(17),at(18),i%2?'#F59E0B':'#89C971',{kind:'reminder',sourceIsAllDay:true,calendarTitle:i%2?'Financeiro':'Academia'})),
+           ...tomorrowNames.map((title,i)=>event('next-preview-'+i,title,at(18),at(19),'#72A6E3',{kind:'reminder',sourceIsAllDay:true}))];
+         const previewOptions=()=>options(at(17,22),entries,{displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:forecast,daily},holidayDates:new Set()});
+         const [old,newModel]=await Promise.all([carryoverBefore(host,previewOptions()),render(host,previewOptions())]);
+         const oldImage=paint(old.image),newImage=paint(newModel.image);
+         const comparison=canvas.createCanvas(newImage.width,newImage.height*2+88),c=comparison.getContext('2d');
+         c.fillStyle='#171717';c.fillRect(0,0,comparison.width,comparison.height);c.font='bold 24px sans-serif';c.fillStyle='#FFFFFF';
+         c.fillText('Antes · 22h · 0.3.346',20,30);c.drawImage(oldImage,0,44);
+         c.fillText('Depois · 22h · 0.3.347',20,newImage.height+74);c.drawImage(newImage,0,newImage.height+88);
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-comparativo-lembretes-0347.png'),comparison.toBuffer('image/png'));
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-lembretes-0347.png'),newImage.toBuffer('image/png'));
+       }
+       if(width===364){
          const oldWeatherImage=paint(beforeBottom.image),beforePixels=oldWeatherImage.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
-         const afterPixels=bitmap.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
+         const weatherAfterImage=paint(isolatedWeatherAfter.image);
+         const afterPixels=weatherAfterImage.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
          const outline=ops.find(op=>op.type==='timelineGlass').rect;
          let changeCount=0;
          for(let i=0;i<beforePixels.length;i+=4){
@@ -1374,7 +1399,7 @@ async function main() {
          const comparison=canvas.createCanvas(bitmap.width,bitmap.height*2+88),c=comparison.getContext('2d');
          c.fillStyle='#171717';c.fillRect(0,0,comparison.width,comparison.height);c.font='bold 24px sans-serif';c.fillStyle='#FFFFFF';
          c.fillText('Antes · 0.3.345',20,30);c.drawImage(oldWeatherImage,0,44);
-         c.fillText('Depois · 0.3.346 · clima até a borda',20,bitmap.height+74);c.drawImage(bitmap,0,bitmap.height+88);
+         c.fillText('Depois · 0.3.346 · clima até a borda',20,bitmap.height+74);c.drawImage(weatherAfterImage,0,bitmap.height+88);
          fs.writeFileSync(path.join(out,'Calendar-Timeline-comparativo-clima-borda-0346.png'),comparison.toBuffer('image/png'));
        }
        if(width===364){

@@ -1,3 +1,9 @@
+## Scripting 0.3.347 - distribuição visual dos lembretes de hoje
+
+Quando a janela móvel deixa menos de metade do espaço para hoje, lembretes pendentes de hoje que ficariam comprimidos podem ocupar áreas livres do próximo dia. A marca “Hoje ·” mantém sua origem explícita. É apenas um rearranjo visual: nenhum horário, vencimento, categoria, cor ou registro do Apple Lembretes é alterado. Compromissos, aniversários e lembretes reais de amanhã são posicionados primeiro e nunca desalojados. Sem espaço suficiente, conserva-se a contagem por categoria, inclusive um contador “HOJE +N” em espaço livre quando o trecho de hoje é estreito. Os totais semanais permanecem registrados mesmo quando absolutamente nenhuma área comporta outro rótulo.
+
+Validação de 35 cenas em três tamanhos de iPhone e quatro de iPad, com confronto da tinta real das legendas no Canvas e preservação dos nomes/horários de amanhã. Cenas de amanhã lotado verificadas; validação física pendente.
+
 ## Scripting 0.3.346 - clima até a borda inferior
 
 A área meteorológica inferior passa a utilizar a borda arredondada da timeline, sem a margem interna reservada à agenda. A chuva e o UV chegam à borda; a curva térmica e o vento passam a usar a altura expandida. As nuvens, a lua, os símbolos de chuva, os compromissos, os lembretes, os bolos, as margens e a régua de horas preservam as posições. A moldura arredondada continua recortando todas as camadas, evitando invadir a legenda.

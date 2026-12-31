@@ -3421,7 +3421,7 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     item.carryoverClipRight = timeToX(dayStart) - timelineDayBoundaryGap();
   };
   const hidden = [];
-  const overflowMarkers = [];
+  const dayLayouts = [];
   const orderedDayGroups = [...byDay.entries()]
     .sort(([firstDay], [secondDay]) =>
       firstDay.localeCompare(secondDay)
@@ -3669,35 +3669,161 @@ function chooseItems(items, _referenceDate, limit, rowCounts = null) {
     holidayItems.forEach((item) => placeItem(item, lowerRows));
     bottomItems.forEach((item) => placeItem(item, lowerRows));
     if (!mediumForecastLayout) birthdays.forEach(item => placeItem(item, [dayLimit - 1]));
-    const dayHiddenItems = hidden.filter(item => displayDayKey(item) === dayKey);
-    if (!dayHiddenItems.length) continue;
-    const categories = timelineOverflowCategories(dayHiddenItems);
-    if (!categories.length) continue;
-    const marker = {
-      kind: "overflow",
-      categories,
-      start: new Date(Math.max(+windowStart, +dayStart)),
-      end: dayEnd,
-      isOverflow: true,
-      overflowDayStart: dayStart,
-      overflowDayEnd: dayEnd,
-      layoutRows: dayLimit,
-      color: SETTINGS.overflowColor,
-    };
-    overflowMarkers.push({marker, dayKey});
+    dayLayouts.push({dayKey,dayStart,dayEnd,dayLimit});
   }
 
-  const badges = overflowMarkers.flatMap(({marker, dayKey}) => {
-    const dayCharts = placed.filter(item => displayDayKey(item) === dayKey);
-    const overlay = timelineOverflowOverlay(marker, dayCharts);
-    const birthday = mediumForecastLayout && dayCharts.find(isBirthdayGroup);
-    if (birthday) {
-      const sameRow = overlay.filter(badge => badge.gridRow === birthday.gridRow);
-      if (sameRow.length) birthday.overflowBadgeLeft = Math.min(...sameRow.map(badge => badge.badgeRect.x));
+  const markerForDay=({dayKey,dayStart,dayEnd,dayLimit})=>{
+    const categories=timelineOverflowCategories(hidden.filter(item=>displayDayKey(item)===dayKey));
+    return categories.length?{kind:"overflow",categories,start:new Date(Math.max(+windowStart,+dayStart)),end:dayEnd,
+      isOverflow:true,overflowDayStart:dayStart,overflowDayEnd:dayEnd,layoutRows:dayLimit,color:SETTINGS.overflowColor}:null;
+  };
+  const badgeForDay=day=>{
+    const marker=markerForDay(day);if(!marker)return [];
+    const charts=placed.filter(item=>displayDayKey(item)===day.dayKey);
+    const overlay=timelineOverflowOverlay(marker,charts);
+    const birthday=mediumForecastLayout&&charts.find(isBirthdayGroup);
+    if(birthday){const sameRow=overlay.filter(badge=>badge.gridRow===birthday.gridRow);
+      if(sameRow.length)birthday.overflowBadgeLeft=Math.min(...sameRow.map(badge=>badge.badgeRect.x));}
+    return overlay.map(badge=>({...marker,...badge}));
+  };
+  const todayKey=dateKey(windowStart),todayLayout=dayLayouts.find(day=>day.dayKey===todayKey);
+  const tomorrowLayout=dayLayouts.find(day=>day.dayKey===dateKey(addDays(startOfDay(windowStart),1)));
+  // Tomorrow's genuine agenda and its overflow are laid out first. Only then
+  // lend vacant horizontal slots to today's compressed, already due reminders.
+  const otherBadges=dayLayouts.filter(day=>day.dayKey!==todayKey).flatMap(badgeForDay);
+  let carryover;
+  if(mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)
+    carryover=redistributeTodayReminderLabels(placed,hidden,todayLayout,tomorrowLayout,otherBadges,displayDayKey);
+  let todayBadges=todayLayout?badgeForDay(todayLayout):[];
+  if(carryover&&markerForDay(todayLayout)&&(!todayBadges.length||todayBadges.some(badge=>badge.fontSize<16))){
+    // Very late in the day even the old overflow chip can be squeezed away.
+    // A clearly labelled HOJE chip may borrow spare room, never a future item.
+    let fallback=carryover.overflow(markerForDay(todayLayout));
+    if(!fallback.length){
+      const restore=carryover.releaseLast();
+      if(restore){fallback=carryover.overflow(markerForDay(todayLayout));if(!fallback.length)restore();}
     }
-    return overlay.map(badge => ({...marker, ...badge}));
-  });
-  return [...placed, ...badges];
+    if(fallback.length)todayBadges=fallback;
+  }
+  return [...placed,...todayBadges,...otherBadges];
+}
+
+// Width is a conservative estimate in the same font as the actual renderer.
+// Preserve source dates, identifiers, colors and categories. A visual slot is
+// neither a new reminder occurrence nor a synthetic scheduled time.
+function reminderDisplayInk(item,carryover=false){
+  return (carryover?"Hoje · ":"")+reminderPriorityPrefix(item)+String(item.title??"");
+}
+function reminderVisualWidth(item,carryover=false,short=false){
+  const size=reminderTitleFontSize();
+  const name=short?Array.from(String(item.title??"")).slice(0,7).join(""):String(item.title??"");
+  const title=Array.from((carryover?"Hoje · ":"")+reminderPriorityPrefix(item)+name).slice(0,30).join("");
+  return size+scaleVertical(14)+estimatedTextWidth(title,size)*1.17+scaleVertical(10);
+}
+
+function redistributeTodayReminderLabels(placed,hidden,today,tomorrow,futureBadges,displayDayKey){
+  const midnight=timeToX(tomorrow.dayStart),dayGap=timelineDayBoundaryGap();
+  const todayRight=midnight-dayGap;
+  // Begin redistributing when the moving lens leaves less than half of the
+  // 24-hour viewport on today. The ordinary morning arrangement is unchanged.
+  if(now<dateAtHour(today.dayStart,12)||todayRight>timelineWidth()/2||midnight<0)return null;
+  const futureLeft=Math.max(0,midnight+dayGap),futureRight=Math.min(timelineWidth(),timeToX(tomorrow.dayEnd)-dayGap);
+  if(futureRight<=futureLeft)return null;
+  const pending=item=>item.kind==="reminder"&&item.isCompleted!==true&&displayDayKey(item)===today.dayKey&&
+    (item.isOverdue||item.sourceIsAllDay||item.start<=now);
+  const occupied=Array.from({length:tomorrow.dayLimit},()=>[]),moved=[];
+  const gap=scaleVertical(12);
+  const reserve=(row,left,right,source)=>{if(row>=0&&row<occupied.length&&right>left)occupied[row].push({left,right,source});};
+  const rawLeft=item=>{
+    const bar=timelineBarVerticalRect(item),bounds=timelineVisibleContentBounds(bar.top,bar.height,4);
+    return Math.max(bounds.left,Math.min(...timelineItemBarSegmentsForDisplay(item).map(segment=>segment.x)))+scaleVertical(8);
+  };
+  const originalPending=placed.filter(pending);
+  for(const item of originalPending)item.visualReminderLimit=todayRight;
+  for(const item of placed){
+    const row=item.gridRow,bar=timelineBarVerticalRect(item);if(!bar)continue;
+    const segments=timelineItemBarSegmentsForDisplay(item);if(!segments.length)continue;
+    if(item.kind==="reminder"){
+      const left=rawLeft(item);
+      const right=Math.min(timelineWidth(),Number.isFinite(item.visualReminderLimit)?item.visualReminderLimit:Infinity,left+reminderVisualWidth(item));
+      // Timed reminders retain their original hour-aligned marker.
+      const anchor=item.sourceIsAllDay||item.isOverdue?left:timelineLegendCenterX(item.start)-reminderTitleFontSize()/2;
+      reserve(row,Math.min(left,anchor),right,item);
+    }else{
+      for(const part of segments)reserve(row,part.x,part.x+part.width,item);
+      const foot=timelineItemVisualFootprint(item);
+      reserve(row,foot.left,foot.titleRight,item);
+    }
+  }
+  for(const badge of futureBadges)reserve(badge.gridRow,badge.badgeRect.x,badge.badgeRect.x+badge.badgeRect.width,badge);
+  const slots=()=>{
+    const result=[];
+    for(let row=0;row<occupied.length;row++){
+      const bar=timelineBarVerticalRect({gridRow:row,layoutRows:tomorrow.dayLimit,kind:"reminder",start:tomorrow.dayStart,end:tomorrow.dayEnd});
+      const bounds=timelineVisibleContentBounds(bar.top,bar.height,4);
+      const lo=Math.max(futureLeft,bounds.left),hi=Math.min(futureRight,bounds.right);
+      let cursor=lo;
+      for(const taken of [...occupied[row]].sort((a,b)=>a.left-b.left)){
+        if(taken.right+gap<=lo||taken.left-gap>=hi)continue;
+        const limit=Math.min(hi,taken.left-gap);
+        if(limit>cursor)result.push({row,left:cursor,right:limit,bar});
+        cursor=Math.max(cursor,taken.right+gap);
+      }
+      if(hi>cursor)result.push({row,left:cursor,right:hi,bar});
+    }
+    return result;
+  };
+  const priority=(a,b)=>Number(isFinancialReminder(b))-Number(isFinancialReminder(a))||itemImportance(b)-itemImportance(a)||+a.start-+b.start;
+  const compressed=originalPending.filter(item=>todayRight-rawLeft(item)<reminderVisualWidth(item)).sort(priority);
+  const waiting=hidden.filter(pending).sort(priority);
+  for(const source of [...compressed,...waiting]){
+    const index=placed.indexOf(source),wasVisible=index>=0;
+    const originalRoom=wasVisible?Math.max(0,todayRight-rawLeft(source)):0;
+    const need=reminderVisualWidth(source,true),min=reminderVisualWidth(source,true,true);
+    const rowUse=row=>moved.filter(entry=>entry.item.gridRow===row).length;
+    const available=slots().filter(slot=>slot.right-slot.left>=min&&(!wasVisible||slot.right-slot.left>originalRoom+scaleVertical(16)))
+      .sort((a,b)=>Number(b.right-b.left>=need)-Number(a.right-a.left>=need)||rowUse(a.row)-rowUse(b.row)||a.left-b.left||a.row-b.row);
+    const slot=available[0];
+    if(!slot){
+      // Keep a readable original in place; otherwise it becomes a counted
+      // overflow rather than vanishing beyond the rounded frame.
+      if(wasVisible&&originalRoom<reminderTitleFontSize()*2+scaleVertical(8)){
+        placed.splice(index,1);hidden.push(source);
+      }
+      continue;
+    }
+    const right=Math.min(slot.right,slot.left+need);
+    const item={...source,gridRow:slot.row,layoutRows:tomorrow.dayLimit,visualReminderLimit:right,
+      visualReminderCarryover:{left:slot.left,right}};
+    if(wasVisible)placed[index]=item;else{hidden.splice(hidden.indexOf(source),1);placed.push(item);}
+    reserve(slot.row,slot.left,right,item);moved.push({source,item,wasVisible});
+  }
+  return {overflow(marker){
+    if(!marker)return [];
+    const categories=marker.categories.map(badge=>({...badge,title:"HOJE "+badge.title}));
+    const chipFont=scaleFontSize(25),labelWidth=Math.max(...categories.map(badge=>estimatedTextWidth(badge.title,chipFont)*1.08));
+    for(const slot of slots().sort((a,b)=>b.right-b.left-(a.right-a.left))){
+      const layout=mediumOverflowBadgeLayout(categories,slot.right,slot.right-slot.left,slot.bar.top,slot.bar.height,
+        chipFont,labelWidth,timelineOverflowBadgeGap(),timelineOverflowBadgePadding(),slot.row);
+      if(layout.length&&layout.every(badge=>badge.fontSize>=16))return layout.map(badge=>({...marker,...badge,visualReminderOverflow:true}));
+    }
+    return [];
+  },releaseLast(){
+    // If all free slots were consumed and a counter still needs space, trade
+    // the last borrowed reminder for the counter, never a genuine future item.
+    const entry=moved.pop();if(!entry)return null;
+    const index=placed.indexOf(entry.item);if(index>=0)placed.splice(index,1);
+    hidden.push(entry.source);
+    occupied[entry.item.gridRow]=occupied[entry.item.gridRow].filter(part=>part.source!==entry.item);
+    return ()=>{
+      // A multi-category badge can require more room than one label supplied.
+      // If it still cannot fit, restore the useful label rather than losing it.
+      const hiddenIndex=hidden.lastIndexOf(entry.source);if(hiddenIndex>=0)hidden.splice(hiddenIndex,1);
+      placed.splice(index>=0?index:placed.length,0,entry.item);
+      const {left,right}=entry.item.visualReminderCarryover;
+      reserve(entry.item.gridRow,left,right,entry.item);moved.push(entry);
+    };
+  }};
 }
 
 function isCompactMode() {
@@ -3764,6 +3890,7 @@ function itemsOverlap(first, second) {
 }
 
 function timelineItemBarSegmentsForDisplay(item) {
+  if(item.visualReminderCarryover){const {left,right}=item.visualReminderCarryover;return [{x:left,width:right-left}];}
   const originalX = timeToX(timelineItemCollisionStart(item));
   const x = item.kind === "reminder"
     ? Math.max(0, originalX)
@@ -13149,7 +13276,8 @@ function timelineTitleObstacles(items) {
       const x=Math.max(bounds.left,Math.min(...segments.map(b=>b.x)))+scaleVertical(8);
       const badge=Number(item.overflowBadgeLeft);
       const right=Math.min(bounds.right,Number.isFinite(badge)?badge-scaleVertical(8):bounds.right,
-        Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
+        Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right,
+        Number.isFinite(item.visualReminderLimit)?item.visualReminderLimit:bounds.right);
       return right-x>reminderTitleFontSize()*.72+2?[{item,x,y,height}]:[];
     }
     return segments.flatMap(b=>{
@@ -13224,24 +13352,26 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
   const barSegments = timelineItemBarSegmentsForDisplay(item);
   if(item.kind==="reminder"){
     const name = mediumForecastLayout ? item.title : item.title.toLocaleUpperCase("pt-BR");
-    const title=visibleTimelineChartTitle(reminderPriorityPrefix(item)+name);
+    const title=visibleTimelineChartTitle(item.visualReminderCarryover?reminderDisplayInk(item,true):reminderPriorityPrefix(item)+name);
     if(!title)return;
     const bounds=timelineVisibleContentBounds(barY,barHeight,4),pad=scaleVertical(8);
     const left=Math.max(bounds.left,Math.min(...barSegments.map(b=>b.x)))+pad;
     const badgeLeft=Number(item.overflowBadgeLeft);
     const limit=Math.min(bounds.right,
       Number.isFinite(badgeLeft)?badgeLeft-pad:bounds.right,
-      !mediumForecastLayout && Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right);
+      !mediumForecastLayout && Number.isFinite(item.carryoverClipRight)?item.carryoverClipRight:bounds.right,
+      Number.isFinite(item.visualReminderLimit)?item.visualReminderLimit:bounds.right);
     const fontSize=reminderTitleFontSize();
     const gap=scaleVertical(6);
     if(limit-left<=fontSize*.72+2)return;
     const barRight=Math.min(limit,Math.max(...barSegments.map(b=>b.x+b.width)));
     const rect=new Rect(left,barY+scaleVertical(2),Math.max(1,barRight-left),barHeight-scaleVertical(4));
     const scheduledX = timelineLegendCenterX(item.start);
-    const anchorMarker = hourGuides && !item.sourceIsAllDay && !item.isAllDay && !item.isOverdue &&
+    const anchorMarker = hourGuides && !item.visualReminderCarryover && !item.sourceIsAllDay && !item.isAllDay && !item.isOverdue &&
       scheduledX - fontSize / 2 >= bounds.left && scheduledX + fontSize / 2 < limit;
     const ink={color:"#FFFFFF",markerColor:timelineChartSourceColor(item.color),markerGap:gap,
       ...(anchorMarker ? {markerCenterX:scheduledX} : {}),
+      ...(item.visualReminderCarryover?{visualCarryover:true}:{}),
       overflowRight:true,overflowLimitX:limit,
       ...(mediumForecastLayout ? {characterLimit:30,titleShadow:true} : {}),
       collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
