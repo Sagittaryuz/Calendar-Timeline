@@ -155,7 +155,7 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,originalColor,op.clip);
     else if(op.type==='mediumMoon')replayMediumMoon(ctx,op);
     else if(op.type==='mediumWeather')replayMediumWeather(ctx,op);
-    else if(op.type==='mediumTimelineClouds'||op.type==='mediumTimelineRain'){
+    else if(op.type==='mediumTimelineClouds'||op.type==='mediumTimelineRain'||op.type==='mediumTimelineWind'){
       ctx.save();
       ctx.beginPath();
       if(op.clip){
@@ -163,7 +163,8 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       }else ctx.rect(r.x,r.y,r.width,r.height);
       ctx.clip();
       if(op.type==='mediumTimelineClouds')replayMediumCloudBands(ctx,op.bands);
-      else replayMediumRainBars(ctx,op.bars);
+      else if(op.type==='mediumTimelineRain')replayMediumRainBars(ctx,op.bars);
+      else replayWindForeground(ctx,op);
       ctx.restore();
     }
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
@@ -705,11 +706,7 @@ function weeklyLabelLayout(op, focused, bend) {
   };
 }
 
-function replayWind(ctx, wind, weekly, bend, obstacles) {
-  const windColor = '#F43D36';
-  const covered = (x, y) => obstacles.some(rect =>
-    x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
-    y >= rect.y - 4 && y <= rect.y + rect.height + 4);
+function replayWindGusts(ctx, wind, weekly, bend) {
   const place = (method, x, y) => {
     const point = bend ? bend(x, y) : {x, y};
     ctx[method](point.x, point.y);
@@ -742,6 +739,25 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
       start = end;
     }
   }
+  ctx.restore();
+}
+
+function replayWindForeground(ctx, op, bend) {
+  const {wind,weekly} = op;
+  const labelBounds = op.lineMarks.map(mark => {
+    const point = bend ? bend(mark.x, mark.y) : mark;
+    return {x:point.x - 25, y:point.y - 27, width:50, height:23};
+  });
+  const obstacles = [...(op.obstacles ?? []), ...labelBounds];
+  const windColor = '#F43D36';
+  const covered = (x, y) => obstacles.some(rect =>
+    x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
+    y >= rect.y - 4 && y <= rect.y + rect.height + 4);
+  const place = (method, x, y) => {
+    const point = bend ? bend(x, y) : {x, y};
+    ctx[method](point.x, point.y);
+  };
+  ctx.save();
   ctx.strokeStyle = windColor;
   ctx.lineWidth = weekly ? 2.8 : 4.1;
   ctx.lineCap = 'round';
@@ -821,35 +837,9 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   replayMediumRainProbability(ctx,op,tint,bend);
   if(weekly)replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
   replayMediumPrecipitationSymbols(ctx,op.weatherMarks,tint,bend);
-  if(op.uvBars?.length){
-    // The same vertical level represents the same UV index in every line.
-    const bottom=op.uvBars[0].bottom;
-    const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
-    const maximum=Math.max(11,op.temperatureScale.uvScaleMaximum??11);
-    // Fine, continuous strokes: teal/green at the base, then yellow,
-    // orange, red and violet as the forecast UV index increases.
-    for(const [uv,color] of [[0,'#008B79'],[1,'#44C578'],[3,'#DDD64F'],[6,'#F7A447'],[8,'#E95278'],[11,'#C44CE6']])
-      gradient.addColorStop(uv/maximum,tint(color));
-    if(maximum>11)gradient.addColorStop(1,tint('#C44CE6'));
-    ctx.strokeStyle=gradient;ctx.lineWidth=1.0;ctx.lineCap='butt';ctx.beginPath();
-    for(const bar of op.uvBars){
-      if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
-      const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
-      for(let i=0;i<=count;i++){
-        const y=bar.bottom+(bar.y-bar.bottom)*i/count,p=bend(bar.x,y);
-        if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-      }
-    }
-    ctx.stroke();
-  }
-  if (op.wind?.runs.length) {
-    const labelBounds = lineMarks.map(mark => {
-      const point = bend ? bend(mark.x, mark.y) : mark;
-      return {x:point.x - 25, y:point.y - 27, width:50, height:23};
-    });
-    replayWind(ctx, op.wind, weekly, bend, [...(op.obstacles ?? []), ...labelBounds]);
-  }
+  if(op.wind?.runs.length)replayWindGusts(ctx,op.wind,weekly,bend);
   if(curve.length>1){
+    ctx.save();
     const adaptive=!weekly&&op.obstacles&&ctx.createLinearGradient;
     const gradient=adaptive?timelineStroke(ctx,op):ctx.createLinearGradient?.(0,rect.y,0,rect.y+rect.height);
     if(!adaptive&&gradient?.addColorStop){
@@ -871,16 +861,43 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
       ctx.shadowColor='rgba(160,206,255,0.38)';ctx.shadowBlur=5;
     }
     ctx.stroke();
+    ctx.restore();
   }
-  if(weekly)replayMediumRainBars(ctx,bars,tint,bend);
+  if(op.uvBars?.length){
+    // The same vertical level represents the same UV index in every line.
+    const bottom=op.uvBars[0].bottom;
+    const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
+    const maximum=Math.max(11,op.temperatureScale.uvScaleMaximum??11);
+    // Fine, continuous strokes: teal/green at the base, then yellow,
+    // orange, red and violet as the forecast UV index increases.
+    for(const [uv,color] of [[0,'#008B79'],[1,'#44C578'],[3,'#DDD64F'],[6,'#F7A447'],[8,'#E95278'],[11,'#C44CE6']])
+      gradient.addColorStop(uv/maximum,tint(color));
+    if(maximum>11)gradient.addColorStop(1,tint('#C44CE6'));
+    ctx.strokeStyle=gradient;ctx.lineWidth=1.0;ctx.lineCap='butt';ctx.beginPath();
+    for(const bar of op.uvBars){
+      if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
+      const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
+      for(let i=0;i<=count;i++){
+        const y=bar.bottom+(bar.y-bar.bottom)*i/count,p=bend(bar.x,y);
+        if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+      }
+    }
+    ctx.stroke();
+  }
+  if(weekly){
+    replayMediumRainBars(ctx,bars,tint,bend);
+    if(op.wind?.runs.length)replayWindForeground(ctx,op,bend);
+  }
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
     const layout=weeklyLabelLayout(op,focused,lensRefraction);
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',temperatureLabelSize));
     const marks=layout?lineMarks.filter(mark=>layout.includes(mark,ctx.measureText(mark.value).width+14)):lineMarks;
     const anchors=bend?marks.map(mark=>({...mark,...bend(mark.x,mark.y)})):marks;
+    const cloudBottom=Math.max(-Infinity,...(op.cloudBands??[]).map(band=>band.y+10+band.height*.6+1.1));
+    const labelTop=Math.max(cloudBottom,op.temperatureScale.top-7-(temperatureLabelSize+1));
     replayMediumTemperatureLabels(ctx,anchors,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,
-      rect,op.temperatureScale.top-7-(temperatureLabelSize+1),layout?.horizontal);
+      rect,labelTop,layout?.horizontal);
   }
   ctx.restore();
 }

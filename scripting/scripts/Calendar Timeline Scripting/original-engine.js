@@ -5059,7 +5059,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
       op.weekMask=frame?.path??[];
       op.lensRect=frame?.rect;
       op.lensGraphRect=graph.rect;
-      op.weekBlurRadius=1.5;
+      op.weekBlurRadius=1.2;
     }
   }
   return graph.temperatureScale;
@@ -5073,6 +5073,8 @@ function mediumCloudBands(hours, from, to, xAt, top, maxHeight) {
     if(time!==null)coverageByTime.set(time,coverage===null?null:Math.max(0,Math.min(100,coverage)));
   }
   const samples=[...coverageByTime].sort(([a],[b])=>a-b);
+  // Low coverage pinches the contour while dense clouds retain their full depth.
+  const depth=density=>maxHeight*density**1.5;
   const bands=[];
   for(const [index,[time,coverage]] of samples.entries()){
     if(coverage===null)continue;
@@ -5089,8 +5091,8 @@ function mediumCloudBands(hours, from, to, xAt, top, maxHeight) {
     const [previousTime,previousCoverage]=samples[index-1]??[];
     bands.push({
       left:xAt(left),right:xAt(right),y:top,
-      startHeight:maxHeight*startDensity,endHeight:maxHeight*endDensity,
-      height:maxHeight*Math.max(startDensity,endDensity),
+      startHeight:depth(startDensity),endHeight:depth(endDensity),
+      height:depth(Math.max(startDensity,endDensity)),
       startAlpha:.14+.56*startDensity,endAlpha:.14+.56*endDensity,
       openStart:left===from&&(left>time||previousCoverage!=null&&time-previousTime<=WEATHER_HOUR_MS),
       openEnd:right===to&&(right<end||nextCoverage>0&&nextTime===end),
@@ -5179,8 +5181,8 @@ function mediumRainReference(hours,from,to) {
 function mediumWeatherLanes(top,height,weekly) {
   return {
     solarTop:top+height*(weekly?.04:.06),
-    cloudAxisY:top+height*(weekly?.122:.13),
-    cloudHeight:scaleVertical(weekly?5:7),
+    cloudAxisY:top+height*(weekly?.138:.128),
+    cloudHeight:scaleVertical(weekly?8.5:14),
     rainLane:top+height*(weekly?.158:.162),
     rainGap:weekly?2:3,
     symbolScale:weekly?.86:1.28,
@@ -5583,6 +5585,9 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
   ctx.op('mediumWeather',{...graph,weekly:false,obstacles});
   if (graph.bars.length) {
     ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars,clip:outline?.path});
+  }
+  if(graph.wind.runs.length){
+    ctx.op('mediumTimelineWind',{rect:graph.rect,wind:graph.wind,lineMarks:graph.lineMarks,obstacles,clip:outline?.path});
   }
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();

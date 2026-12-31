@@ -74,12 +74,12 @@ async function main(){
     assert(ops.some(op=>op.type==='mediumWeather'&&op.weekly));
     const weekly=ops.find(op=>op.type==='mediumWeather'&&op.weekly);
     const lens=ops.find(op=>op.type==='titleGlass');
-    assert.equal(weekly.weekBlurRadius,1.5,'Both widget families share the lens blur');
+    assert.equal(weekly.weekBlurRadius,1.2,'Both widget families share the lens blur');
     assert.equal(weekly.weekMask,lens.path,'The blur is cut around the moving lens');
     const graphTree=GraphView({image:model.image,width,height});
     const nativeBlur=treeNodes(graphTree).filter(node=>typeof node.props?.blur==='number');
     assert(nativeBlur.length>0,'The native view receives the outside-lens blur');
-    assert(nativeBlur.every(node=>Math.abs(node.props.blur-1.5*height/model.height)<1e-8),
+    assert(nativeBlur.every(node=>Math.abs(node.props.blur-weekly.weekBlurRadius*height/model.height)<1e-8),
       'The blur scales uniformly with the widget height');
     assert(ops.some(op=>op.ink?.markerColor&&op.text===upcoming.title));
     const layout=timelineLayout(model.width,model.height,width,height,extraLarge);

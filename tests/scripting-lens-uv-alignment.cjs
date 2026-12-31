@@ -20,10 +20,10 @@ const {fixture}=require('./scripting-rolling.cjs');
    lineMarks:[{x,y:50,value:'30°',temperature:30,left:0,right:200}],
    temperatureScale:{low:10,high:30,top:10,bottom:95}};
   d.replay(ctx,[op],200,120,200,120,()=>null);
-  // Each clip pass paints UV, thermal halo, and thermal line.
+  // Each clip pass paints the thermal outline and line before UV.
   assert.equal(paths.length,6);
   for(const index of [0,3]){
-   const uv=paths[index],curve=paths[index+1];
+   const uv=paths[index+2],curve=paths[index+1];
    const uvTop=uv.at(-1),curvePoint=curve[0];
    assert(Math.hypot(uvTop[1]-curvePoint[1],uvTop[2]-curvePoint[2])<1e-7,
     'UV endpoint and thermal point share the same lens distortion');

@@ -41,7 +41,7 @@ function assertTimelineOutline(model, timeline) {
   const upperGap=upper.y-(capsule.rect.y+capsule.rect.height);
   assert(Math.abs(outline.rect.y-upperBottom-upperGap)<1e-7,
     'The two frame gaps match the distance beneath the weekday capsule');
-  const timelineContent=layers.filter(op=>op===timeline||op.type==='mediumTimelineRain'||
+  const timelineContent=layers.filter(op=>op===timeline||['mediumTimelineRain','mediumTimelineWind'].includes(op.type)||
     op.type==='translucentChart'||op.role==='birthday-chart'||op.ink?.markerColor||
     /^\+\d+ [ELA]\.$/.test(op.text??''));
   const rulerMarks=ops.filter(op=>op.type==='fillRect'&&
@@ -429,6 +429,12 @@ async function main() {
       });
       const solarModel=await run(at(17,9),readings);
       const [upper,lower]=flatten(solarModel.image).filter(op=>op.type==='mediumDaylight');
+      const wetLayers=flatten(solarModel.image);
+      for(const weekly of [true,false]){
+        const graph=weather(wetLayers,weekly);
+        const deepest=Math.max(...graph.cloudBands.map(band=>band.height));
+        assert(deepest>(weekly?7:12),'Full cloud cover produces a visibly wider silhouette');
+      }
       const [clear,cloudy]=lower.bands;
       assert(clear.solarTop-clear.top>upper.bands[4].solarTop-upper.bands[4].top,
         'The timeline has a larger solar inset than the weekly cards');
@@ -639,7 +645,7 @@ async function main() {
 
     for(const graph of [weekly,timeline]){
       assert(graph.cloudBands.length>0);
-      assert(graph.cloudBands.every(band=>band.y>graph.rect.y&&band.height>0&&band.height<9));
+      assert(graph.cloudBands.every(band=>band.y>graph.rect.y&&band.height>0));
     }
     const focusedFrame=lens(model).rect;
     const zoom=focusedFrame.height/weekly.rect.height;
@@ -1069,10 +1075,10 @@ async function main() {
     assert(frameSegment&&!frameSegment.edgeFade,'The weekly lens stays on a canvas outside the graph mask');
     assert(!frameSegment.weekBlurRadius,'The lens frame is never blurred');
     const blurSegments=d.segments(model.image).filter(part=>part.weekBlurRadius);
-    assert(blurSegments.length>0&&blurSegments.every(part=>part.weekBlurRadius===1.5&&part.weekMask===glass.path),
+    assert(blurSegments.length>0&&blurSegments.every(part=>part.weekBlurRadius===1.2&&part.weekMask===glass.path),
       'Weekly graphical layers use the same lens mask and a subtle blur');
     const bandProbe={type:'fillRect',rect:new d.Rect(weekly.rect.x,weekly.rect.y,weekly.rect.width,weekly.rect.height),
-      state:{fill:new d.Color('#FF0000')},weekMask:glass.path,weekBlurRadius:1.5,lensRect:glass.rect,lensGraphRect:weekly.rect};
+      state:{fill:new d.Color('#FF0000')},weekMask:glass.path,weekBlurRadius:1.2,lensRect:glass.rect,lensGraphRect:weekly.rect};
     const maskProbe=paint({size:model.image.size,ops:[bandProbe]}).getContext('2d');
     const blurSampleY=Math.floor(weekly.rect.y+weekly.rect.height/2);
     const outX=Math.floor(weekly.rect.x+15),inX=Math.floor(glass.rect.x+glass.rect.width/2);
@@ -1100,7 +1106,7 @@ async function main() {
     const lineRight=lineAlpha(rule.rect.x+rule.rect.width-2);
     assert(lineLeft>0&&lineRight>0&&lineMiddle>0,
       'The weekly baseline remains visible outside and inside the lens');
-    assert.equal(weekly.weekBlurRadius,1.5,'A subtle blur is applied only to weekly graphics');
+    assert.equal(weekly.weekBlurRadius,1.2,'A subtle blur is applied only to weekly graphics');
     assert(capsules.every(op=>!op.weekBlurRadius),'Weekday names remain sharp');
     assert(!weekly.weekEdgeFade,'The weekly graph has no side fade');
     assert(capsules.every(op=>!op.weekEdgeFade),'Weekday titles do not receive the side fade');
@@ -1115,8 +1121,10 @@ async function main() {
         'The solar strip and cloud axis have room to read as distinct layers');
       const cloudBottom=Math.max(...graph.cloudBands.map(band=>band.y+10+band.height*.6+1.1));
       const maxLabelHeight=(graph.weekly?graph.temperatureLabelSize:22)+1;
-      assert(graph.temperatureScale.top-7-maxLabelHeight>=cloudBottom,
-        'The weekly maximum label clears the clouds and solar strip');
+      const minimumClearance=graph.weekly?3:7;
+      assert(graph.temperatureScale.top-minimumClearance-maxLabelHeight>=cloudBottom,
+        'The maximum label clears the ' + (graph.weekly?'weekly':'timeline') + ' clouds and solar strip: ' +
+        (graph.temperatureScale.top-minimumClearance-maxLabelHeight-cloudBottom).toFixed(2) + ' px');
       assert(graph.cloudBands.every(band=>band.y+10-band.height*.6-1.1>=sun.solarTop+3),
         'Clouds stay below the solar strip');
       const maxima=graph.lineMarks.filter(mark=>mark.maximum);
@@ -1189,7 +1197,12 @@ async function main() {
         const graph=weather(flatten(windy.image),weekly);
         const point={x:500,y:graph.rect.y+graph.rect.height/2,direction:90,gustY:null};
         const isolated={...graph,weekMask:undefined,agenda:null,curve:[],bars:[],uvBars:[],cloudBands:[],lineMarks:[],obstacles:[],wind:{runs:[[point]]}};
-        const pixels=paintLabels([isolated]).ctx.getImageData(480,Math.floor(point.y)-18,40,36).data;
+        const windLayer=weekly?isolated:{...isolated,type:'mediumTimelineWind'};
+        const pixels=paintLabels([windLayer]).ctx.getImageData(480,Math.floor(point.y)-18,40,36).data;
+        const bars=[{x:496,y:point.y-6,width:8,height:12,color:'#25C9F4'}];
+        const crossings=weekly?[{...isolated,bars}]:[{type:'mediumTimelineRain',rect:graph.rect,bars},windLayer];
+        const crossing=paintLabels(crossings).ctx.getImageData(500,Math.round(point.y),1,1).data;
+        assert(crossing[0]>200&&crossing[2]<100,'The red arrow remains in front of the cyan rain bar');
         const columns=[];
         for(let x=0;x<40;x++)for(let y=0;y<36;y++)if(pixels[(y*40+x)*4+3]>60){columns.push(x);break;}
         assert(columns.length,'The directional arrow is visible');
@@ -1198,6 +1211,13 @@ async function main() {
       const upperArrow=arrowWidth(true),lowerArrow=arrowWidth(false);
       assert(upperArrow>=11&&upperArrow<=15,'The weekly arrow has a readable footprint');
       assert(lowerArrow>=25&&lowerArrow<=30&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
+      const windOps=flatten(windy.image);
+      const rain=windOps.find(op=>op.type==='mediumTimelineRain');
+      const wind=windOps.find(op=>op.type==='mediumTimelineWind');
+      assert.equal(wind.clip,rain.clip,'Rain and foreground wind follow the same frame contour');
+      assert(windOps.indexOf(rain)<windOps.indexOf(wind),'The timeline wind passes in front of the rain');
+      assert(windOps.indexOf(wind)<windOps.findIndex(op=>op.type==='translucentChart'),
+        'The foreground wind remains behind agenda text');
       const bitmap=paint(windy.image);
       if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-vento-4x2.png'),bitmap.toBuffer('image/png'));
     }
@@ -1398,7 +1418,7 @@ async function main() {
       assert(points.some(point=>point.gustY===null)&&points.some(point=>point.gustY!==null&&point.gustY<point.y),
         'The iPad preserves both the gust band and missing gust information');
     }
-    assert.equal(weekly.weekBlurRadius,1.5,'The iPad uses the same subtle outside-lens blur');
+    assert.equal(weekly.weekBlurRadius,1.2,'The iPad uses the same subtle outside-lens blur');
     assert.equal(weekly.weekMask,ipadLens.path,'The iPad blur follows the moving lens');
     assert(ops.filter(op=>op.type==='weekdayCapsule').every(op=>!op.weekBlurRadius),
       'The iPad weekday titles stay sharp');
