@@ -1152,8 +1152,8 @@ function drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink) {
 
 function replayMediumAgenda(ctx,{events,reminders,birthdays,markerSize},tint){
   const bounds=[];
-  const indicators=[...events.map(mark=>({...mark,square:true})),...reminders,...birthdays];
-  for(const {x,y,count,size=markerSize,fontSize=19,color='#B6EE96',completed,square} of indicators){
+  const indicators=[...events.map(mark=>({...mark,square:true})),...reminders,...birthdays.map(mark=>({...mark,shape:"cake"}))];
+  for(const {x,y,count,size=markerSize,fontSize=19,color='#B6EE96',completed,square,shape,cakeHeight} of indicators){
     const hex=new Color(color).hex;
     const rgb=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16))
       .map(channel=>completed?Math.round(channel*.54+7):channel);
@@ -1163,16 +1163,60 @@ function replayMediumAgenda(ctx,{events,reminders,birthdays,markerSize},tint){
     });
     const luminance=.2126*red+.7152*green+.0722*blue;
     const radius=size/2;
-    ctx.fillStyle=tint('rgb('+rgb.join(',')+')');
+    const fill=tint('rgb('+rgb.join(',')+')');
+    const ink=tint(luminance>.179?'#000000':'#FFFFFF');
+    if(shape==='cake'){
+      const height=Math.min(size,Number.isFinite(cakeHeight)?cakeHeight:size);
+      drawMediumBirthdayCount(ctx,{x,y,count,size,height,fontSize},fill,ink,tint);
+      bounds.push({x:x-radius,y:y-height/2,width:size,height});
+      continue;
+    }
+    ctx.fillStyle=fill;
     if(square)ctx.fillRect(x-radius,y-radius,size,size);
     else{ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();}
     ctx.font=canvasFont(new Font('AvenirNext-DemiBold',fontSize));
-    const ink=tint(luminance>.179?'#000000':'#FFFFFF');
     if(completed)drawMediumCompletedReminder(ctx,count,x,y,size,fontSize,ink);
     else centerCanvasInk(ctx,String(count),x,y,ink);
     bounds.push({x:x-radius,y:y-radius,width:size,height:size});
   }
   return bounds;
+}
+
+// Compact birthday-cake silhouette with its actual count in the cake body.
+// The geometry stays in the same fitted marker bounds; no circular backing.
+function drawMediumBirthdayCount(ctx,{x,y,count,size,height,fontSize},fill,ink,tint){
+  if(!(size>0&&height>0))return;
+  const left=x-size*.48,right=x+size*.48,top=y-height*.20,bottom=y+height*.48;
+  const radius=Math.min(size,height)*.11;
+  ctx.save();
+  ctx.fillStyle=tint('#FFD166');
+  // Candle and flame above the body, plus a rounded cake base.
+  ctx.beginPath();
+  ctx.moveTo(x,y-height*.49);
+  ctx.bezierCurveTo(x+size*.15,y-height*.37,x+size*.12,y-height*.29,x,y-height*.31);
+  ctx.bezierCurveTo(x-size*.12,y-height*.29,x-size*.15,y-height*.37,x,y-height*.49);
+  ctx.fill();
+  ctx.fillStyle=tint('#FCE9F3');
+  ctx.beginPath();ctx.moveTo(x-size*.045,y-height*.29);ctx.lineTo(x+size*.045,y-height*.29);
+  ctx.lineTo(x+size*.045,top);ctx.lineTo(x-size*.045,top);ctx.closePath();ctx.fill();
+  ctx.fillStyle=fill;
+  ctx.beginPath();ctx.moveTo(left,top+radius);ctx.bezierCurveTo(left,top,left+radius,top,left+radius,top);
+  ctx.lineTo(right-radius,top);ctx.bezierCurveTo(right,top,right,top,right,top+radius);
+  ctx.lineTo(right,bottom-radius);ctx.bezierCurveTo(right,bottom,right,bottom,right-radius,bottom);
+  ctx.lineTo(left+radius,bottom);ctx.bezierCurveTo(left,bottom,left,bottom,left,bottom-radius);
+  ctx.closePath();ctx.fill();
+  // A shallow icing scallop differentiates the cake from the event squares.
+  ctx.fillStyle=tint('#FCE9F3');
+  const frostingY=top+height*.09,quarter=(right-left-radius*2)/4;
+  ctx.beginPath();ctx.moveTo(left+radius,top);ctx.lineTo(right-radius,top);
+  ctx.lineTo(right-radius,frostingY);
+  for(let i=4;i>0;i--){const edge=left+radius+i*quarter;
+    ctx.bezierCurveTo(edge-quarter*.24,frostingY+height*.08,edge-quarter*.76,frostingY+height*.08,edge-quarter,frostingY);}
+  ctx.closePath();ctx.fill();
+  const digits=String(count);
+  ctx.font=canvasFont(new Font('AvenirNext-DemiBold',Math.min(fontSize,height*.60,size*.80/(digits.length*.66))));
+  centerCanvasInk(ctx,digits,x,(top+bottom)/2+height*.045,ink);
+  ctx.restore();
 }
 
 function replayTitleGlass(ctx,{type,path,rect:{x,y,width,height},backdrop,chromatic,atmosphere=[],canvasWidth,canvasHeight,role,lightRim,frameBand}){

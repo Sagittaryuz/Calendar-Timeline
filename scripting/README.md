@@ -1,3 +1,9 @@
+## Scripting 0.3.343 - aniversários sem charts
+
+Na timeline, aniversários usam o mesmo marcador e tipografia dos lembretes, com nomes brancos e marcador rosa, sem fundo, moldura ou faixa de chart. Os aniversários do dia continuam agrupados na linha reservada e respeitam a meia-noite, a contagem de excedentes e os demais compromissos. Na agenda semanal, um bolo vetorial com vela substitui o círculo rosa; a quantidade real de aniversariantes fica dentro do bolo. O ícone não depende da fonte de emoji.
+
+Validação: renderização e indicadores sintéticos em três tamanhos iPhone 4×2 e quatro tamanhos iPad extra-large, preservando a geometria dos quadros, dados, clima, cores dos eventos/lembretes e áreas de toque. Testes de aniversários e ordem das camadas com regressões atualizados à especificação atual. Os testes históricos `scripting-overflow-categories`, `scripting-chart-title-limit` e `scripting-timeline-glass-overflow` mantiveram as mesmas falhas da base 0.3.342, sem mudanças nessas regras. Teste físico no iPhone/iPad ainda pendente.
+
 ## Scripting 0.3.299 — representação solar e térmica
 
 Os quadros e a timeline exibem uma faixa solar proporcional à intensidade, nuvens delineadas e curva térmica em tons quentes. Máximas e mínimas aparecem em branco e cinza.

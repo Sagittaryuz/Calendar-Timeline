@@ -23,14 +23,17 @@ const long="TITLE FROM TODAY WITH ENOUGH WORDS TO CROSS MIDNIGHT WITH A NEIGHBOR
    assert(Number.isFinite(prior.ink.overflowLimitX),'Reminder keeps its independent viewport boundary');
    assert(prior.rect.x<m.temporal.midnightX);
    assert(ink(long)>ink(next.title),'Today is painted above tomorrow titles and bodies');
-   const birthdayOp=ops.findIndex(x=>x.type==='birthdayTitle'&&x.text.includes('TOMORROW'));
+   const birthdayOp=ops.findIndex(x=>x.ink?.birthdayLabel&&x.text.includes('TOMORROW'));
    assert(birthdayOp>=0&&ink(long)>birthdayOp,'Tomorrow birthday text does not paint over today');
    for(const r of m.selected.filter(x=>!x.isOverflow))assert.equal(+r.end,+items.find(i=>i.identifier===r.identifier||r.isBirthdayGroup&&i.isBirthday).end);
    if(items.includes(early))assert(ink(early.title)>ink(late.title),'Earlier chart ink is on top even if a later chart overlaps it');
  }
- const old=compileScene(cp.execFileSync('git',['show','1d8d551:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+ const old=compileScene(cp.execFileSync('git',['show','55ba306:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
  const agenda=[today,next,birthday],prior=await old(host,options(now,agenda)),nextModel=await render(host,options(now,agenda));
  assert.equal(prior.touchSplit.y,nextModel.touchSplit.y,'Chart touch split stays at the same height');
- assert.equal(prior.touchSplit.charts.length,nextModel.touchSplit.charts.length,'Chart touch targets remain available');
+ assert(prior.touchSplit.charts.every(previous=>nextModel.touchSplit.charts.some(current=>JSON.stringify(previous)===JSON.stringify(current))),
+   'Existing event and reminder touch targets remain unchanged');
+ assert.equal(nextModel.touchSplit.charts.length,prior.touchSplit.charts.length+1,
+   'The new plain birthday title supplies its own touch target like a reminder');
  console.log('PASS: titles of today paint above tomorrow, earlier title wins ties in space, and chart touch targets remain available');
 })().catch(e=>{console.error(e);process.exitCode=1});

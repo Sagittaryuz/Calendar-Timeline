@@ -39,12 +39,13 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
       assert(Math.abs(y-(week.cloudAxisY+(index+.5)*laneHeight))<1e-8,
         'Three equally sized rows start at the cloud axis and end at the panel bottom');
     const ctx=createCanvas(Math.ceil(model.width),Math.ceil(model.height)).getContext('2d');
-    const texts=[],textColors=[],rects=[],circles=[];
+    const texts=[],textColors=[],rects=[],circles=[],paths=[],textPositions=[];
     const bridge=new Proxy(ctx,{
       set(target,key,value){target[key]=key==='font'&&typeof value!=='string'?(typeof value==='number'?value+'px sans-serif':'bold '+value.size+'px sans-serif'):value;return true},
       get(target,key){
-        if(key==='fillText')return (text,...args)=>{texts.push(text);textColors.push(target.fillStyle);target.fillText(text,...args)};
+        if(key==='fillText')return (text,...args)=>{texts.push(text);textColors.push(target.fillStyle);textPositions.push(args);target.fillText(text,...args)};
         if(key==='fillRect')return (...args)=>{rects.push(args);target.fillRect(...args)};
+        if(key==='bezierCurveTo')return (...args)=>{paths.push(args);target.bezierCurveTo(...args)};
         if(key==='arc')return (...args)=>{circles.push(args);target.arc(...args)};
         const value=target[key];return typeof value==='function'?value.bind(target):value;
       }
@@ -52,7 +53,12 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
     d.replay(bridge,[{...week,weekMask:undefined,curve:[],bars:[],uvBars:[],wind:null,cloudBands:[],lineMarks:[]}],
       model.width,model.height,model.width,model.height,()=>null);
     assert.equal(rects.length,events.length,'Events are rendered as squares');
-    assert.equal(circles.length,reminders.length+birthdays.length,'Reminders and birthdays are rendered as circles');
+    assert.equal(circles.length,reminders.length,'Only reminders are rendered as circles');
+    assert(birthdays.every(mark=>mark.shape==='cake'),'Birthdays carry the cake shape');
+    assert(paths.length>=birthdays.length*6,'Birthday cake is drawn with vector geometry');
+    const birthdayPos=textPositions.at(-1),cake=birthdays[0];
+    assert(Math.abs(birthdayPos[0]-cake.x)<cake.size/2&&Math.abs(birthdayPos[1]-cake.y)<cake.size/2,
+      'The actual count is painted inside the cake shape');
     assert.deepEqual(texts.map(String).sort(),[...events,...reminders,...birthdays].map(mark=>String(mark.count)).sort(),
       'Every indicator, including completed reminders, contains its count');
     const markers=[...events,...reminders,...birthdays];
@@ -78,5 +84,5 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
       assert.equal(frame.birthdays.reduce((sum,m)=>sum+m.count,0),3);
     }
   }
-  console.log('PASS: three equally spaced rows, counted squares and circles, day boundaries and moving lens on iPhone and iPad.');
+  console.log('PASS: three equally spaced rows, counted squares, reminder circles and birthday cakes, day boundaries and moving lens on iPhone and iPad.');
 })().catch(error=>{console.error(error);process.exitCode=1});

@@ -221,7 +221,6 @@ const MEDIUM_HOUR_TICK_OFFSET = 5;
 const MEDIUM_HOUR_GUIDE_OFFSET = 3;
 const MEDIUM_HOUR_LABEL_SIZE = 27;
 const MEDIUM_EVENT_CARD_OPACITY = .96;
-const MEDIUM_BIRTHDAY_CARD_OPACITY = .50;
 const WEEKDAY_RAIN_RIM_CLEARANCE_PT = 1;
 const {width:displayWidth,height:displayHeight,family:displayFamily}=options.displaySize??{};
 const extraLargeForecastLayout = displayFamily === 'systemExtraLarge';
@@ -5418,10 +5417,11 @@ function mediumAgendaFromItems(items) {
   });
 }
 
-function mediumWeekReminderDiameter({count,completed}) {
+function mediumWeekReminderDiameter({count,completed,shape}) {
   const size=MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE;
   const digits=completed?1:String(count).length;
-  return Math.ceil(Math.hypot(size*.62*digits,size*.75)+4);
+  const diameter=Math.ceil(Math.hypot(size*.62*digits,size*.75)+4);
+  return shape==='cake'?Math.ceil(diameter*1.14):diameter;
 }
 
 function fitMediumWeekMarkers(groups, left, right, y, size, gap, countInside, allowMerge=true) {
@@ -5551,7 +5551,7 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens,cloudAxisY) {
     reminders.push(...place(markers,start,end,left,right,remindersY));
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
-    if(birthdayCount)birthdays.push(...place([{x:(left+right)/2,count:birthdayCount,color:'#EAA9E0',completed:false}],start,end,left,right,birthdaysY));
+    if(birthdayCount)birthdays.push(...place([{x:(left+right)/2,count:birthdayCount,color:'#EAA9E0',completed:false,shape:'cake',cakeHeight:laneHeight*.92}],start,end,left,right,birthdaysY));
   }
   // A crowded segment may need smaller badges. Apply the available diameter
   // to every completed badge so the count never changes its relative size.
@@ -5617,7 +5617,7 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
 function mediumWeatherObstacles(foreground,items){
   const obstacles=renderedChartRects.map(rect=>rect.textInset
     ? new Rect(rect.x,rect.y+rect.textInset,rect.width,rect.height-2*rect.textInset) : rect);
-  const overlays=foreground.ops.filter(op=>op.role==='birthday-chart').map(op=>op.rect);
+  const overlays=[];
   for(const item of items)if(item.isOverflow&&item.badgeRect)overlays.push(item.badgeRect);
   for(const rect of overlays){
     obstacles.push(new Rect(rect.x+CANVAS.plotLeft,rect.y+CANVAS.timelineTop,rect.width,rect.height));
@@ -9911,7 +9911,6 @@ async function renderTimelinePanel(items, loadError, astroTicks) {
       const y = timelineChartTop() + item.gridRow * rowHeight + (rowHeight - height) / 2;
       drawBirthdayChart(canvas, item, y, height, phase,titleObstacles);
     };
-    for(const item of birthdays) paintBirthday(foreground,item,"frame");
     const labels=futureLabels.getImage();
     if(labels.ops.length)foreground.drawImageAtPoint(labels,new Point(0,0));
     for(const item of timelineItemsStartingTomorrow(birthdays)) paintBirthday(foreground,item,"content");
@@ -13358,49 +13357,36 @@ function drawTimelineItem(ctx, item, y, rowHeight, labelCtx = ctx, titleObstacle
 function birthdayChartTitle(item) {
   const names = (item.birthdayItems ?? [item]).map(birthday =>
     cleanTitle(birthday?.title, "").replace(/^\s*🎂\s*/u, "").trim()).filter(Boolean);
-  return names.map(name=>`🎂 ${name}`).join("  •  ") || "🎂 Aniversário";
+  return names.join("  •  ") || "Aniversário";
 }
 
+// Birthdays use the same unfilled marker + title treatment as reminders. A
+// birthday group still occupies its original row and stops at civil midnight.
 function drawBirthdayChart(ctx, item, y, height, phase = "both", titleObstacles = []) {
-  const bounds = timelineVisibleContentBounds(y, height, 2);
-  const dayEndX = timeToX(item.end);
-  const font = Font.mediumSystemFont(timelineChartTitleFontSize(item));
-  const name = birthdayChartTitle(item);
-  const title = visibleTimelineChartTitle(mediumForecastLayout ? name : name.replace(/🎂\s*/gu, "").toLocaleUpperCase("pt-BR"));
-  const badgeLimit = mediumForecastLayout && Number.isFinite(item.overflowBadgeLeft)
-    ? item.overflowBadgeLeft - timelineOverflowBadgeGap() : Infinity;
-  for (const segment of timelineItemBarSegmentsForDisplay(item)) {
-    const left = Math.max(bounds.left, segment.x);
-    const right = Math.min(bounds.right, segment.x + segment.width, dayEndX, badgeLimit);
-    const width = right - left;
-    if (width <= 0) continue;
-    const rect = new Rect(left, y, width, height);
-    if(phase!=="content"){
-      if(mediumForecastLayout)ctx.op('mediumBirthdaySurface',{rect,role:'birthday-chart',opacity:MEDIUM_BIRTHDAY_CARD_OPACITY});
-      else ctx.drawRainbowFrame(rect,Math.min(scaleVertical(7),height/2,width/2),
-        Math.min(scaleVertical(3),width/4),"birthday-chart");
-    }
-    if (phase === "frame") continue;
-    const contentStart = left;
-    const contentWidth = width;
-    const cakeSize = Math.min(scaleVertical(37), height - scaleVertical(8), contentWidth - scaleVertical(12));
-    const inset=Math.min(scaleVertical(6),contentWidth/8);
-    let textLeft=contentStart+inset;
-    if(!mediumForecastLayout&&cakeSize>=scaleVertical(14)&&contentWidth>=cakeSize+scaleVertical(30)){
-      const cake = new Rect(contentStart + inset, y + (height - cakeSize) / 2, cakeSize, cakeSize);
-      ctx.drawRainbowFrame(cake, cakeSize / 2, scaleVertical(2.5), "birthday-cake");
-      ctx.drawBirthdayIcon(new Point(cake.x + cake.width / 2, cake.y + cake.height / 2), cakeSize * 0.68);
-      textLeft=cake.x+cake.width+scaleVertical(7);
-    }
-    const available=right-textLeft-inset;
-    if (available > 0) {
-      const titleRect = new Rect(textLeft, y + scaleVertical(2), available, height - scaleVertical(4));
-      const collision = timelineTitleCollisionLimit(titleObstacles, item, textLeft, titleRect.y, titleRect.height);
-      const limit = Number.isFinite(badgeLimit) ? Math.min(badgeLimit, collision ?? Infinity) : collision;
-      ctx.drawBirthdayTitle(title,titleRect,font,right-Math.min(scaleVertical(3),width/4),limit,
-        mediumForecastLayout?'#F3EFF7':undefined);
-    }
-  }
+  if (phase === "frame") return;
+  const segments = timelineItemBarSegmentsForDisplay(item);
+  if (!segments.length) return;
+  const bounds = timelineVisibleContentBounds(y, height, 4), pad=scaleVertical(8);
+  const left=Math.max(bounds.left,Math.min(...segments.map(segment=>segment.x)))+pad;
+  const dayEndX=timeToX(item.end);
+  const badgeLeft=Number(item.overflowBadgeLeft);
+  const limit=Math.min(bounds.right,dayEndX,
+    Number.isFinite(badgeLeft)?badgeLeft-pad:bounds.right);
+  const fontSize=reminderTitleFontSize(), gap=scaleVertical(6);
+  if(limit-left<=fontSize*.72+2)return;
+  const name=birthdayChartTitle(item);
+  const title=visibleTimelineChartTitle(mediumForecastLayout?name:name.toLocaleUpperCase("pt-BR"));
+  const barRight=Math.min(limit,Math.max(...segments.map(segment=>segment.x+segment.width)));
+  const rect=new Rect(left,y+scaleVertical(2),Math.max(1,barRight-left),height-scaleVertical(4));
+  const ink={color:"#FFFFFF",markerColor:"#EAA9E0",markerGap:gap,birthdayLabel:true,
+    overflowRight:true,overflowLimitX:limit,
+    ...(mediumForecastLayout?{characterLimit:30,titleShadow:true}:{}),
+    collisionLimitX:timelineTitleCollisionLimit(titleObstacles,item,left,rect.y,rect.height)};
+  ctx.drawChartText(title,rect,Font.mediumSystemFont(fontSize),ink);
+  const hitRight=Math.min(limit,Math.max(left+fontSize,ink.collisionLimitX??limit),
+    left+fontSize+gap+estimatedTextWidth(title,fontSize)*1.18+pad);
+  if(hitRight>left)recordTimelineChartRect(new Rect(left,y,hitRight-left,height),
+    mediumForecastLayout?Math.max(0,(height-fontSize)/2):0);
 }
 
 function recordTimelineChartRect(rect,textInset=0) {

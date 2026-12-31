@@ -847,11 +847,12 @@ async function main() {
       assert.equal(moved.opacity,1,'A dimmed background leaves the label fully opaque');
       assert.equal(moved.color.toUpperCase(),'#FFFFFF');
     }
-    const birthdays=ops.filter(op=>op.role==='birthday-chart');
+    assert(!ops.some(op=>op.role==='birthday-chart'||op.role==='birthday-cake'||op.type==='mediumBirthdaySurface'),
+      'No filled birthday chart, frame or separate cake badge in the lower timeline');
+    const birthdays=ops.filter(op=>op.ink?.birthdayLabel);
     assert.equal(birthdays.length,2);
-    const birthdayTitles=ops.filter(op=>op.type==='birthdayTitle');
-    assert(birthdayTitles.length>=2&&birthdayTitles.every(op=>op.text.startsWith('🎂 ')),
-      'Birthday names in the timeline retain the cake emoji');
+    assert(birthdays.every(op=>op.type==='text'&&op.ink.markerColor==='#EAA9E0'&&op.ink.color==='#FFFFFF'),
+      'Birthday names use the same bare marker/title renderer as reminders');
     const {texts:allPaintedLabels,ctx:labelCanvas,shadows}=paintLabels([labelOp]);
     assert.equal(allPaintedLabels.filter(label=>label.text==='24h').length,0,
       'Timeline extrema do not display the 24h suffix');
@@ -1131,36 +1132,17 @@ async function main() {
       for(const mark of maxima)assert(mark.y>=graph.temperatureScale.top-1e-7,
         'Daily maxima remain below the shared weekly peak');
     }
-    assert(birthdays.every(op=>op.type==='mediumBirthdaySurface'));
     const eventSurface=ops.find(op=>op.type==='translucentChart'&&op.satin&&op.bands[0].fill.alpha<1);
-    assert(eventSurface);
-    const birthdaySurface=birthdays[0];
-    const sampleRect=new d.Rect(100,100,120,40);
-    const cardCenterPixel=layers=>[...paint({size:model.image.size,ops:layers}).getContext('2d')
-      .getImageData(160,120,1,1).data];
-    const birthdayCard={...birthdaySurface,rect:sampleRect};
-    const eventCard={...eventSurface,rect:sampleRect};
-    const birthdayInk=cardCenterPixel([birthdayCard]),eventInk=cardCenterPixel([eventCard]);
-    assert(birthdayInk[3]<eventInk[3]&&Math.abs(birthdayInk[3]-128)<=1,
-      'Birthday fill is more transparent than the event fill');
-    assert(birthdayInk.slice(0,3).every((value,i)=>Math.abs(value-[234,169,224][i])<=1),
-      'Birthday card uses the same pink as the weekly birthday marker');
-    const dark=new d.DrawContext();
-    dark.setFillColor(d.Color.black());
-    dark.fillRect(sampleRect);
-    const backdrop=dark.getImage().ops;
-    const behind={...timeline,rect:sampleRect,curve:[{x:100,y:120,move:true},{x:220,y:120,move:false}]};
-    assert.notDeepEqual(cardCenterPixel([...backdrop,behind,birthdayCard]),cardCenterPixel([...backdrop,birthdayCard]),
-      'The thermal curve contributes visible color under the birthday fill');
+    assert(eventSurface,'Regular event charts remain unchanged');
     assert.equal(birthdays[0].rect.y,birthdays[1].rect.y,'Both days reserve the same fifth row for birthdays');
-    const minimumBirthdayPoints = height < 160 ? 11.5 : 12.4;
+    const minimumBirthdayPoints = height < 160 ? 10 : 11;
     assert(birthdays.every(({rect})=>rect.height*height/model.height>=minimumBirthdayPoints),
-      'The fifth row remains readable even with the reserved rain strip: '+birthdays.map(({rect})=>rect.height*height/model.height));
+      'The fifth row text retains readable height with the reserved rain strip');
     assert(Math.abs(weekly.agenda.eventsY+weekly.agenda.birthdaysY-2*weekly.agenda.center)<1e-8);
     assert(weekly.agenda.events.every(item=>item.y===weekly.agenda.eventsY));
     assert(weekly.agenda.reminders.every(item=>item.y===weekly.agenda.remindersY));
     assert(weekly.agenda.events.some(item=>item.untimed),'All-day events share the events row');
-    assert(weekly.agenda.birthdays.length>0 && weekly.agenda.birthdays.every(item=>item.y===weekly.agenda.birthdaysY),
+    assert(weekly.agenda.birthdays.length>0 && weekly.agenda.birthdays.every(item=>item.y===weekly.agenda.birthdaysY&&item.shape==='cake'),
       'Birthdays appear on their own third row');
     assert(weekly.agenda.eventsY<weekly.agenda.remindersY&&weekly.agenda.remindersY<weekly.agenda.birthdaysY);
     assert(Math.abs((weekly.agenda.remindersY-weekly.agenda.eventsY)-(weekly.agenda.birthdaysY-weekly.agenda.remindersY))<1e-8,
@@ -1436,7 +1418,7 @@ async function main() {
     assertTimelineOutline(large,timeline);
     assert(weekly.curve.length>10000&&timeline.curve.length>1000);
     assert(weekly.agenda.reminders.length>0&&ops.some(op=>op.ink?.markerColor));
-    assert(ops.some(op=>op.role==='birthday-chart')&&ops.some(op=>/^\+\d+ [ELA]\.$/.test(op.text??'')));
+    assert(ops.some(op=>op.ink?.birthdayLabel)&&ops.some(op=>/^\+\d+ [ELA]\.$/.test(op.text??'')));
     assert(ops.indexOf(timeline)<ops.findIndex(op=>op.type==='translucentChart'));
     assert(ops.findIndex(op=>op.type==='mediumTimelineRain')<ops.findIndex(op=>op.type==='translucentChart'));
     assert.equal(number(ops,0).text,'0');
