@@ -732,7 +732,7 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
     }
   }
   ctx.strokeStyle = windColor;
-  ctx.lineWidth = weekly ? 2.15 : 3.15;
+  ctx.lineWidth = weekly ? 2.8 : 4.1;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const dash = weekly ? 8 : 15, gap = weekly ? 4 : 7;
@@ -853,8 +853,9 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
       ctx[move?'moveTo':'lineTo'](p.x,p.y);
     }
     ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.lineWidth=4.1;ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.stroke();
-    ctx.lineWidth=2.5;ctx.strokeStyle=gradient?.addColorStop?gradient:tint('#D2E4F8');
+    const curveWidth=weekly?3.2:4;
+    ctx.lineWidth=curveWidth+1.6;ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.stroke();
+    ctx.lineWidth=curveWidth;ctx.strokeStyle=gradient?.addColorStop?gradient:tint('#D2E4F8');
     if(adaptive){
       ctx.shadowColor='rgba(160,206,255,0.38)';ctx.shadowBlur=5;
     }
