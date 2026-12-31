@@ -5058,7 +5058,7 @@ function drawMediumWeekForecast(ctx, firstDay, firstCard, count, backdrop, holid
       op.weekMask=frame?.path??[];
       op.lensRect=frame?.rect;
       op.lensGraphRect=graph.rect;
-      op.weekBlurRadius=1.2;
+      op.weekBlurRadius=.9;
     }
   }
   return graph.temperatureScale;

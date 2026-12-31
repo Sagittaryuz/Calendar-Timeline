@@ -1076,10 +1076,10 @@ async function main() {
     assert(frameSegment&&!frameSegment.edgeFade,'The weekly lens stays on a canvas outside the graph mask');
     assert(!frameSegment.weekBlurRadius,'The lens frame is never blurred');
     const blurSegments=d.segments(model.image).filter(part=>part.weekBlurRadius);
-    assert(blurSegments.length>0&&blurSegments.every(part=>part.weekBlurRadius===1.2&&part.weekMask===glass.path),
+    assert(blurSegments.length>0&&blurSegments.every(part=>part.weekBlurRadius===.9&&part.weekMask===glass.path),
       'Weekly graphical layers use the same lens mask and a subtle blur');
     const bandProbe={type:'fillRect',rect:new d.Rect(weekly.rect.x,weekly.rect.y,weekly.rect.width,weekly.rect.height),
-      state:{fill:new d.Color('#FF0000')},weekMask:glass.path,weekBlurRadius:1.2,lensRect:glass.rect,lensGraphRect:weekly.rect};
+      state:{fill:new d.Color('#FF0000')},weekMask:glass.path,weekBlurRadius:.9,lensRect:glass.rect,lensGraphRect:weekly.rect};
     const maskProbe=paint({size:model.image.size,ops:[bandProbe]}).getContext('2d');
     const blurSampleY=Math.floor(weekly.rect.y+weekly.rect.height/2);
     const outX=Math.floor(weekly.rect.x+15),inX=Math.floor(glass.rect.x+glass.rect.width/2);
@@ -1087,7 +1087,10 @@ async function main() {
     assert(outsideAlpha>180&&outsideAlpha<230&&insideAlpha>250,'Only content outside the lens is translucent');
     const lineProbe={...bandProbe,rect:new d.Rect(outX,blurSampleY-10,1,20)};
     const blurredLine=paint({size:model.image.size,ops:[lineProbe]}).getContext('2d');
-    assert(blurredLine.getImageData(outX+2,blurSampleY,1,1).data[3]>0,'Outside content is actually blurred');
+    assert(blurredLine.getImageData(outX+1,blurSampleY,1,1).data[3]>0,'Outside content is still blurred');
+    const oldBlurredLine=paint({size:model.image.size,ops:[{...lineProbe,weekBlurRadius:1.2}]}).getContext('2d');
+    assert(blurredLine.getImageData(outX,blurSampleY,1,1).data[3]>oldBlurredLine.getImageData(outX,blurSampleY,1,1).data[3],
+      'A 25% lower blur keeps more contrast at the source line');
     const frameInk=paint({...model.image,outerClip:undefined,ops:[glass]}).getContext('2d');
     const frameX=Math.floor(glass.rect.x+glass.rect.width/2);
     const frameTop=Math.ceil(glass.rect.y),frameBottom=Math.floor(glass.rect.y+glass.rect.height)-1;
@@ -1107,7 +1110,7 @@ async function main() {
     const lineRight=lineAlpha(rule.rect.x+rule.rect.width-2);
     assert(lineLeft>0&&lineRight>0&&lineMiddle>0,
       'The weekly baseline remains visible outside and inside the lens');
-    assert.equal(weekly.weekBlurRadius,1.2,'A subtle blur is applied only to weekly graphics');
+    assert.equal(weekly.weekBlurRadius,.9,'A subtle blur is applied only to weekly graphics');
     assert(capsules.every(op=>!op.weekBlurRadius),'Weekday names remain sharp');
     assert(!weekly.weekEdgeFade,'The weekly graph has no side fade');
     assert(capsules.every(op=>!op.weekEdgeFade),'Weekday titles do not receive the side fade');
@@ -1339,6 +1342,25 @@ async function main() {
       fs.writeFileSync(path.join(out,'Calendar-Timeline-'+width+'x'+height+'.png'),native.toBuffer('image/png'));
       if(width===364)fs.writeFileSync(path.join(out,'Calendar-Timeline-agenda-cheia-4x2-3x.png'),bitmap.toBuffer('image/png'));
        if(width===364){
+         const beforeBlur=paint({...model.image,ops:model.image.ops.map(op=>op.weekBlurRadius?{...op,weekBlurRadius:1.2}:op)});
+         const previous=beforeBlur.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
+         const current=bitmap.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;
+         let changed=0;
+         for(let i=0;i<previous.length;i+=4){
+           if(previous[i]===current[i]&&previous[i+1]===current[i+1]&&previous[i+2]===current[i+2]&&previous[i+3]===current[i+3])continue;
+           const x=(i/4)%bitmap.width,y=Math.floor(i/4/bitmap.width);
+           assert(y>=Math.floor(weekly.rect.y)-1&&y<=Math.ceil(weekly.rect.y+weekly.rect.height)+1,'Only weekly graph pixels may change');
+           const focused=y>glass.rect.y+20&&y<glass.rect.y+glass.rect.height-20&&x>glass.rect.x+20&&x<glass.rect.x+glass.rect.width-20;
+           assert(!focused,'Today lens center remains sharp and pixel-identical');changed++;
+         }
+         assert(changed>100,'The other days become visibly sharper');
+         const comparison=canvas.createCanvas(bitmap.width,bitmap.height*2+88),c=comparison.getContext('2d');
+         c.fillStyle='#171717';c.fillRect(0,0,comparison.width,comparison.height);c.font='bold 24px sans-serif';c.fillStyle='#FFFFFF';
+         c.fillText('Antes · 0.3.344',20,30);c.drawImage(beforeBlur,0,44);
+         c.fillText('Depois · 0.3.345 · desfoque 25% menor',20,bitmap.height+74);c.drawImage(bitmap,0,bitmap.height+88);
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-comparativo-desfoque-0345.png'),comparison.toBuffer('image/png'));
+       }
+       if(width===364){
          const multiple=await render(host,options(at(17,8),[
            event('birthday-ana','Ana (29)',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
            event('birthday-bruno','Bruno (31)',at(17),at(18),'#CF9BE2',{isBirthday:true,isAllDay:true}),
@@ -1412,7 +1434,7 @@ async function main() {
       assert(points.some(point=>point.gustY===null)&&points.some(point=>point.gustY!==null&&point.gustY<point.y),
         'The iPad preserves both the gust band and missing gust information');
     }
-    assert.equal(weekly.weekBlurRadius,1.2,'The iPad uses the same subtle outside-lens blur');
+    assert.equal(weekly.weekBlurRadius,.9,'The iPad uses the same subtle outside-lens blur');
     assert.equal(weekly.weekMask,ipadLens.path,'The iPad blur follows the moving lens');
     assert(ops.filter(op=>op.type==='weekdayCapsule').every(op=>!op.weekBlurRadius),
       'The iPad weekday titles stay sharp');

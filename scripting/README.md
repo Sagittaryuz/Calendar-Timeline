@@ -1,3 +1,7 @@
+## Scripting 0.3.345 - quadros semanais mais nítidos
+
+Reduz em 25% o raio de desfoque dos gráficos semanais fora da lente (1,2 → 0,9 na escala do canvas). Não altera a opacidade, a geometria, o destaque do dia atual, os dados, os nomes, os ícones ou a timeline inferior. Os aniversários da 0.3.344 permanecem iguais.
+
 ## Scripting 0.3.344 - bolo ao lado de cada aniversariante
 
 Preserva a timeline sem charts, os nomes brancos e o bolo com contador nos quadros superiores. Na lista inferior, o marcador rosa passa a ser um pequeno bolo vetorial à esquerda de cada nome visível, inclusive quando dois ou mais aniversariantes dividem a mesma linha. Os lembretes comuns não mudam.
