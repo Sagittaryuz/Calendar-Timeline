@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const {fixture,compile,raw,flatten} = require('./scripting-rolling.cjs');
 const render = compile(raw.replace('return {temporal:',`return {chartBand:{
   top:CANVAS.timelineTop+timelineChartTop(),bottom:CANVAS.timelineTop+timelineChartBottom(),
-  cloudBottom:mediumRainMaximumOrigin(timelineGlassGeometry().top,false)-1.1,
   frameBottom:mediumTimelineOutline().rect.y+mediumTimelineOutline().rect.height},temporal:`));
 const start = new Date(2026,11,19,10);
 const end = new Date(+start + 3*3600000);
@@ -24,12 +23,13 @@ async function main(){
     assert.equal(rain.bars.length,18,'The three rain hours stay on the same six-marks-per-hour grid');
     const card=wet.touchSplit.charts[0];
     assert(card?.height>0);
-    assert(wet.chartBand.top>wet.chartBand.cloudBottom&&wet.chartBand.top-wet.chartBand.cloudBottom<4,
-      'The rows begin with a small clearance under the clouds');
-    assert(wet.chartBand.frameBottom-wet.chartBand.bottom>20,
-      'The timeline reserves a bottom strip under the agenda');
-    assert(card.y+card.height<wet.hourLegend.y,'Charts stay above the hour legend');
     const graph=wetOps.find(op=>op.type==='mediumWeather'&&!op.weekly);
+    const symbolsBottom=Math.max(...graph.weatherMarks.map(mark=>mark.y+10.6));
+    assert(wet.chartBand.top>symbolsBottom&&wet.chartBand.top-symbolsBottom<7,
+      'The rows begin just below the precipitation symbols');
+    assert(wet.chartBand.frameBottom-wet.chartBand.bottom>=2,
+      'The agenda has a small bottom inset inside the timeline outline');
+    assert(card.y+card.height<wet.hourLegend.y,'Charts stay above the hour legend');
     assert(rain.bars.every(bar=>Math.abs(bar.y+bar.height-graph.rainBase)<1e-7),
       'Every precipitation bar rises from the same baseline');
     const weekly=wetOps.find(op=>op.type==='mediumWeather'&&op.weekly);

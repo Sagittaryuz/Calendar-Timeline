@@ -210,6 +210,9 @@ const MEDIUM_WEEK_THERMAL_HEIGHT = 111;
 const MEDIUM_WEEK_HEIGHT_REDUCTION = 3;
 const MEDIUM_WEEK_LENS_OVERHANG = 5;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
+const MEDIUM_THERMAL_TOP_FRACTION = .43;
+const MEDIUM_THERMAL_BOTTOM_FRACTION = .96;
+const MEDIUM_RAIN_SLOT_FILL = .68;
 const MEDIUM_RAIN_REFERENCE_FRACTION = .27;
 const MEDIUM_HOUR_TICK_HEIGHT = 5;
 const MEDIUM_HOUR_TICK_OFFSET = 5;
@@ -5178,8 +5181,14 @@ function mediumRainReference(hours,from,to) {
   return Math.max(SETTINGS.rainBarReferenceMMPerHour,
     maximumAmount * MEDIUM_RAIN_REFERENCE_FRACTION ** 2);
 }
-function mediumRainMaximumOrigin(top,weekly) {
-  return top+scaleVertical(weekly?2:7)+10+Math.max(1,scaleVertical(weekly?5:7)*.6)+1.1;
+function mediumWeatherLanes(top,height,weekly) {
+  return {
+    solarTop:top+height*(weekly?.04:.06),
+    cloudAxisY:top+height*(weekly?.122:.13),
+    cloudHeight:scaleVertical(weekly?5:7),
+    rainLane:top+height*(weekly?.158:.167),
+    rainGap:weekly?2:3,
+  };
 }
 
 function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
@@ -5191,7 +5200,7 @@ function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
   })).filter(sample => sample.time !== null &&
     sample.time >= from - WEATHER_HOUR_MS && sample.time <= to + WEATHER_HOUR_MS &&
     sample.speed !== null && sample.speed >= 0).sort((a, b) => a.time - b.time);
-  const base = bottom - (weekly ? 2 : 5);
+  const base = bottom - (bottom - top) * .02;
   const height = (base - top) * .52;
   const yAt = speed => base - speed / maximum * height;
   const runs = [];
@@ -5200,7 +5209,7 @@ function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
     if (!previous || sample.time - previous.time !== WEATHER_HOUR_MS) runs.push([]);
     const arrowHour = new Date(sample.time).getHours();
     const direction = sample.time >= from && sample.time < to && sample.speed > 0 &&
-      arrowHour % (weekly ? 6 : 3) === 0 && sample.direction >= 0 &&
+      arrowHour % 6 === 0 && sample.direction >= 0 &&
       sample.direction !== null && sample.direction <= 360 ? sample.direction : null;
     runs.at(-1).push({
       x: xAt(sample.time), y: yAt(sample.speed),
@@ -5229,12 +5238,11 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   ].map(sample=>sample.temperature);
   const low = sharedScale?.low ?? (values.length ? Math.min(...values) : 0);
   const high = sharedScale?.high ?? (values.length ? Math.max(...values) : 0);
-  // Reserve distinct lanes for the solar strip, cloud outline and peak label.
-  const solarInset=scaleVertical(weekly?2:7);
-  const cloudHeight=scaleVertical(weekly?5:7);
-  const peakLabelHeight=(weekly?MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE:22)+1;
-  const curveTop=top+solarInset+10+cloudHeight*.6+2+peakLabelHeight+7;
-  const curveBottom=bottom-scaleVertical(weekly?4:8);
+  // Both panels allocate the same relative span to temperature and UV.
+  const plotHeight=bottom-top;
+  const {solarTop,cloudAxisY,cloudHeight,rainLane,rainGap}=mediumWeatherLanes(top,plotHeight,weekly);
+  const curveTop=top+plotHeight*MEDIUM_THERMAL_TOP_FRACTION;
+  const curveBottom=top+plotHeight*MEDIUM_THERMAL_BOTTOM_FRACTION;
   const yAt = value => high>low
     ? curveTop+(high-value)*(curveBottom-curveTop)/(high-low)
     : (curveTop+curveBottom)/2;
@@ -5249,11 +5257,12 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const bars = [];
   const daylight = [];
   const hours = hourlyWeather?.hours ?? [];
-  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,top+solarInset,cloudHeight);
+  const cloudBands=mediumCloudBands(hours,days,from,to,xAt,cloudAxisY-10,cloudHeight);
   // Keep forecast rain even when cloud data is absent or inconsistent.
   const rainOrigin=x=>{
     const cloud=cloudBands.find(band=>band.left<=x&&x<band.right);
-    return top+solarInset+10+Math.max(1,(cloud?.height??cloudHeight)*.6)+1.1;
+    const cloudBottom=cloudAxisY+Math.max(1,(cloud?.height??cloudHeight)*.6)+1.1;
+    return Math.max(cloudBottom,rainLane)+rainGap;
   };
   const marksForRange = (points,left,right)=>{
     if (!points.length) return [];
@@ -5266,7 +5275,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   const lineMarks = weekly ? extrema.flatMap((day,index)=>day
     ? marksForRange([day.minimum,day.maximum],xAt(days[index]),xAt(days[index+1])) : [])
     : marksForRange(visibleSamples,xAt(from),xAt(to));
-  const rainBase = bottom-(weekly?1.5:1);
+  const rainBase = bottom-plotHeight*.01;
   const rainHeight = rainBase-top;
   const rainReference = sharedScale?.rainReference ?? mediumRainReference(hours,scaleFrom,scaleTo);
   const rainProbability = [];
@@ -5298,11 +5307,11 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   for (const mark of [...marksByHour.values()].sort((a,b)=>a.start-b.start)) {
     // Keep even a one-hour shower visible. Space symbols out in longer episodes.
     const rain=mark.rain&&(mark.storm||mark.start>previousRainEnd||
-      mark.start-lastDrop>=WEATHER_HOUR_MS*(weekly?3:2));
+      mark.start-lastDrop>=WEATHER_HOUR_MS*2);
     if (mark.rain) previousRainEnd=Math.max(previousRainEnd,mark.end);
     if (rain) lastDrop=mark.start;
     if (rain || mark.storm) weatherMarks.push({
-      x:mark.x,y:rainOrigin(mark.x)+(weekly?2:3),storm:mark.storm,rain,
+      x:mark.x,y:rainOrigin(mark.x),storm:mark.storm,rain,
     });
   }
   let series=[];
@@ -5323,7 +5332,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       const rise=local(sunrise), set=local(sunset);
       const left=Math.max(from,start,rise), right=Math.min(to,end,set);
       if (left<right) daylight.push({left:xAt(left),right:xAt(right),dawn:xAt(rise),dusk:xAt(set),
-        top,bottom,solarTop:top+solarInset+(weekly?1:0),solar:mediumSolarProfile(rise,set,hours)});
+        top,bottom,solarTop,solar:mediumSolarProfile(rise,set,hours)});
     }
     const seen = new Set();
     for (const record of hours) {
@@ -5331,7 +5340,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       if (finish===null) continue;
       const amount=finiteWeatherNumber(record.rainMM);
       if (amount===null || amount<SETTINGS.rainEvidenceMinMM) continue;
-      const color='#65E1FF';
+      const color='#25C9F4';
       const stated = finiteWeatherNumber(record.rainStartTimestamp);
       const time = stated!==null && stated<finish ? stated : finish-WEATHER_HOUR_MS;
       if (time<start || time>=end) continue;
@@ -5341,22 +5350,15 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       // fraction of available height for the same amount in millimeters.
       const height = rainHeight * MEDIUM_RAIN_REFERENCE_FRACTION * Math.sqrt(amount / rainReference);
       const precipitation = {height,color,amountMM:amount,fromTimestamp:time,toTimestamp:Math.min(end,finish,time+WEATHER_HOUR_MS)};
-      if (weekly) {
-        if (seen.has(time)) continue;
-        seen.add(time);
-        const x=xAt(left), slotWidth=xAt(right)-x;
-        const inset=Math.min(1,slotWidth*.16);
-        bars.push({x:x+inset,width:slotWidth-2*inset,y:rainBase-height,...precipitation});
-        continue;
-      }
-      // All six marks describe the same hourly forecast.
-      const step=WEATHER_HOUR_MS/6;
-      const width=Math.min(scaleVertical(3.3),(xAt(left+step)-xAt(left))*.55);
-      for (let tick=start+Math.ceil((left-start)/step)*step; tick<right; tick+=step) {
+      // Subdivisions repeat the same hourly amount. Center each mark in the
+      // visible part of its interval, including partial slots at either edge.
+      const step=WEATHER_HOUR_MS/(weekly?1:6);
+      for (let tick=time+Math.floor((left-time)/step)*step; tick<right; tick+=step) {
         if (seen.has(tick)) continue;
         seen.add(tick);
-        const x=xAt(tick);
-        bars.push({x:x-width/2,width,y:rainBase-height,...precipitation});
+        const slotLeft=xAt(Math.max(left,tick)),slotRight=xAt(Math.min(right,tick+step));
+        const width=(slotRight-slotLeft)*MEDIUM_RAIN_SLOT_FILL;
+        bars.push({x:(slotLeft+slotRight-width)/2,width,y:rainBase-height,...precipitation});
       }
     }
   }
@@ -5399,7 +5401,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
   }, 40);
   const wind = mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, windMaximum);
   return {rect:new Rect(xAt(from),top,xAt(to)-xAt(from),bottom-top),
-    curve,bars,uvBars,uvScaleTop,wind,cloudBands,rainProbability,weatherMarks,rainBase,cloudAxisY:top+solarInset+10,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum,windMaximum:wind.maximum,rainReference},
+    curve,bars,uvBars,uvScaleTop,wind,cloudBands,rainProbability,weatherMarks,rainBase,cloudAxisY,lineMarks,daylight,temperatureScale:{low,high,top:curveTop,bottom:curveBottom,uvScaleMaximum,windMaximum:wind.maximum,rainReference},
     startTemperature:display[0]?.timestamp===from?display[0].temperature:null};
 }
 
@@ -8129,10 +8131,12 @@ function mediumHourTickTopY() {
 
 function timelineChartTop() {
   if (mediumForecastLayout) {
-    const seam = timelineGlassGeometry();
-    if (seam) {
-      // Keep a small clearance between the cloud symbols and the agenda.
-      return mediumRainMaximumOrigin(seam.top,false)-1.1+scaleVertical(3)-CANVAS.timelineTop;
+    const band=timelineDayBoundaryBand();
+    if (band.length>0) {
+      const {cloudAxisY,cloudHeight,rainLane,rainGap}=mediumWeatherLanes(band.top,band.length,false);
+      const cloudBottom=cloudAxisY+cloudHeight*.6+1.1;
+      // Keep the precipitation symbols in their own lane above the agenda.
+      return Math.max(cloudBottom,rainLane)+rainGap+12;
     }
   }
   if (!WIDGET_CONTENT_BOTTOM_MARGIN) return timelineBaseChartTop();
@@ -8146,7 +8150,7 @@ function timelineChartBottom() {
   // In the medium widget the tick marks are above the hour labels.
   const footerTop = mediumForecastLayout ? mediumHourTickTopY() : bottomHourLegendTopY();
   // Keep the space beneath the agenda independent of the forecast.
-  return footerTop - chartToHoursGap() - (mediumForecastLayout ? TIMELINE_OUTER_BORDER_WIDTH + scaleVertical(28) : 0);
+  return footerTop - chartToHoursGap() - (mediumForecastLayout ? TIMELINE_OUTER_BORDER_WIDTH + scaleVertical(2) : 0);
 }
 
 function timelineRowHeight(date = null, rowCount = null) {

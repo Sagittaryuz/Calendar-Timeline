@@ -240,7 +240,7 @@ async function main() {
     const bridge=new Proxy(ctx,{
       set(o,k,v){
         if(k==='globalAlpha'&&unreadableAlpha)assert(Number.isFinite(v),'Canvas opacity must stay finite');
-        if(noSolarGlow&&k==='shadowBlur'&&v===8)v=0;
+        if(noSolarGlow&&k==='shadowBlur'&&v===7)v=0;
         o[k]=k==='font'&&typeof v!=='string'
           ? (typeof v==='number'?v+'px sans-serif':'bold '+v.size+'px sans-serif') : v;
         return true;
@@ -268,6 +268,47 @@ async function main() {
       const inset=(right-left)/2+4;
       const anchor=Math.max(mark.left+inset,Math.min(mark.right-inset,mark.x));
       assert(Math.abs((left+right)/2-anchor)<=22,text+' stays by the correct time on the curve');
+    }
+  }
+  function assertProportionalWeather(weekly,timeline){
+    const fractions=graph=>{
+      const {top,bottom}=graph.temperatureScale;
+      return [(top-graph.rect.y)/graph.rect.height,(bottom-graph.rect.y)/graph.rect.height,
+        (graph.rect.y+graph.rect.height-graph.uvScaleTop)/graph.rect.height];
+    };
+    const upper=fractions(weekly),lower=fractions(timeline);
+    upper.forEach((fraction,i)=>assert(Math.abs(fraction-lower[i])<1e-7,
+      'The same temperature and UV use the same panel-relative height'));
+    assert.equal(weekly.temperatureScale.low,timeline.temperatureScale.low);
+    assert.equal(weekly.temperatureScale.high,timeline.temperatureScale.high);
+    assert.equal(weekly.temperatureScale.uvScaleMaximum,timeline.temperatureScale.uvScaleMaximum);
+    assert(timeline.weatherMarks.every(mark=>timeline.obstacles.every(obstacle=>mark.y+10<obstacle.y)),
+      'The solar, cloud and precipitation lanes stay above agenda content');
+  }
+  function assertFocusedPeak(weekly,frame){
+    const {x,y,width,height}=frame.rect,zoom=height/weekly.rect.height;
+    const center=x+width/2;
+    // Probe both sides of the moving lens in the upper curved part of its rim.
+    for(const side of [-1,1]){
+      const anchor=center+side*(width/2-13)/zoom;
+      const peak={x:anchor,y:weekly.temperatureScale.top,value:'38°',temperature:38,
+        maximum:true,left:center-width/2,right:center+width/2};
+      const op={...weekly,weekPass:'focused',agenda:null,curve:[],bars:[],uvBars:[],
+        wind:null,cloudBands:[],rainProbability:[],weatherMarks:[],lineMarks:[peak]};
+      const result=paintLabels([op],false,1,false,true);
+      assert.equal(result.texts.length,1,'The peak is drawn once at either lens edge');
+      assert.equal(paintLabels([{...op,weekPass:'outsideBase'}],false,1,false,true).texts.length,0,
+        'A focused peak never leaves a duplicate outside the lens');
+      const ink=result.texts[0];
+      const scaleX=unscaled=>center+(unscaled-center)*zoom;
+      const scaleY=unscaled=>y+(unscaled-weekly.rect.y)*zoom;
+      const path=result.ctx;
+      path.beginPath();
+      for(const [method,...args] of frame.path)path[method](...args);
+      for(const textX of [ink.left-2,ink.right+2])for(const textY of [ink.top-2,ink.bottom+2]){
+        assert(path.isPointInPath(scaleX(textX),scaleY(textY)),
+          'All digits, the degree sign and outline fit inside the rounded lens');
+      }
     }
   }
   function assertWeekdayAndDateInk(op,ctx,expected){
@@ -492,6 +533,8 @@ async function main() {
       assert(weekend.header.some(card=>card.date==='2026-12-20'));
     }
     const ops=flatten(model.image), weekly=weather(ops,true), timeline=weather(ops,false);
+    assertProportionalWeather(weekly,timeline);
+    assertFocusedPeak(weekly,lens(model));
     const moons=ops.filter(op=>op.type==='mediumMoon');
     assert.equal(moons.length,2,'Weekly and timeline moon markers are drawn');
     assert.equal(moons[0].marks.length,6,'One moon marks each internal midnight');
@@ -619,19 +662,19 @@ async function main() {
     const weeklyOutlined=paintLabels([{...weekly,weekMask:undefined,curve:[],uvBars:[],cloudBands:[],lineMarks:[],agenda:null,wind:null,rainProbability:[],weatherMarks:[],bars:[weeklySample]}]);
     for(const [result,sample] of [[rainOutlined,borderSample],[weeklyOutlined,weeklySample]]){
       assert.equal(result.pathStrokes,1,'Every rain bar receives one border');
-      assert.equal(result.strokeColors[0].toUpperCase(),'#B2F2FF','Rain border uses the bright edge color');
+      assert.equal(result.strokeColors[0].toUpperCase(),'#89E9FF','Rain border uses the bright edge color');
       assert.deepEqual([...result.ctx.getImageData(sample.x+4,Math.floor(sample.y+8),1,1).data],[36,143,189,255],
         'Rain fill retains the forecast color inside the border');
     }
     const rainColumns=[Math.ceil(cloudLeft)+2,Math.floor(cloudLeft+cloudWidth/2),Math.floor(cloudLeft+cloudWidth)-3];
     const cornerRain={...firstRain,bars:rainColumns.map(x=>({
-      x:x-1,y:cloudTop,width:3,height:7,color:'#B2F2FF',
+      x:x-1,y:cloudTop,width:3,height:7,color:'#89E9FF',
     }))};
     const rainInk=paintLabels([cornerRain]).ctx;
     const rainAt=x=>[...rainInk.getImageData(x,scanY,1,1).data];
     assert.equal(rainAt(rainColumns[0])[3],0,'Rain clears the rounded top-left corner');
     assert.equal(rainAt(rainColumns[2])[3],0,'Rain clears the rounded top-right corner');
-    assert.deepEqual(rainAt(rainColumns[1]),[178,242,255,255],'Rain stays fully visible along the straight edge');
+    assert.deepEqual(rainAt(rainColumns[1]),[137,233,255,255],'Rain stays fully visible along the straight edge');
     const controlled=forecast.map(hour=>{
       const time=hour.timestamp;
       const cloudiness=time===+at(17,16)?0:time===+at(17,17)?20:time===+at(17,18)?80:null;
@@ -690,7 +733,7 @@ async function main() {
       assert.equal(bars.length,3*n);
       assert.equal(bars[0].height,bars[n].height);
       assert(bars[2*n].height>bars[n].height);
-      assert(bars.every(bar=>bar.color==='#65E1FF'),'Amount uses a consistent color regardless of probability');
+      assert(bars.every(bar=>bar.color==='#25C9F4'),'Amount uses a consistent color regardless of probability');
     }
     assert(weekly && timeline,'Weather is drawn in both panels');
     assert.equal(weekly.curve.length,10081);
@@ -790,15 +833,19 @@ async function main() {
     assert(rainCenters.length>50);
     const weeklyCurrentX=weekly.rect.x+weekly.rect.width*(4+15.5/24)/7;
     const weeklyCurrentBar=weekly.bars.find(({x,width})=>x<=weeklyCurrentX&&x+width>=weeklyCurrentX);
-    assert.equal(weeklyCurrentBar.color,'#65E1FF');
+    assert.equal(weeklyCurrentBar.color,'#25C9F4');
     assert(timeline.bars.slice(0,5).every(bar=>bar.color===weeklyCurrentBar.color),
       'The five visible ten-minute bars of the partial hour inherit the weekly color');
-    assert(timeline.bars.every(bar=>bar.width<=tenMinutes*.55+1e-7),
-      'Brighter, wider bars still leave a gap between ten-minute samples');
+    assert(timeline.bars.every(bar=>bar.width<=tenMinutes*.68+1e-7)&&
+      timeline.bars.some(bar=>Math.abs(bar.width-tenMinutes*.68)<1e-7),
+      'Full timeline bars occupy the same 68% of their slot as weekly bars');
     const rainSteps=rainCenters.slice(1).map((x,i)=>(x-rainCenters[i])/tenMinutes);
-    assert(rainSteps.every(step=>Math.abs(step-Math.round(step))<1e-7),'Bars land on the ten-minute grid');
+    assert(rainSteps.slice(1,-1).every(step=>Math.abs(step-Math.round(step))<1e-7),'Whole bars follow the ten-minute grid');
     assert(rainSteps.filter(step=>Math.abs(step-1)<1e-7).length>40);
-    assert(rainCenters.every(x=>Math.abs((x-midnightAt(model))/tenMinutes-Math.round((x-midnightAt(model))/tenMinutes))<1e-7));
+    assert(timeline.bars.every((bar,i)=>bar.width<tenMinutes*.68-1e-7||
+      Math.abs((rainCenters[i]-midnightAt(model))/tenMinutes-.5-
+        Math.round((rainCenters[i]-midnightAt(model))/tenMinutes-.5))<1e-7),
+    'Full bars are centered within their slots');
     for(const graph of [weekly,timeline]){
       assert(graph.bars.every(({y,height})=>Math.abs(y+height-graph.rainBase)<1e-7),
         'Rain rises from the bottom of both graphs');
@@ -1005,8 +1052,8 @@ async function main() {
     for(const graph of [weekly,timeline]){
       const sun=graph.daylight[0];
       assert(sun.solarTop>sun.top,'The solar strip is inset from the frame');
-      assert(graph.cloudBands.every(band=>Math.abs(band.y+(graph.weekly?1:0)-sun.solarTop)<1e-6),
-        'Only the weekly solar strip is one canvas pixel below its former position');
+      assert(graph.cloudAxisY-sun.solarTop>=graph.rect.height*.065,
+        'The solar strip and cloud axis have room to read as distinct layers');
       const cloudBottom=Math.max(...graph.cloudBands.map(band=>band.y+10+band.height*.6+1.1));
       const maxLabelHeight=(graph.weekly?graph.temperatureLabelSize:22)+1;
       assert(graph.temperatureScale.top-7-maxLabelHeight>=cloudBottom,
@@ -1089,8 +1136,8 @@ async function main() {
         return Math.max(...columns)-Math.min(...columns)+1;
       };
       const upperArrow=arrowWidth(true),lowerArrow=arrowWidth(false);
-      assert(upperArrow>=10&&upperArrow<=13,'The weekly arrow keeps its original size');
-      assert(lowerArrow>=22&&lowerArrow<=26&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
+      assert(upperArrow>=11&&upperArrow<=15,'The weekly arrow has a readable footprint');
+      assert(lowerArrow>=25&&lowerArrow<=30&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
       const bitmap=paint(windy.image);
       if(out)fs.writeFileSync(path.join(out,'Calendar-Timeline-vento-4x2.png'),bitmap.toBuffer('image/png'));
     }
@@ -1167,7 +1214,7 @@ async function main() {
     const [,rimLeft]=outline.path[0], [,rimRight]=outline.path[1];
     const sampleX=bar=>Math.floor(bar.x+bar.width/2);
     const sampleY=bar=>Math.floor(bar.y+bar.height*.62);
-    const lowerBar=rainLayer.bars.find(bar=>bar.color==='#65E1FF'&&bar.x>rimLeft&&
+    const lowerBar=rainLayer.bars.find(bar=>bar.color==='#25C9F4'&&bar.x>rimLeft&&
       bar.x+bar.width<rimRight);
     assert(lowerBar,'An unclipped rain bar remains available for color validation');
     const rainX=sampleX(lowerBar), rainY=sampleY(lowerBar);
@@ -1188,9 +1235,9 @@ async function main() {
       'Event colors remain opaque inside the magnifying lens');
     const unmasked=paintLabels([{...weekly,cloudBands:[],curve:[],lineMarks:[],agenda:null}]).ctx;
     const upperColor=[...unmasked.getImageData(Math.floor(weeklyCurrentX),Math.floor(weeklyCurrentBar.y+weeklyCurrentBar.height*.62),1,1).data];
-    assert.deepEqual(upperColor,[101,225,255,255]);
+    assert.deepEqual(upperColor,[37,201,244,255]);
     const rainPixels=paintLabels([rainLayer]).ctx.getImageData(rainX,rainY,1,1).data;
-    const borderColor=[178,242,255];
+    const borderColor=[137,233,255];
     assert(rainPixels[3]>=250 && upperColor.slice(0,3).every((channel,i)=>
       rainPixels[i]>=channel-2 && rainPixels[i]<=borderColor[i]+2),
       'The narrow timeline bars use the same fill and border as the weekly bars');
@@ -1199,7 +1246,10 @@ async function main() {
     assert.equal(weekly.lensRect,frame.rect);
     const renderWeather=op=>paint({size:model.image.size,ops:[op]}).getContext('2d')
       .getImageData(0,0,bitmap.width,bitmap.height).data;
-    const bent=renderWeather(weekly),straight=renderWeather({...weekly,lensRect:null});
+    // Temperature labels have their own seam-aware placement assertions.
+    // Compare only the geometry affected by refraction here.
+    const weatherGeometry={...weekly,lineMarks:[]};
+    const bent=renderWeather(weatherGeometry),straight=renderWeather({...weatherGeometry,lensRect:null});
     let changed=0;
     for(let i=0;i<bent.length;i+=4){
       if(bent[i]===straight[i]&&bent[i+1]===straight[i+1]&&bent[i+2]===straight[i+2]&&bent[i+3]===straight[i+3])continue;
@@ -1260,8 +1310,10 @@ async function main() {
     assert.equal(fallbackBitmap.getContext('2d').getImageData(x,y,1,1).data[3],255,'Fallback backdrop fills each corner');
 
   for(const [width,height] of [[634.5,305.5],[715.5,342],[744,348],[980,400]]){
+    const ipadForecast=forecast.map((hour,index)=>({...hour,windSpeed:8+index%16,
+      windGust:index%24===18?null:16+index%18,windDirection:90*(Math.floor(index/6)%4)}));
     const large=await render(host,options(at(17,15,6),crowdedItems,{
-      displaySize:atSize(width,height,'systemExtraLarge'),hourlyWeather:{hours:forecast,daily},
+      displaySize:atSize(width,height,'systemExtraLarge'),hourlyWeather:{hours:ipadForecast,daily},
     }));
     const ops=flatten(large.image), weekly=weather(ops,true), timeline=weather(ops,false);
     const capsule=ops.find(op=>op.type==='weekdayCapsule'&&op.filled);
@@ -1274,6 +1326,15 @@ async function main() {
     assert(ops.some(op=>op.type==='mediumWeekDividers'&&op.rect.y===weekly.rect.y));
     assert(ops.some(op=>op.type==='titleGlass'&&op.lightRim));
     const ipadLens=ops.find(op=>op.type==='titleGlass'&&op.lightRim);
+    assertProportionalWeather(weekly,timeline);
+    assertFocusedPeak(weekly,ipadLens);
+    for(const graph of [weekly,timeline]){
+      const points=graph.wind.runs.flat();
+      assert.deepEqual([...new Set(points.flatMap(point=>point.direction===null?[]:[point.direction]))].sort((a,b)=>a-b),
+        [0,90,180,270],'The iPad represents all four wind directions');
+      assert(points.some(point=>point.gustY===null)&&points.some(point=>point.gustY!==null&&point.gustY<point.y),
+        'The iPad preserves both the gust band and missing gust information');
+    }
     assert.equal(weekly.weekBlurRadius,1.5,'The iPad uses the same subtle outside-lens blur');
     assert.equal(weekly.weekMask,ipadLens.path,'The iPad blur follows the moving lens');
     assert(ops.filter(op=>op.type==='weekdayCapsule').every(op=>!op.weekBlurRadius),

@@ -384,7 +384,7 @@ function replayMaskedWeek(ctx,op,width,height){
         y:lensCenter+(mark.y-graphCenter)*zoom,size:mark.size*zoom})):op.marks;
       replayMediumMoon(ctx,{marks});
     }
-    else if(op.type==='mediumWeather')replayMediumWeather(ctx,focused?op:{...op,lensRect:null},tint);
+    else if(op.type==='mediumWeather')replayMediumWeather(ctx,op,tint,focused);
     else if(op.type==='mediumDaylight')replayMediumDaylight(ctx,op.bands,tint,undefined,focused?lensBend(op):null);
     else if(op.type==='fillRect'){
       ctx.fillStyle=op.state.fill.css();
@@ -589,9 +589,9 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip,bend=null){
     const bar=ctx.createLinearGradient?.(dawn,0,dusk,0);
     if(bar?.addColorStop){
       for(const {position,strength} of solar)
-        bar.addColorStop(position,tint('rgba(255,218,77,'+Math.min(1,strength*1.13)+')'));
+        bar.addColorStop(position,tint('rgba(255,209,54,'+Math.min(1,strength*1.13)+')'));
       ctx.save();ctx.fillStyle=bar;
-      ctx.shadowColor='rgba(255,194,53,0.90)';ctx.shadowBlur=8;
+      ctx.shadowColor='rgba(255,189,48,0.84)';ctx.shadowBlur=7;
       fillBand(left,right,solarTop,solarTop+3);
       ctx.restore();
     }
@@ -649,7 +649,42 @@ function lensBend({lensRect:r,weekMask}){
   };
 }
 
+function weeklyLabelLayout(op, focused, bend) {
+  const {lensRect:lens,lensGraphRect:graph,weekMask}=op;
+  if(!lens||!graph||!weekMask?.length)return null;
+  const zoom=lens.height/graph.height;
+  const cx=lens.x+lens.width/2;
+  const points=weekMask.filter(([method])=>method==='moveTo'||method==='lineTo')
+    .map(([,x,y])=>[cx+(x-cx)/zoom,graph.y+(y-lens.y)/zoom]);
+  const left=lens.x,right=left+lens.width;
+  const spanAt=y=>{
+    let min=Infinity,max=-Infinity;
+    for(let i=0;i<points.length;i++){
+      const [ax,ay]=points[i],[bx,by]=points[(i+1)%points.length];
+      if(ay===by||y<Math.min(ay,by)||y>Math.max(ay,by))continue;
+      const x=ax+(bx-ax)*(y-ay)/(by-ay);
+      min=Math.min(min,x);
+      max=Math.max(max,x);
+    }
+    return [min,max];
+  };
+  return {
+    includes(mark,width){
+      const point=bend?bend(mark.x,mark.y):mark;
+      const [start,end]=spanAt(point.y);
+      return (point.x>=start&&point.x<=end&&lens.width/zoom>=width)===focused;
+    },
+    horizontal(mark,top,bottom){
+      if(!focused)return mark.x<cx?[-Infinity,left-3]:[right+3,Infinity];
+      const [leftTop,rightTop]=spanAt(top-2);
+      const [leftBottom,rightBottom]=spanAt(bottom+2);
+      return [Math.max(leftTop,leftBottom)+2,Math.min(rightTop,rightBottom)-2];
+    },
+  };
+}
+
 function replayWind(ctx, wind, weekly, bend, obstacles) {
+  const windColor = '#F43D36';
   const covered = (x, y) => obstacles.some(rect =>
     x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
     y >= rect.y - 4 && y <= rect.y + rect.height + 4);
@@ -660,7 +695,7 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
   ctx.save();
   // Fill only the space between sustained wind and gusts. Missing
   // gust readings end the band without interrupting the speed line.
-  ctx.fillStyle = 'rgba(227, 62, 67, .12)';
+  ctx.fillStyle = 'rgba(211, 43, 48, .17)';
   for (const run of wind.runs) {
     let start = 0;
     while (start < run.length) {
@@ -676,8 +711,8 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
         // Trace the outside edge of the gust band with a solid red line.
         ctx.beginPath();
         for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
-        ctx.strokeStyle = 'rgba(255, 87, 82, .72)';
-        ctx.lineWidth = weekly ? 1.2 : 1.65;
+        ctx.strokeStyle = 'rgba(244, 61, 54, .82)';
+        ctx.lineWidth = weekly ? 1.25 : 1.75;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.stroke();
@@ -685,11 +720,11 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
       start = end;
     }
   }
-  ctx.strokeStyle = '#FF5752';
-  ctx.lineWidth = weekly ? 2.05 : 2.85;
+  ctx.strokeStyle = windColor;
+  ctx.lineWidth = weekly ? 2.15 : 3.15;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const dash = weekly ? 7 : 13, gap = weekly ? 4 : 7;
+  const dash = weekly ? 8 : 15, gap = weekly ? 4 : 7;
   const period = dash + gap;
   // Walk the rendered path so the dash rhythm also follows the lens.
   // This uses basic path commands supported by the Scripting canvas.
@@ -719,7 +754,7 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
       previous = next;
     }
   }
-  for (const [dashes, opacity] of [[clearDashes, 1], [mutedDashes, .39]]) {
+  for (const [dashes, opacity] of [[clearDashes, 1], [mutedDashes, .68]]) {
     if (!dashes.length) continue;
     ctx.globalAlpha = fullOpacity * opacity;
     ctx.beginPath();
@@ -729,12 +764,15 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
     }
     ctx.stroke();
   }
-  const size = weekly ? 5.5 : 12;
-  ctx.fillStyle = '#FF5752';
+  const size = weekly ? 6 : 13;
+  ctx.fillStyle = windColor;
+  ctx.strokeStyle = 'rgba(31, 9, 13, .8)';
+  ctx.lineWidth = weekly ? 1 : 1.5;
   for (const run of wind.runs) {
     for (const {x, y, direction} of run) {
       if (direction === null) continue;
-      ctx.globalAlpha = fullOpacity * (covered(x, y) ? .43 : 1);
+      const anchor = bend ? bend(x, y) : {x,y};
+      ctx.globalAlpha = fullOpacity * (covered(anchor.x, anchor.y) ? .84 : 1);
       // Meteorological degrees indicate where wind comes from. The arrow
       // points downwind, with north drawn upward.
       const angle = (direction + 180) * Math.PI / 180;
@@ -745,17 +783,19 @@ function replayWind(ctx, wind, weekly, bend, obstacles) {
       place('lineTo', x - dx * size * .36, y - dy * size * .36);
       place('lineTo', x - dx * size + dy * size * .65, y - dy * size - dx * size * .65);
       ctx.closePath();
+      ctx.stroke();
       ctx.fill();
     }
   }
   ctx.restore();
 }
 
-function replayMediumWeather(ctx,op,tint=originalColor){
+function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   const {rect,bars,curve,agenda,lineMarks,weekly,temperatureLabelSize}=op;
   ctx.save();
   ctx.beginPath();ctx.rect(rect.x,rect.y-22,rect.width,rect.height+30);ctx.clip();
-  const bend=weekly&&tint===originalColor?lensBend(op):null;
+  const lensRefraction=weekly&&tint===originalColor?lensBend(op):null;
+  const bend=focused?lensRefraction:null;
   replayMediumRainProbability(ctx,op,tint,bend);
   if(weekly)replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
   replayMediumPrecipitationSymbols(ctx,op.weatherMarks,weekly,tint,bend);
@@ -812,8 +852,12 @@ function replayMediumWeather(ctx,op,tint=originalColor){
   if(weekly)replayMediumRainBars(ctx,bars,tint,bend);
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
-    const anchors=bend?lineMarks.map(mark=>({...mark,...bend(mark.x,mark.y)})):lineMarks;
-    replayMediumTemperatureLabels(ctx,anchors,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,rect,op.temperatureScale.top-7-(temperatureLabelSize+1));
+    const layout=weeklyLabelLayout(op,focused,lensRefraction);
+    ctx.font=canvasFont(new Font('AvenirNext-DemiBold',temperatureLabelSize));
+    const marks=layout?lineMarks.filter(mark=>layout.includes(mark,ctx.measureText(mark.value).width+14)):lineMarks;
+    const anchors=bend?marks.map(mark=>({...mark,...bend(mark.x,mark.y)})):marks;
+    replayMediumTemperatureLabels(ctx,anchors,rect.x,rect.x+rect.width,temperatureLabelSize,tint,agendaBounds,
+      rect,op.temperatureScale.top-7-(temperatureLabelSize+1),layout?.horizontal);
   }
   ctx.restore();
 }
@@ -850,7 +894,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     }
     ctx.closePath();
     const alpha=group.reduce((sum,part)=>sum+part.alpha,0)/group.length;
-    ctx.fillStyle=tint('rgba(215,228,241,'+Math.min(.62,.13+alpha*.70)+')');ctx.fill();
+    ctx.fillStyle=tint('rgba(215,228,241,'+Math.min(.57,.14+alpha*.63)+')');ctx.fill();
     ctx.strokeStyle=tint('rgba(243,249,255,'+Math.min(.96,.42+alpha*.81)+')');
     ctx.stroke();
   }
@@ -889,7 +933,7 @@ function replayMediumPrecipitationSymbols(ctx, marks, weekly, tint, bend) {
       ctx.bezierCurveTo(x-1.6,2.4,x-3.4,4.2,x-3.4,6.2);
       ctx.bezierCurveTo(x-3.4,10,x+3.4,10,x+3.4,6.2);
       ctx.bezierCurveTo(x+3.4,4.2,x+1.6,2.4,x,0);
-      ctx.fillStyle=tint('#65E1FF');ctx.fill();
+      ctx.fillStyle=tint('#25C9F4');ctx.fill();
     }
     if(mark.storm){
       ctx.translate(mark.rain?4:0,0);
@@ -904,18 +948,22 @@ function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
   ctx.save();
   for(const {x,y,width,height,color} of bars){
     if(width<=0||height<=0)continue;
-    const anchor=bend?bend(x+width/2,y):{x:x+width/2,y};
-    const left=anchor.x-width/2;
+    const center=x+width/2;
+    const top=bend?bend(center,y):{x:center,y};
+    const bottom=bend?bend(center,y+height):{x:center,y:y+height};
+    const left=(top.x+bottom.x-width)/2;
+    const barHeight=bottom.y-top.y;
+    if(barHeight<=0)continue;
+    const radius=Math.min(1,width/2,barHeight/2);
     ctx.fillStyle=tint(color);
     ctx.beginPath();
-    rainbowRoundedPath(ctx,left,anchor.y,width,height,Math.min(1,width/2,height/2));
+    rainbowRoundedPath(ctx,left,top.y,width,barHeight,radius);
     ctx.fill();
     // Keep the outline within the original bar and preserve its forecast fill.
-    const border=Math.min(.72,width*.3,height*.25),inset=border/2;
+    const border=Math.min(.72,width*.3,barHeight*.25),inset=border/2;
     ctx.beginPath();
-    rainbowRoundedPath(ctx,left+inset,anchor.y+inset,width-border,height-border,
-      Math.max(0,Math.min(1,width/2,height/2)-inset));
-    ctx.lineWidth=border;ctx.strokeStyle=tint('#B2F2FF');ctx.stroke();
+    rainbowRoundedPath(ctx,left+inset,top.y+inset,width-border,barHeight-border,Math.max(0,radius-inset));
+    ctx.lineWidth=border;ctx.strokeStyle=tint('#89E9FF');ctx.stroke();
   }
   ctx.restore();
 }
@@ -956,35 +1004,50 @@ function replayCurrentTemperature(ctx,{x,y,color,value,bounds,obstacles,showValu
   ctx.restore();
 }
 
-function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[],weekBounds,minLabelTop=-Infinity){
+function replayMediumTemperatureLabels(ctx,lineMarks,panelLeft,panelRight,size,tint=originalColor,obstacles=[],weekBounds,minLabelTop=-Infinity,labelBounds){
   ctx.font=canvasFont(new Font('AvenirNext-DemiBold',size));
   const height=size+1;
   const gap=7;
   const placed=[];
-  for(const {x,y,value,maximum,left,right} of lineMarks){
+  for(const mark of lineMarks){
+    const {x,y,value,maximum,left,right}=mark;
     const color=tint(maximum?'#FFFFFF':'#AEB8C2');
     const width=ctx.measureText(value).width+6;
-    const clampX=px=>Math.max(Math.max(panelLeft,left)+width/2+1,
-      Math.min(Math.min(panelRight,right)-width/2-1,px));
-    const anchor=clampX(x);
+    const clampX=(px,top)=>{
+      const [visibleLeft,visibleRight]=labelBounds?.(mark,top,top+height)??[-Infinity,Infinity];
+      let start=Math.max(panelLeft,left,visibleLeft),end=Math.min(panelRight,right,visibleRight);
+      if(labelBounds&&end-start<width+2){
+        // An extremum near the moving seam can use the nearest available
+        // room in the same lens pass, even across a weekday boundary.
+        start=Math.max(panelLeft,visibleLeft);
+        end=Math.min(panelRight,visibleRight);
+      }
+      if(end-start<width+2)return null;
+      return Math.max(start+width/2+1,Math.min(end-width/2-1,px));
+    };
     const base=Math.max(minLabelTop,y-gap-height);
-    let cx=anchor,top=base;
+    let cx=clampX(x,base),top=base;
+    const anchor=cx??x;
     const avoid=[...obstacles,...placed];
-    if(avoid.length){
+    if(cx===null||avoid.length){
       const score=(px,py)=>{
         const overlap=coveredArea(px-width/2-2,py-2,width+4,height+4,avoid)/(width*height);
         const obstruction=overlap>0?size*(2+3*Math.min(1,overlap)):0;
-        return Math.hypot((px-anchor)*1.5,py-base)+obstruction;
+        return Math.hypot((px-x)*1.5,py-base)+obstruction;
       };
       const step=3,maxX=Math.floor(size/step)*step,maxY=size*.75;
-      let best=score(cx,top);
-      for(let dy=0;dy<=maxY;dy+=step)for(let dx=-maxX;dx<=maxX;dx+=step){
-        const px=clampX(anchor+dx),py=base-dy;
+      let best=cx===null?Infinity:score(cx,top);
+      const lowest=cx===null&&weekBounds?Math.max(maxY,weekBounds.y+weekBounds.height-height-base):0;
+      for(let dy=-lowest;dy<=maxY;dy+=step)for(let dx=-maxX;dx<=maxX;dx+=step){
+        const py=base-dy;
         if(py<minLabelTop||(weekBounds&&(py<weekBounds.y||py+height>weekBounds.y+weekBounds.height)))continue;
+        const px=clampX(anchor+dx,py);
+        if(px===null)continue;
         const candidate=score(px,py);
         if(candidate<best){best=candidate;cx=px;top=py;}
       }
     }
+    if(cx===null)continue;
     thermalCanvasInk(ctx,value,cx,top+height/2,color);
     placed.push({x:cx-width/2,y:top,width,height});
   }
