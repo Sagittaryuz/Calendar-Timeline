@@ -1,3 +1,7 @@
+## Scripting 0.3.351
+
+- Ajuste visual aprovado: guias de horario opacas (5,4), UV reforcado, curva termica opaca e mais viva, vento #710000, chuva #15BEF3, simbolos de chuva e raios 15% maiores, barras de chuva mais estreitas e contorno branco opaco #F5F5F5. Mantem a geometria dos horarios, agenda, dados climaticos e contadores da 0.3.350.
+
 ## Scripting 0.3.350
 
 - Apenas nos quadros semanais: quando os indicadores pendentes de hoje comecam a encolher, passam uma unica vez para a proxima moldura; contadores de mesma cor e estado sao somados. Timeline inferior e vencimentos permanecem intocados.

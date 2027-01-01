@@ -214,7 +214,7 @@ const MEDIUM_WEEK_LENS_OVERHANG = 5;
 const MEDIUM_WEEK_TEMPERATURE_LABEL_SIZE = 19;
 const MEDIUM_THERMAL_TOP_FRACTION = .43;
 const MEDIUM_THERMAL_BOTTOM_FRACTION = .96;
-const MEDIUM_RAIN_SLOT_FILL = .68;
+const MEDIUM_RAIN_SLOT_FILL = .60;
 const MEDIUM_RAIN_REFERENCE_FRACTION = .27;
 const MEDIUM_HOUR_TICK_HEIGHT = 5;
 const MEDIUM_HOUR_TICK_OFFSET = 5;
@@ -5466,7 +5466,7 @@ function mediumWeatherGraph(days, from, to, xAt, top, bottom, weekly, sharedScal
       if (finish===null) continue;
       const amount=finiteWeatherNumber(record.rainMM);
       if (amount===null || amount<SETTINGS.rainEvidenceMinMM) continue;
-      const color='#25C9F4';
+      const color='#15BEF3';
       const stated = finiteWeatherNumber(record.rainStartTimestamp);
       const time = stated!==null && stated<finish ? stated : finish-WEATHER_HOUR_MS;
       if (time<start || time>=end) continue;
@@ -7586,7 +7586,7 @@ function drawRainDropStack(ctx, rect, fillColor, probabilityColor = false) {
   ctx.setLineWidth(Math.max(1,scaleVertical(1.2)));
   ctx.addPath(path);ctx.strokePath();
   ctx.setStrokeColor(previousStroke);ctx.setLineWidth(previousWidth);
-  ctx.setFillColor(new Color(fillColor.hex, fillColor.alpha * (probabilityColor ? 1 : 0.90)));
+  ctx.setFillColor(new Color('#15BEF3', 1));
   ctx.addPath(path);ctx.fillPath();
 }
 
@@ -7595,8 +7595,7 @@ function drawRainBar(ctx, rect, fillColor) {
   const height = Math.max(0, rect.height);
   if (width <= 0 || height <= 0) return;
 
-  ctx.setFillColor(fillColor);
-  ctx.fillRect(new Rect(rect.x, rect.y, width, height));
+  ctx.setFillColor(new Color('#15BEF3',1)); ctx.fillRect(new Rect(rect.x+width*.06, rect.y, width*.88, height));
 }
 
 function rainMillimetersForHour(hour) {
@@ -13374,7 +13373,7 @@ function drawTimelineHourGuides(ctx, guides) {
     for (const [index, {y, color}] of anchors.entries()) {
       const bottom = Math.min(end, anchors[index + 1]?.y ?? end);
       if (bottom <= y) continue;
-      ctx.setFillColor(new Color(color, .24));
+      ctx.setFillColor(new Color(color, 1));
       ctx.fillRect(new Rect(x - width / 2, y, width, bottom - y));
     }
   }

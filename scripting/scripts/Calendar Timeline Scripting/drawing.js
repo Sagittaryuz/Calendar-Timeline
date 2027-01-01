@@ -622,9 +622,9 @@ function replayMediumDaylight(ctx,bands,tint=originalColor,clip,bend=null){
   ctx.restore();
 }
 
-const thermalColors=[[-20,[24,75,170]],[0,[43,135,239]],[13,[137,215,255]],[13.999999,[137,215,255]],
-  [14,[255,207,78]],[20,[255,189,56]],[25,[255,162,41]],
-  [28,[255,125,43]],[30,[255,98,61]],[33,[247,78,133]],[40,[229,67,164]]];
+const thermalColors=[[-20,[15,74,212]],[0,[23,141,255]],[13,[88,211,255]],[13.999999,[88,211,255]],
+  [14,[255,225,43]],[20,[255,197,24]],[25,[255,166,15]],
+  [28,[255,112,15]],[30,[255,76,36]],[33,[255,47,128]],[40,[249,44,182]]];
 function thermalColor(value){
   const v=Math.max(thermalColors[0][0],Math.min(thermalColors.at(-1)[0],value));
   const index=Math.max(1,thermalColors.findIndex(stop=>stop[0]>=v));
@@ -730,11 +730,11 @@ function replayWindGusts(ctx, wind, weekly, bend) {
         // Trace the outside edge of the gust band with a solid red line.
         ctx.beginPath();
         for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
-        ctx.strokeStyle = 'rgba(244, 61, 54, .82)';
+        ctx.save();ctx.globalAlpha=1;ctx.strokeStyle = '#710000';
         ctx.lineWidth = weekly ? 1.25 : 1.75;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        ctx.stroke();
+        ctx.stroke();ctx.restore();
       }
       start = end;
     }
@@ -749,7 +749,7 @@ function replayWindForeground(ctx, op, bend) {
     return {x:point.x - 25, y:point.y - 27, width:50, height:23};
   });
   const obstacles = [...(op.obstacles ?? []), ...labelBounds];
-  const windColor = '#F43D36';
+  const windColor = '#710000';
   const covered = (x, y) => obstacles.some(rect =>
     x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
     y >= rect.y - 4 && y <= rect.y + rect.height + 4);
@@ -794,7 +794,7 @@ function replayWindForeground(ctx, op, bend) {
   }
   for (const [dashes, opacity] of [[clearDashes, 1], [mutedDashes, .68]]) {
     if (!dashes.length) continue;
-    ctx.globalAlpha = fullOpacity * opacity;
+    ctx.globalAlpha = 1;
     ctx.beginPath();
     for (const [startX, startY, endX, endY] of dashes) {
       ctx.moveTo(startX, startY);
@@ -810,7 +810,7 @@ function replayWindForeground(ctx, op, bend) {
     for (const {x, y, direction} of run) {
       if (direction === null) continue;
       const anchor = bend ? bend(x, y) : {x,y};
-      ctx.globalAlpha = fullOpacity * (covered(anchor.x, anchor.y) ? .84 : 1);
+      ctx.globalAlpha = 1;
       // Meteorological degrees indicate where wind comes from. The arrow
       // points downwind, with north drawn upward.
       const angle = (direction + 180) * Math.PI / 180;
@@ -854,9 +854,9 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
       ctx[move?'moveTo':'lineTo'](p.x,p.y);
     }
     ctx.lineCap='round';ctx.lineJoin='round';
-    const curveWidth=weekly?3.2:4;
+    const curveWidth=weekly?4.4:5.6;
     ctx.lineWidth=curveWidth+1.6;ctx.strokeStyle=tint('rgba(23,27,33,0.88)');ctx.stroke();
-    ctx.lineWidth=curveWidth;ctx.strokeStyle=gradient?.addColorStop?gradient:tint('#D2E4F8');
+    ctx.globalAlpha=1;ctx.lineWidth=curveWidth;ctx.strokeStyle=gradient?.addColorStop?gradient:tint('#D2E4F8');
     if(adaptive){
       ctx.shadowColor='rgba(160,206,255,0.38)';ctx.shadowBlur=5;
     }
@@ -864,16 +864,17 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
     ctx.restore();
   }
   if(op.uvBars?.length){
+    ctx.save();
     // The same vertical level represents the same UV index in every line.
     const bottom=op.uvBars[0].bottom;
     const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
     const maximum=Math.max(11,op.temperatureScale.uvScaleMaximum??11);
     // Fine, continuous strokes: teal/green at the base, then yellow,
     // orange, red and violet as the forecast UV index increases.
-    for(const [uv,color] of [[0,'#008B79'],[1,'#44C578'],[3,'#DDD64F'],[6,'#F7A447'],[8,'#E95278'],[11,'#C44CE6']])
+    for(const [uv,color] of [[0,'#00BFA5'],[1,'#35F27B'],[3,'#F4F32B'],[6,'#FFAA24'],[8,'#FF416B'],[11,'#DC50FF']])
       gradient.addColorStop(uv/maximum,tint(color));
-    if(maximum>11)gradient.addColorStop(1,tint('#C44CE6'));
-    ctx.strokeStyle=gradient;ctx.lineWidth=1.0;ctx.lineCap='butt';ctx.beginPath();
+    if(maximum>11)gradient.addColorStop(1,tint('#DC50FF'));
+    ctx.globalAlpha=1;ctx.strokeStyle=gradient;ctx.lineWidth=weekly?1.65:2;ctx.lineCap='butt';ctx.beginPath();
     for(const bar of op.uvBars){
       if(!bend){ctx.moveTo(bar.x,bar.bottom);ctx.lineTo(bar.x,bar.y);continue;}
       const count=Math.max(1,Math.ceil((bar.bottom-bar.y)/3));
@@ -883,6 +884,7 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
       }
     }
     ctx.stroke();
+    ctx.restore();
   }
   if(weekly){
     replayMediumRainBars(ctx,bars,tint,bend);
@@ -919,7 +921,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     }
   }
   ctx.save();
-  ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.2;
+  ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=3;
   const map=(x,y)=>bend?bend(x,y):{x,y};
   const move=(x,y)=>{const p=map(x,y);ctx.moveTo(p.x,p.y);};
   const bezier=(x1,y1,x2,y2,x3,y3)=>{const a=map(x1,y1),b=map(x2,y2),c=map(x3,y3);ctx.bezierCurveTo(a.x,a.y,b.x,b.y,c.x,c.y);};
@@ -971,8 +973,8 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
     ctx.fillStyle=tone('215,228,241',.57,.14,.63);
     ctx.fill();
     if(openStart||openEnd)path(false);
-    ctx.strokeStyle=tone('243,249,255',.96,.42,.81);
-    ctx.stroke();
+    ctx.save();ctx.globalAlpha=1;ctx.strokeStyle=tint('#F5F5F5');
+    ctx.stroke();ctx.restore();
   }
   ctx.restore();
 }
@@ -1001,14 +1003,14 @@ function replayMediumRainProbability(ctx, op, tint, bend) {
 function replayMediumPrecipitationSymbols(ctx, marks, tint, bend) {
   for(const mark of marks??[]){
     const anchor=bend?bend(mark.x,mark.y):mark;
-    ctx.save();ctx.translate(anchor.x,anchor.y);ctx.scale(mark.scale,mark.scale);
+    ctx.save();ctx.translate(anchor.x,anchor.y);ctx.scale(mark.scale*1.15,mark.scale*1.15);ctx.globalAlpha=1;
     if(mark.rain){
       const x=mark.storm?-4:0;
       ctx.beginPath();ctx.moveTo(x,0);
       ctx.bezierCurveTo(x-1.6,2.4,x-3.4,4.2,x-3.4,6.2);
       ctx.bezierCurveTo(x-3.4,10,x+3.4,10,x+3.4,6.2);
       ctx.bezierCurveTo(x+3.4,4.2,x+1.6,2.4,x,0);
-      ctx.fillStyle=tint('#25C9F4');ctx.fill();
+      ctx.globalAlpha=1;ctx.fillStyle=tint('#15BEF3');ctx.fill();
     }
     if(mark.storm){
       ctx.translate(mark.rain?4:0,0);
@@ -1030,7 +1032,7 @@ function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
     const barHeight=bottom.y-top.y;
     if(barHeight<=0)continue;
     const radius=Math.min(1,width/2,barHeight/2);
-    ctx.fillStyle=tint(color);
+    ctx.globalAlpha=1;ctx.fillStyle=tint(color);
     ctx.beginPath();
     rainbowRoundedPath(ctx,left,top.y,width,barHeight,radius);
     ctx.fill();
@@ -1038,7 +1040,7 @@ function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
     const border=Math.min(.72,width*.3,barHeight*.25),inset=border/2;
     ctx.beginPath();
     rainbowRoundedPath(ctx,left+inset,top.y+inset,width-border,barHeight-border,Math.max(0,radius-inset));
-    ctx.lineWidth=border;ctx.strokeStyle=tint('#89E9FF');ctx.stroke();
+    ctx.lineWidth=border;ctx.strokeStyle=tint('#15BEF3');ctx.stroke();
   }
   ctx.restore();
 }

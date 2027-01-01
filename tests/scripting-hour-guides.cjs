@@ -10,7 +10,7 @@ const item = (kind, identifier, start, end, extra = {}) => ({
 });
 const close = (a, b) => Math.abs(a - b) < 1e-6;
 const guides = model => flatten(model.image)
-  .filter(op => op.type === 'fillRect' && op.state.fill?.alpha === .24 && op.rect.width === 5.4);
+  .filter(op => op.type === 'fillRect' && op.state.fill?.alpha === 1 && op.rect.width === 5.4);
 const axis = (model, date) => (+date - model.windowStart) /
   (model.windowEnd - model.windowStart) * model.hourLegend.width;
 const checkDates = (model, dates) => {
