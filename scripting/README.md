@@ -1,3 +1,9 @@
+## Scripting 0.3.348 - todos os lembretes de hoje distribuídos em amanhã
+
+Quando a janela comprime o dia atual, todos os lembretes não encerrados desse dia são encaminhados visualmente à região de amanhã. Não ficam títulos comprimidos na esquerda. A distribuição primeiro reserva a largura legível mínima para cada item, depois expande os títulos em espaço disponível, incluindo espaços ao lado dos nomes de aniversariantes (que não são mais charts). A origem "Hoje ·" permanece explícita. Lembretes, compromissos e aniversariantes efetivos de amanhã não são deslocados; somente se o espaço acabar surge contador do restante. Horários e registros do Apple Lembretes não são alterados.
+
+Teste de seis lembretes pendentes às 21h07, com dois lembretes, reunião e aniversário reais de amanhã, em sete tamanhos; todos os seis renderizam sem colisões. Validação física pendente.
+
 ## Scripting 0.3.347 - distribuição visual dos lembretes de hoje
 
 Quando a janela móvel deixa menos de metade do espaço para hoje, lembretes pendentes de hoje que ficariam comprimidos podem ocupar áreas livres do próximo dia. A marca “Hoje ·” mantém sua origem explícita. É apenas um rearranjo visual: nenhum horário, vencimento, categoria, cor ou registro do Apple Lembretes é alterado. Compromissos, aniversários e lembretes reais de amanhã são posicionados primeiro e nunca desalojados. Sem espaço suficiente, conserva-se a contagem por categoria, inclusive um contador “HOJE +N” em espaço livre quando o trecho de hoje é estreito. Os totais semanais permanecem registrados mesmo quando absolutamente nenhuma área comporta outro rótulo.
