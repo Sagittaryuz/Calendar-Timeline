@@ -10,11 +10,11 @@ const previousRender = compile(require('node:child_process').execFileSync('git',
   ['show','dbaaf62:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 // Isolate the earlier weather-bottom regression from the intentionally new
 // agenda redistribution; the remaining tests exercise the production renderer.
-const weatherBottomAfter=compile(raw.replace('const MEDIUM_RAIN_SLOT_FILL = .60;','const MEDIUM_RAIN_SLOT_FILL = .68;').replace("const color='#15BEF3';","const color='#25C9F4';").replace('if(isToday&&rollingToday&&lens&&shrinks&&nextBounds)','if(false&&isToday&&rollingToday&&lens&&shrinks&&nextBounds)').replace('if(mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)','if(false&&mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)'));
+const weatherBottomAfter=compile(raw.replace('const MEDIUM_RAIN_SLOT_FILL = .60;','const MEDIUM_RAIN_SLOT_FILL = .68;').replace("const color='#15BEF3';","const color='#25C9F4';").replace('if(isToday&&rollingToday&&lens&&shrinks&&nextBounds)','if(false&&isToday&&rollingToday&&lens&&shrinks&&nextBounds)').replace('function timelineTodayCompressionBoundary(item) {','function timelineTodayCompressionBoundary(item) { return Infinity;'));
 const weatherBottomBefore=compile(require('node:child_process').execFileSync('git',[
   'show','4f72842:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 const carryoverBefore=compile(require('node:child_process').execFileSync('git',[
-  'show','dae3d45:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
+  'show','e281c54:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 const centerX = op => op.rect.x + op.rect.width / 2;
 const lens = model => flatten(model.image).find(op=>op.type==='titleGlass');
 const midnightAt = model => model.hourLegend.x+model.temporal.midnightX;
@@ -1416,12 +1416,17 @@ async function main() {
          const previewOptions=()=>options(at(17,22),entries,{displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:forecast,daily},holidayDates:new Set()});
          const [old,newModel]=await Promise.all([carryoverBefore(host,previewOptions()),render(host,previewOptions())]);
          const oldImage=paint(old.image),newImage=paint(newModel.image);
+         const splitY=Math.floor(flatten(newModel.image).find(op=>op.type==='timelineGlass').rect.y)-2;
+         const a=oldImage.getContext('2d').getImageData(0,0,oldImage.width,splitY).data;
+         const b=newImage.getContext('2d').getImageData(0,0,newImage.width,splitY).data;
+         assert.deepEqual(a,b,'Upper frame pixels are identical to 0.3.355');
+
          const comparison=canvas.createCanvas(newImage.width,newImage.height*2+88),c=comparison.getContext('2d');
          c.fillStyle='#171717';c.fillRect(0,0,comparison.width,comparison.height);c.font='bold 24px sans-serif';c.fillStyle='#FFFFFF';
-         c.fillText('Antes · 22h · 0.3.346',20,30);c.drawImage(oldImage,0,44);
-         c.fillText('Depois · 22h · 0.3.347',20,newImage.height+74);c.drawImage(newImage,0,newImage.height+88);
-         fs.writeFileSync(path.join(out,'Calendar-Timeline-comparativo-lembretes-0347.png'),comparison.toBuffer('image/png'));
-         fs.writeFileSync(path.join(out,'Calendar-Timeline-lembretes-0347.png'),newImage.toBuffer('image/png'));
+         c.fillText('Antes - 22h - 0.3.355',20,30);c.drawImage(oldImage,0,44);
+         c.fillText('Depois - 22h - 0.3.356',20,newImage.height+74);c.drawImage(newImage,0,newImage.height+88);
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-comparativo-moldura2-0356.png'),comparison.toBuffer('image/png'));
+         fs.writeFileSync(path.join(out,'Calendar-Timeline-moldura2-0356.png'),newImage.toBuffer('image/png'));
        }
        if(width===364){
          const oldWeatherImage=paint(beforeBottom.image),beforePixels=oldWeatherImage.getContext('2d').getImageData(0,0,bitmap.width,bitmap.height).data;

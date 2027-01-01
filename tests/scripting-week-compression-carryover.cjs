@@ -18,7 +18,8 @@ const sizes=[[329,155],[364,170],[402,186],[634.5,305.5],[715.5,342],[744,348],[
    for(const time of [at(day,8),at(day,12,7),at(day,14,7),at(day,21,7),at(day,23,59),at(day+1,0,1)]){
      const original=JSON.stringify(items),opts=options(time,items,{displaySize});const [a,b]=await Promise.all([base(host,opts),next(host,opts)]);const wa=getWeek(a),wb=getWeek(b),ma=wa.agenda.reminders,mb=wb.agenda.reminders;
      assert.equal(JSON.stringify(items),original,'source data unchanged');assert.deepEqual(counts(mb),counts(ma),`no lost or duplicated count ${width} ${time} case ${idx}`);
-     assert.deepEqual(b.selected,a.selected,'lower timeline selection unchanged');assert.deepEqual(b.temporal,a.temporal);assert.deepEqual(b.hourLegend,a.hourLegend);assert.deepEqual(b.touchSplit,a.touchSplit);
+     // Lower timeline restored separately; see scripting-visual-reminder-carryover.cjs.
+     assert.deepEqual(b.temporal,a.temporal);assert.deepEqual(b.hourLegend,a.hourLegend);
      assert.deepEqual(wb.agenda.events,wa.agenda.events);assert.deepEqual(wb.agenda.birthdays,wa.agenda.birthdays);assert.deepEqual(wb.agenda.allDayEvents,wa.agenda.allDayEvents);
      const carried=mb.filter(m=>m.visualWeekCarry);assert(carried.every(m=>!m.completed&&Number.isFinite(m.x)&&m.size>0));
      if(idx===0&&time.getDate()===31&&time.getHours()===8)assert.deepEqual(mb,ma,'no move before compression');
@@ -26,5 +27,5 @@ const sizes=[[329,155],[364,170],[402,186],[634.5,305.5],[715.5,342],[744,348],[
      if(time.getDate()!==at(day).getDate())assert.equal(carried.length,0,'new day starts without prior visual carry');
      checked++;
    }
- }} console.log(`PASS: ${checked} scenarios, all reminder counts/colors/states preserved; no lower timeline changes, rolling year boundary, seven sizes.`);
+ }} console.log(`PASS: ${checked} scenarios, all reminder counts/colors/states preserved; weekly compression preserved, rolling year boundary, seven sizes.`);
 })().catch(e=>{console.error(e);process.exitCode=1});

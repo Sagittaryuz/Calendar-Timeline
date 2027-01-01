@@ -1,3 +1,7 @@
+## Scripting 0.3.356
+
+- Restaura a compressao original da moldura 2 (charts, lembretes e contadores) sem deslocar visualmente lembretes de hoje para amanha na timeline inferior. Os nomes de hoje se comprimem antes da divisoria da meia-noite, sem cortar eventos que realmente atravessam a data. Moldura 1, soma dos contadores por cor, clima e dados permanecem iguais a 0.3.355.
+
 ## Scripting 0.3.355
 
 - Barras de chuva em primeiro plano sobre o UV: a tinta UV e recortada somente na area de sobreposicao, preservando alturas, posicoes, cores, demais camadas e escalas dos dois quadros.
