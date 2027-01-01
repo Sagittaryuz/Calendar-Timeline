@@ -730,7 +730,7 @@ function replayWindGusts(ctx, wind, weekly, bend) {
         // Trace the outside edge of the gust band with a solid red line.
         ctx.beginPath();
         for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
-        ctx.save();ctx.globalAlpha=1;ctx.strokeStyle = '#FF0000';
+        ctx.save();ctx.globalAlpha=.80;ctx.strokeStyle = '#5C0000';
         ctx.lineWidth = weekly ? 1.25 : 1.75;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';

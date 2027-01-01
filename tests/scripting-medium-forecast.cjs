@@ -230,9 +230,9 @@ async function main() {
     const arc=ctx.arc.bind(ctx);ctx.arc=(...args)=>{arcs.push(args);arc(...args);};
     const scale=ctx.scale.bind(ctx);
     ctx.scale=(x,y)=>{scales.push([x,y]);scale(x,y);};
-    let pathStrokes=0;const strokeColors=[];
+    let pathStrokes=0;const strokeColors=[],strokeDetails=[];
     const stroke=ctx.stroke.bind(ctx);
-    ctx.stroke=(...args)=>{pathStrokes++;strokeColors.push(ctx.strokeStyle);stroke(...args);};
+    ctx.stroke=(...args)=>{pathStrokes++;strokeColors.push(ctx.strokeStyle);strokeDetails.push({color:ctx.strokeStyle,alpha:ctx.globalAlpha,cap:ctx.lineCap,join:ctx.lineJoin,width:ctx.lineWidth});stroke(...args);};
     const strokeText=ctx.strokeText.bind(ctx);
     ctx.strokeText=(text,x,y)=>{
       shadows.push({text,x,y,color:ctx.strokeStyle,width:ctx.lineWidth,blur:ctx.shadowBlur,shadowColor:ctx.shadowColor});
@@ -264,7 +264,7 @@ async function main() {
       },
     });
     d.replay(bridge,keepWeekMask?ops:ops.map(op=>({...op,weekMask:undefined})),1092,510,1092,510,()=>null);
-    return {texts,ctx,shadows,pathStrokes,scales,strokeColors,arcs};
+    return {texts,ctx,shadows,pathStrokes,scales,strokeColors,strokeDetails,arcs};
   }
   function assertThermalLabelSide(marks,texts) {
     const labels=texts.filter(({text})=>text.endsWith('°'));
@@ -1220,6 +1220,18 @@ async function main() {
         assert(columns.length,'The directional arrow is visible');
         return Math.max(...columns)-Math.min(...columns)+1;
       };
+      // Approved 0.3.353: only the solid gust edge changes color and opacity.
+      for(const weekly of [true,false]){
+        const graph=weather(flatten(windy.image),weekly);
+        const strokes=paintLabels([graph]).strokeDetails;
+        const solid=strokes.filter(s=>String(s.color).toUpperCase()==='#5C0000');
+        assert(solid.length>0,'A solid gust trace is rendered in each panel');
+        assert(solid.every(s=>Math.abs(s.alpha-.80)<.01&&s.cap==='round'&&s.join==='round'&&s.width===(weekly?1.25:1.75)),
+          'The gust edge has the exact approved opacity, round caps and original width');
+        const foreground=weekly?graph:flatten(windy.image).find(op=>op.type==='mediumTimelineWind');
+        assert(paintLabels([foreground]).strokeDetails.some(s=>String(s.color).toUpperCase()==='#FF0000'&&s.alpha===1),
+          'The dashed foreground wind remains pure red and opaque');
+      }
       const upperArrow=arrowWidth(true),lowerArrow=arrowWidth(false);
       assert(upperArrow>=11&&upperArrow<=15,'The weekly arrow has a readable footprint');
       assert(lowerArrow>=25&&lowerArrow<=30&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');

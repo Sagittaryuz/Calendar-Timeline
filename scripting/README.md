@@ -1,3 +1,7 @@
+## Scripting 0.3.353
+
+- Somente a linha sólida superior do vento (rajadas), com cor #5C0000, opacidade de 80% e terminação e junção arredondadas, conforme prévia aprovada. A faixa preenchida, a linha seccionada e as setas em #FF0000 permanecem iguais.
+
 ## Scripting 0.3.352
 
 - Apenas linha e setas do vento em vermelho puro #FF0000, com opacidade integral. Demais ajustes da 0.3.351 preservados.
