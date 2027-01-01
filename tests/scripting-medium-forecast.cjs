@@ -1193,8 +1193,13 @@ async function main() {
     if(width===364){
       const windyForecast=forecast.map((hour,i)=>({...hour,
         ...(hour.rainStartTimestamp===+at(18,12)?{symbol:'thunderstorm'}:{}),windSpeed:i%24===17?null:8+i%16,
-        windGust:i%24===18?null:35+i%22,windDirection:90}));
+        windGust:i%24===18?null:i%24===1?82:i%24===0||i%24===2?29:35+i%22,windDirection:90,rainChance:i%24<=3?95:hour.rainChance,headerRainChance:i%24<=3?95:hour.headerRainChance}));
       const windy=await run(at(17,15,6),windyForecast,[...crowdedItems,...extraReminders,late,later]);
+      const sample=[{x:0,y:100,gustY:90},{x:40,y:100,gustY:10},{x:80,y:100,gustY:90}];
+      const trace=d.windGustTrace(sample),peak=trace.findIndex(p=>p.x===40);
+      assert(peak>0&&trace[peak].y===10,'Exact observed gust peak retained');
+      assert(trace.every(p=>p.y>=10&&p.y<=90),'No invented gust overshoot');
+      assert(Math.abs(trace[peak-1].y-10)<1&&Math.abs(trace[peak+1].y-10)<1,'Both sides of sharp peak approach with horizontal tangent');
       const upperWind=weather(flatten(windy.image),true).wind;
       const lowerWind=weather(flatten(windy.image),false).wind;
       assert.equal(upperWind.maximum,lowerWind.maximum,'Wind uses the same scale in both panels');
@@ -1235,9 +1240,27 @@ async function main() {
       const upperArrow=arrowWidth(true),lowerArrow=arrowWidth(false);
       assert(upperArrow>=11&&upperArrow<=15,'The weekly arrow has a readable footprint');
       assert(lowerArrow>=25&&lowerArrow<=30&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
+      // Force the probability line and dashed sustained wind to cross.
+      // Same y=204, at the midpoint of a dash; the blue outline must be painted last.
+      for(const weekly of [true,false]){
+        const rect={x:100,y:100,width:150,height:150};
+        const crossing={type:'mediumWeather',rect,weekly,bars:[],uvBars:[],curve:[],cloudBands:[],weatherMarks:[],lineMarks:[],agenda:null,
+          temperatureLabelSize:18,temperatureScale:{top:100,bottom:250},wind:{runs:[[{x:100,y:204,gustY:160,direction:null},{x:250,y:204,gustY:180,direction:null}]]},
+          rainBase:250,rainProbability:[[{x:100,left:100,right:100,chance:95.8333333333},{x:250,left:250,right:250,chance:95.8333333333}]]};
+        const lower={...crossing,type:'mediumTimelineWind'};
+        const actual=paintLabels(weekly?[crossing]:[crossing,lower]);
+        const strokes=actual.strokeDetails.map(s=>String(s.color));
+        const red=strokes.findLastIndex(c=>c.toUpperCase()==='#FF0000');
+        const probability=strokes.findLastIndex(c=>c.includes('145,181,245')||c.includes('145, 181, 245'));
+        assert(red>=0&&probability>red,'The probability outline paints after the red wind at crossings');
+        const pixel=actual.ctx.getImageData(105,204,1,1).data;
+        assert(pixel[2]>0&&pixel[1]>0,'Blue probability pigment visibly overlays red wind at the crossing');
+      }
       const windOps=flatten(windy.image);
       const rain=windOps.find(op=>op.type==='mediumTimelineRain');
       const wind=windOps.find(op=>op.type==='mediumTimelineWind');
+      assert.deepEqual(wind.rainProbability,weather(windOps,false).rainProbability,'Live foreground gets the original precipitation data');
+      assert.equal(wind.rainBase,weather(windOps,false).rainBase);
       assert.equal(wind.clip,rain.clip,'Rain and foreground wind follow the same frame contour');
       assert(windOps.indexOf(rain)<windOps.indexOf(wind),'The timeline wind passes in front of the rain');
       assert(windOps.indexOf(wind)<windOps.findIndex(op=>op.type==='translucentChart'),

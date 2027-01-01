@@ -164,7 +164,12 @@ export function replay(ctx,ops,width,height,targetWidth,targetHeight,resolveSymb
       ctx.clip();
       if(op.type==='mediumTimelineClouds')replayMediumCloudBands(ctx,op.bands);
       else if(op.type==='mediumTimelineRain')replayMediumRainBars(ctx,op.bars);
-      else replayWindForeground(ctx,op);
+      else {
+        replayWindForeground(ctx,op);
+        // The probability outline is above both wind traces; its fill stays
+        // in the original background layer.
+        replayMediumRainProbability(ctx,op,originalColor,null,'stroke');
+      }
       ctx.restore();
     }
     else if(op.type==='mediumCurrentTemperature')replayCurrentTemperature(ctx,op);
@@ -706,6 +711,34 @@ function weeklyLabelLayout(op, focused, bend) {
   };
 }
 
+// Shape-preserving interpolation of the gust envelope. Horizontal tangents
+// at each observed extremum round the peak without reducing its magnitude;
+// monotone slopes avoid inventing stronger gusts between forecast samples.
+export function windGustTrace(points) {
+  if (points.length < 2) return points.map(p=>({x:p.x,y:p.gustY}));
+  const slopes=points.slice(1).map((p,i)=>(p.gustY-points[i].gustY)/Math.max(1e-6,p.x-points[i].x));
+  const tangents=points.map((p,i)=>{
+    if(i===0)return slopes[0];
+    if(i===points.length-1)return slopes[i-1];
+    const a=slopes[i-1],b=slopes[i];
+    return a*b>0?2*a*b/(a+b):0;
+  });
+  const trace=[{x:points[0].x,y:points[0].gustY}];
+  for(let i=0;i<points.length-1;i++){
+    const a=points[i],b=points[i+1],dx=b.x-a.x;
+    const steps=Math.max(12,Math.min(48,Math.ceil(dx/1.5)));
+    for(let j=1;j<=steps;j++){
+      const t=j/steps,t2=t*t,t3=t2*t;
+      const y=(2*t3-3*t2+1)*a.gustY+(t3-2*t2+t)*dx*tangents[i]+
+        (-2*t3+3*t2)*b.gustY+(t3-t2)*dx*tangents[i+1];
+      // Keep the filled envelope above the original sustained wind line.
+      const clamped=Math.min(Math.max(Math.min(a.gustY,b.gustY),Math.min(Math.max(a.gustY,b.gustY),y)),a.y+(b.y-a.y)*t);
+      trace.push({x:a.x+dx*t,y:j===steps?b.gustY:clamped});
+    }
+  }
+  return trace;
+}
+
 function replayWindGusts(ctx, wind, weekly, bend) {
   const place = (method, x, y) => {
     const point = bend ? bend(x, y) : {x, y};
@@ -722,14 +755,15 @@ function replayWindGusts(ctx, wind, weekly, bend) {
       let end = start + 1;
       while (end < run.length && run[end].gustY !== null) end++;
       if (end - start > 1) {
+        const trace=windGustTrace(run.slice(start,end));
         ctx.beginPath();
-        for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
+        trace.forEach((p,i)=>place(i===0?'moveTo':'lineTo',p.x,p.y));
         for (let i = end - 1; i >= start; i--) place('lineTo', run[i].x, run[i].y);
         ctx.closePath();
         ctx.fill();
         // Trace the outside edge of the gust band with a solid red line.
         ctx.beginPath();
-        for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
+        trace.forEach((p,i)=>place(i===0?'moveTo':'lineTo',p.x,p.y));
         ctx.save();ctx.globalAlpha=.80;ctx.strokeStyle = '#5C0000';
         ctx.lineWidth = weekly ? 1.25 : 1.75;
         ctx.lineJoin = 'round';
@@ -834,7 +868,7 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   ctx.beginPath();ctx.rect(rect.x,rect.y-22,rect.width,rect.height+30);ctx.clip();
   const lensRefraction=weekly&&tint===originalColor?lensBend(op):null;
   const bend=focused?lensRefraction:null;
-  replayMediumRainProbability(ctx,op,tint,bend);
+  replayMediumRainProbability(ctx,op,tint,bend,op.wind?.runs.length?'fill':'both');
   if(weekly)replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
   replayMediumPrecipitationSymbols(ctx,op.weatherMarks,tint,bend);
   if(op.wind?.runs.length)replayWindGusts(ctx,op.wind,weekly,bend);
@@ -888,7 +922,10 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   }
   if(weekly){
     replayMediumRainBars(ctx,bars,tint,bend);
-    if(op.wind?.runs.length)replayWindForeground(ctx,op,bend);
+    if(op.wind?.runs.length){
+      replayWindForeground(ctx,op,bend);
+      replayMediumRainProbability(ctx,op,tint,bend,'stroke');
+    }
   }
   const agendaBounds=agenda?replayMediumAgenda(ctx,agenda,tint):[];
   if(weekly){
@@ -980,7 +1017,7 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
 }
 
 // Probability uses a continuous scale independent of the precipitation bars.
-function replayMediumRainProbability(ctx, op, tint, bend) {
+function replayMediumRainProbability(ctx, op, tint, bend, phase='both') {
   const base=op.rainBase, height=(base-op.rect.y)*.32;
   const map=(x,y)=>bend?bend(x,y):{x,y};
   const put=(method,x,y)=>{const p=map(x,y);ctx[method](p.x,p.y);};
@@ -989,15 +1026,19 @@ function replayMediumRainProbability(ctx, op, tint, bend) {
     const first=run[0],last=run.at(-1);
     const points=[{...first,x:first.left},...run,{...last,x:last.right}];
     const yAt=p=>base-height*p.chance/100;
-    ctx.beginPath();
-    put('moveTo',first.left,base);
-    for(const p of points)put('lineTo',p.x,yAt(p));
-    put('lineTo',last.right,base);
-    ctx.closePath();
-    ctx.fillStyle=tint('rgba(70,111,183,0.25)');ctx.fill();
-    ctx.beginPath();
-    for(const [index,p] of points.entries())put(index?'lineTo':'moveTo',p.x,yAt(p));
-    ctx.strokeStyle=tint('rgba(145,181,245,0.62)');ctx.lineWidth=op.weekly?1:1.35;ctx.stroke();
+    if(phase!=='stroke'){
+      ctx.beginPath();
+      put('moveTo',first.left,base);
+      for(const p of points)put('lineTo',p.x,yAt(p));
+      put('lineTo',last.right,base);
+      ctx.closePath();
+      ctx.fillStyle=tint('rgba(70,111,183,0.25)');ctx.fill();
+    }
+    if(phase!=='fill'){
+      ctx.beginPath();
+      for(const [index,p] of points.entries())put(index?'lineTo':'moveTo',p.x,yAt(p));
+      ctx.strokeStyle=tint('rgba(145,181,245,0.62)');ctx.lineWidth=op.weekly?1:1.35;ctx.stroke();
+    }
   }
 }
 function replayMediumPrecipitationSymbols(ctx, marks, tint, bend) {

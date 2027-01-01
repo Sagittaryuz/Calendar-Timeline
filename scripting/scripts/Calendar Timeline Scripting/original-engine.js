@@ -5762,7 +5762,7 @@ function drawMediumTimelineWeather(ctx,foreground,items,weeklyTemperatureScale,o
     ctx.op('mediumTimelineRain',{rect:graph.rect,bars:graph.bars,clip:outline?.path});
   }
   if(graph.wind.runs.length){
-    ctx.op('mediumTimelineWind',{rect:graph.rect,wind:graph.wind,lineMarks:graph.lineMarks,obstacles,clip:outline?.path});
+    ctx.op('mediumTimelineWind',{rect:graph.rect,wind:graph.wind,lineMarks:graph.lineMarks,rainProbability:graph.rainProbability,rainBase:graph.rainBase,obstacles,clip:outline?.path});
   }
   if (graph.lineMarks.length) {
     const seam = timelineGlassGeometry();
