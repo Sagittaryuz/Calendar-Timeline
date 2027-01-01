@@ -1,3 +1,7 @@
+## Scripting 0.3.357
+
+- Traçado do vento em segmentos retos, #FF0000 opaco, com marcadores nos horários pares: seta angular para direção observada, ponto para calmaria ou direção indisponível. Na moldura 2, gotas e raios 41% maiores e contorno da probabilidade de precipitação suavizado sem alterar os valores. Moldura 1 mantém a escala proporcional e a compressão aprovada.
+
 ## Scripting 0.3.356
 
 - Restaura a compressao original da moldura 2 (charts, lembretes e contadores) sem deslocar visualmente lembretes de hoje para amanha na timeline inferior. Os nomes de hoje se comprimem antes da divisoria da meia-noite, sem cortar eventos que realmente atravessam a data. Moldura 1, soma dos contadores por cor, clima e dados permanecem iguais a 0.3.355.

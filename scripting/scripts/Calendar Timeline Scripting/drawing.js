@@ -776,87 +776,70 @@ function replayWindGusts(ctx, wind, weekly, bend) {
   ctx.restore();
 }
 
+// Direction remains the actual meteorological reading (where wind comes from).
+// Every even local hour carries an actual direction arrow or a dot for
+// calm/unknown direction, independently of the viewport and data gaps.
+export function windForegroundGeometry(run, weekly, bend=null) {
+  const anchors=run.flatMap((p,i)=>{
+    const arrow=Number.isFinite(p.direction);
+    const marker=p.marker===true;
+    if(!marker&&i!==0&&i!==run.length-1)return [];
+    const q=bend?bend(p.x,p.y):p;
+    return [{x:q.x,y:q.y,direction:arrow?p.direction:null,
+      marker:marker?(arrow?'arrow':'dot'):null}];
+  });
+  const size=weekly?3.7:11.5, radius=weekly?1.8:5.0;
+  // Make one uninterrupted straight stroke between each pair of symbols.
+  // Trim it at both ends so the symbols are distinct, not drawn on top of a dash.
+  const gap=weekly?1.1:5;
+  const clearance=p=>p.marker==='arrow'?size*1.14+gap:
+    p.marker==='dot'?radius+gap:0;
+  const segments=[];
+  for(let i=1;i<anchors.length;i++){
+    const a=anchors[i-1],b=anchors[i],dx=b.x-a.x,dy=b.y-a.y;
+    const length=Math.hypot(dx,dy),left=clearance(a),right=clearance(b);
+    if(length<=left+right+0.7)continue;
+    segments.push({x1:a.x+dx*left/length,y1:a.y+dy*left/length,
+      x2:b.x-dx*right/length,y2:b.y-dy*right/length});
+  }
+  return {segments,markers:anchors.filter(p=>p.marker),size,radius};
+}
+
 function replayWindForeground(ctx, op, bend) {
   const {wind,weekly} = op;
-  const labelBounds = op.lineMarks.map(mark => {
-    const point = bend ? bend(mark.x, mark.y) : mark;
-    return {x:point.x - 25, y:point.y - 27, width:50, height:23};
-  });
-  const obstacles = [...(op.obstacles ?? []), ...labelBounds];
   const windColor = '#FF0000';
-  const covered = (x, y) => obstacles.some(rect =>
-    x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
-    y >= rect.y - 4 && y <= rect.y + rect.height + 4);
-  const place = (method, x, y) => {
-    const point = bend ? bend(x, y) : {x, y};
-    ctx[method](point.x, point.y);
-  };
   ctx.save();
-  ctx.strokeStyle = windColor;
-  ctx.lineWidth = weekly ? 2.8 : 4.1;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const dash = weekly ? 8 : 15, gap = weekly ? 4 : 7;
-  const period = dash + gap;
-  // Walk the rendered path so the dash rhythm also follows the lens.
-  // This uses basic path commands supported by the Scripting canvas.
-  const fullOpacity = Number.isFinite(ctx.globalAlpha) ? ctx.globalAlpha : 1;
-  const clearDashes = [], mutedDashes = [];
-  for (const run of wind.runs) {
-    let offset = 0;
-    let previous = null;
-    for (const point of run) {
-      const next = bend ? bend(point.x, point.y) : point;
-      if (previous) {
-        const dx = next.x - previous.x, dy = next.y - previous.y;
-        const length = Math.hypot(dx, dy);
-        for (let start = -offset; start < length; start += period) {
-          const visibleStart = Math.max(0, start), visibleEnd = Math.min(length, start + dash);
-          if (visibleEnd <= visibleStart) continue;
-          const midpoint = (visibleStart + visibleEnd) / (2 * length);
-          const dashes = covered(previous.x + dx * midpoint, previous.y + dy * midpoint)
-            ? mutedDashes : clearDashes;
-          dashes.push([
-            previous.x + dx * visibleStart / length, previous.y + dy * visibleStart / length,
-            previous.x + dx * visibleEnd / length, previous.y + dy * visibleEnd / length,
-          ]);
-        }
-        offset = (offset + length) % period;
-      }
-      previous = next;
-    }
-  }
-  for (const [dashes, opacity] of [[clearDashes, 1], [mutedDashes, .68]]) {
-    if (!dashes.length) continue;
-    ctx.globalAlpha = 1;
+  ctx.globalAlpha=1;
+  ctx.strokeStyle=windColor;
+  ctx.fillStyle=windColor;
+  ctx.lineWidth=weekly?2.8:5.2;
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  for(const run of wind.runs){
+    const {segments,markers,size,radius}=windForegroundGeometry(run,weekly,bend);
     ctx.beginPath();
-    for (const [startX, startY, endX, endY] of dashes) {
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(endX, endY);
+    for(const {x1,y1,x2,y2} of segments){
+      ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
     }
     ctx.stroke();
-  }
-  const size = weekly ? 6 : 13;
-  ctx.fillStyle = windColor;
-  ctx.strokeStyle = 'rgba(31, 9, 13, .8)';
-  ctx.lineWidth = weekly ? 1 : 1.5;
-  for (const run of wind.runs) {
-    for (const {x, y, direction} of run) {
-      if (direction === null) continue;
-      const anchor = bend ? bend(x, y) : {x,y};
-      ctx.globalAlpha = 1;
-      // Meteorological degrees indicate where wind comes from. The arrow
-      // points downwind, with north drawn upward.
-      const angle = (direction + 180) * Math.PI / 180;
-      const dx = Math.sin(angle), dy = -Math.cos(angle);
-      ctx.beginPath();
-      place('moveTo', x + dx * size, y + dy * size);
-      place('lineTo', x - dx * size - dy * size * .65, y - dy * size + dx * size * .65);
-      place('lineTo', x - dx * size * .36, y - dy * size * .36);
-      place('lineTo', x - dx * size + dy * size * .65, y - dy * size - dx * size * .65);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fill();
+    for(const p of markers){
+      if(p.marker==='dot'){
+        ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.fill();
+        continue;
+      }
+      // A swept, notched solid arrowhead plus its small trailing chevron,
+      // both made of straight edges. Rotate as a rigid pair, downwind.
+      const angle=(p.direction+180)*Math.PI/180;
+      const dx=Math.sin(angle),dy=-Math.cos(angle);
+      const at=(forward,side)=>[p.x+(dx*forward-dy*side)*size,
+        p.y+(dy*forward+dx*side)*size];
+      const polygon=points=>{
+        ctx.beginPath();
+        points.forEach(([u,v],i)=>ctx[i?'lineTo':'moveTo'](...at(u,v)));
+        ctx.closePath();ctx.fill();
+      };
+      polygon([[1.05,0],[-.12,-.68],[.13,0],[-.12,.68]]);
+      polygon([[-.50,-.48],[-.03,0],[-.50,.48],[-.32,0]]);
     }
   }
   ctx.restore();
@@ -870,7 +853,7 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   const bend=focused?lensRefraction:null;
   replayMediumRainProbability(ctx,op,tint,bend,op.wind?.runs.length?'fill':'both');
   if(weekly)replayMediumCloudBands(ctx,op.cloudBands,tint,bend);
-  replayMediumPrecipitationSymbols(ctx,op.weatherMarks,tint,bend);
+  replayMediumPrecipitationSymbols(ctx,op.weatherMarks,tint,bend,weekly);
   if(op.wind?.runs.length)replayWindGusts(ctx,op.wind,weekly,bend);
   if(curve.length>1){
     ctx.save();
@@ -1033,6 +1016,28 @@ function replayMediumCloudBands(ctx,bands=[],tint=originalColor,bend=null){
 }
 
 // Probability uses a continuous scale independent of the precipitation bars.
+// A shape-preserving cubic through the actual forecast points. At a local
+// peak, trough or plateau the tangent is horizontal, so there are no sharp
+// corners or probability overshoots. The upper/week frame stays unchanged.
+export function rainProbabilityCurve(points) {
+  if(points.length<2)return [];
+  const slopes=points.slice(1).map((p,i)=>(p.y-points[i].y)/Math.max(1e-9,p.x-points[i].x));
+  const tangent=points.map((p,i)=>{
+    if(i===0||i===points.length-1)return 0;
+    const a=slopes[i-1],b=slopes[i];
+    if(a*b<=0)return 0;
+    const h0=p.x-points[i-1].x,h1=points[i+1].x-p.x;
+    const w0=2*h1+h0,w1=h1+2*h0;
+    return (w0+w1)/(w0/a+w1/b);
+  });
+  return points.slice(1).map((p,i)=>{
+    const a=points[i],h=p.x-a.x,lo=Math.min(a.y,p.y),hi=Math.max(a.y,p.y);
+    const clamp=y=>Math.max(lo,Math.min(hi,y));
+    return {x1:a.x+h/3,y1:clamp(a.y+tangent[i]*h/3),
+      x2:p.x-h/3,y2:clamp(p.y-tangent[i+1]*h/3),x:p.x,y:p.y};
+  });
+}
+
 function replayMediumRainProbability(ctx, op, tint, bend, phase='both') {
   const base=op.rainBase, height=(base-op.rect.y)*.32;
   const map=(x,y)=>bend?bend(x,y):{x,y};
@@ -1042,25 +1047,38 @@ function replayMediumRainProbability(ctx, op, tint, bend, phase='both') {
     const first=run[0],last=run.at(-1);
     const points=[{...first,x:first.left},...run,{...last,x:last.right}];
     const yAt=p=>base-height*p.chance/100;
+    const coords=points.map(p=>({x:p.x,y:yAt(p)}));
+    const curves=op.weekly?null:rainProbabilityCurve(coords);
+    const trace=(method)=>{
+      put(method,coords[0].x,coords[0].y);
+      if(curves){
+        for(const c of curves)ctx.bezierCurveTo(c.x1,c.y1,c.x2,c.y2,c.x,c.y);
+      }else{
+        for(const p of coords.slice(1))put('lineTo',p.x,p.y);
+      }
+    };
     if(phase!=='stroke'){
       ctx.beginPath();
       put('moveTo',first.left,base);
-      for(const p of points)put('lineTo',p.x,yAt(p));
+      trace('lineTo');
       put('lineTo',last.right,base);
       ctx.closePath();
       ctx.fillStyle=tint('rgba(70,111,183,0.25)');ctx.fill();
     }
     if(phase!=='fill'){
       ctx.beginPath();
-      for(const [index,p] of points.entries())put(index?'lineTo':'moveTo',p.x,yAt(p));
-      ctx.strokeStyle=tint('rgba(145,181,245,0.62)');ctx.lineWidth=op.weekly?1:1.35;ctx.stroke();
+      trace('moveTo');
+      ctx.strokeStyle=tint('rgba(145,181,245,0.62)');ctx.lineWidth=op.weekly?1:1.35;
+      ctx.save();if(!op.weekly){ctx.lineJoin='round';ctx.lineCap='round';}
+      ctx.stroke();ctx.restore();
     }
   }
 }
-function replayMediumPrecipitationSymbols(ctx, marks, tint, bend) {
+
+function replayMediumPrecipitationSymbols(ctx, marks, tint, bend, weekly) {
   for(const mark of marks??[]){
     const anchor=bend?bend(mark.x,mark.y):mark;
-    ctx.save();ctx.translate(anchor.x,anchor.y);ctx.scale(mark.scale*1.15,mark.scale*1.15);ctx.globalAlpha=1;
+    ctx.save();ctx.translate(anchor.x,anchor.y);const scale=mark.scale*(weekly?1.15:1.62);ctx.scale(scale,scale);ctx.globalAlpha=1;
     if(mark.rain){
       const x=mark.storm?-4:0;
       ctx.beginPath();ctx.moveTo(x,0);

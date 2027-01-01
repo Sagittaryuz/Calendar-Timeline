@@ -5204,14 +5204,14 @@ function mediumWindGraph(hours, from, to, xAt, top, bottom, weekly, maximum) {
   for (const [index, sample] of samples.entries()) {
     const previous = samples[index - 1];
     if (!previous || sample.time - previous.time !== WEATHER_HOUR_MS) runs.push([]);
-    const arrowHour = new Date(sample.time).getHours();
-    const direction = sample.time >= from && sample.time < to && sample.speed > 0 &&
-      arrowHour % 6 === 0 && sample.direction >= 0 &&
-      sample.direction !== null && sample.direction <= 360 ? sample.direction : null;
+    const hour = new Date(sample.time).getHours();
+    const marker = sample.time >= from && sample.time < to && hour % 2 === 0;
+    const direction = marker && sample.speed > 0 &&
+      sample.direction !== null && sample.direction >= 0 && sample.direction <= 360 ? sample.direction : null;
     runs.at(-1).push({
       x: xAt(sample.time), y: yAt(sample.speed),
       gustY: sample.gust !== null && sample.gust >= 0 ? yAt(Math.max(sample.speed, sample.gust)) : null,
-      direction,
+      direction, marker,
     });
   }
   return {runs, maximum};
