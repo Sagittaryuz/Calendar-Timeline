@@ -1,3 +1,7 @@
+## Scripting 0.3.350
+
+- Apenas nos quadros semanais: quando os indicadores pendentes de hoje comecam a encolher, passam uma unica vez para a proxima moldura; contadores de mesma cor e estado sao somados. Timeline inferior e vencimentos permanecem intocados.
+
 ## Scripting 0.3.349
 
 - Restaura somente a distribuicao de lembretes da 0.3.347, conforme solicitacao. Preserva os demais ajustes do widget.

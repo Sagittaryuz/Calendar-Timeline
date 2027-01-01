@@ -75,7 +75,8 @@ function assertCenteredCounts({replay},week){
     item('obra',19,'Ligar para a obra','Engenharia',orange),
     ...Array.from({length:3},(_,i)=>item('fin'+i,20,'Pagar conta '+i,'Boletos',orange))
   ];
-  const expected=[[1,blue],[9,green],[3,orange],[3,orange]];
+  const expected=[[1,blue],[9,green],[6,orange]];
+  const combinedCounts=marks=>Object.entries(marks.reduce((tot,m)=>{tot[m.color]=(tot[m.color]??0)+m.count;return tot;},{})).map(([color,count])=>[count,color]).sort((a,b)=>a[1].localeCompare(b[1]));
   const countsByColor=week=>week.agenda.reminders.map(({count,color})=>[count,color]);
   for(const [width,height] of [[329,155],[364,170],[402,186]]){
     const model=await render(host,options(d(19,13),tasks,{displaySize:{width,height,family:'systemMedium'}}));
@@ -91,10 +92,11 @@ function assertCenteredCounts({replay},week){
         'A focused reminder clears the magnifying lens edges');
     }
     // The rendered weekly strip ends on the following day at this time.
-    assert.deepEqual(countsByColor(week),expected);
+    assert.deepEqual(combinedCounts(marks),expected);
     assert(marks.slice(1).every((m,i)=>marks[i].x+marks[i].size/2<m.left));
     assert.equal(marks[0].y,marks[1].y);
-    assert.deepEqual(marks.map(m=>Math.floor((m.x-left)/dayWidth)),[5,5,5,6]);
+    assert(marks.every(m=>[5,6].includes(Math.floor((m.x-left)/dayWidth))));
+    assert(marks.filter(m=>m.visualWeekCarry).every(m=>Math.floor((m.x-left)/dayWidth)===6));
     assertCenteredCounts(drawing,week);
   }
   for(const hour of Array.from({length:24},(_,i)=>i)){
@@ -153,7 +155,7 @@ function assertCenteredCounts({replay},week){
   try{
     const nativeModel=await render(nativeHost,nativeOptions);
     const nativeWeek=flatten(nativeModel.image).find(o=>o.type==='mediumWeather'&&o.weekly);
-    assert.deepEqual(countsByColor(nativeWeek),expected);
+    assert.deepEqual(combinedCounts(nativeWeek.agenda.reminders),expected);
     assert(flatten(nativeModel.image).some(op=>op.text==='Entregar PGDAS-D'&&op.ink?.markerColor===blue));
     const path='/cache/Calendar-Timeline-reminder-snapshot-v1.json';
     const prior=JSON.parse(files.get(path));
@@ -162,7 +164,7 @@ function assertCenteredCounts({replay},week){
     offline=true;
     const cached=await render(nativeHost,nativeOptions);
     assert.equal(cached.panel.freshness.reminder.source,'cache');
-    assert.deepEqual(countsByColor(flatten(cached.image).find(o=>o.type==='mediumWeather'&&o.weekly)),expected);
+    assert.deepEqual(countsByColor(flatten(cached.image).find(o=>o.type==='mediumWeather'&&o.weekly)),countsByColor(nativeWeek));
   } finally { globalThis.UUID=oldUuid; }
   const crowded=Array.from({length:24},(_,i)=>item('p'+i,19,'Pagar guia '+i,'Boletos',orange,
     {start:d(19,i),sourceIsAllDay:false})).concat(tasks.slice(0,9));

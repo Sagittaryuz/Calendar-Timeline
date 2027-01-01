@@ -77,8 +77,8 @@ const reminder=(identifier,completed=false)=>({kind:'reminder',identifier,title:
     for(const hour of [0,6,12,18,23]){
       const frame=flatten((await run(hour)).image).find(op=>op.type==='mediumWeather'&&op.weekly).agenda;
       for(const marker of [...frame.events,...frame.reminders,...frame.birthdays])
-        assert(marker.left>=dayLeft-1e-6&&marker.x+marker.size/2<=dayRight+1e-6,
-          `Each marker stays in its own day as the lens moves: ${JSON.stringify({hour,marker,dayLeft,dayRight})}`);
+        assert(marker.visualWeekCarry ? (!marker.completed&&marker.left>=dayRight-2&&marker.x+marker.size/2<=dayRight+dayWidth+2) : (marker.left>=dayLeft-1e-6&&marker.x+marker.size/2<=dayRight+1e-6),
+          `Non-carried markers stay in their day; visually carried pending reminders stay in the next panel: ${JSON.stringify({hour,marker,dayLeft,dayRight})}`);
       assert.equal(frame.events.reduce((sum,m)=>sum+m.count,0),4);
       assert.equal(frame.reminders.reduce((sum,m)=>sum+m.count,0),3);
       assert.equal(frame.birthdays.reduce((sum,m)=>sum+m.count,0),3);

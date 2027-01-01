@@ -10,7 +10,7 @@ const previousRender = compile(require('node:child_process').execFileSync('git',
   ['show','dbaaf62:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 // Isolate the earlier weather-bottom regression from the intentionally new
 // agenda redistribution; the remaining tests exercise the production renderer.
-const weatherBottomAfter=compile(raw.replace('if(mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)','if(false&&mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)'));
+const weatherBottomAfter=compile(raw.replace('if(isToday&&rollingToday&&lens&&shrinks&&nextBounds)','if(false&&isToday&&rollingToday&&lens&&shrinks&&nextBounds)').replace('if(mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)','if(false&&mediumForecastLayout&&rollingToday&&todayLayout&&tomorrowLayout)'));
 const weatherBottomBefore=compile(require('node:child_process').execFileSync('git',[
   'show','4f72842:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}));
 const carryoverBefore=compile(require('node:child_process').execFileSync('git',[
@@ -1182,8 +1182,9 @@ async function main() {
       'Every indicator carries a positive count');
     assert(number(ops,8).glow && number(ops,8).color.hex!=='E5EBF3','Daytime hours use thermal color');
     assert(!number(ops,0).glow,'Midnight keeps its standard style');
-    assert(weekly.agenda.reminders.some(item=>item.count===9));
-    assert(weekly.agenda.reminders.some(item=>item.untimed));
+    assert(weekly.agenda.reminders.some(item=>item.count===9||(item.visualWeekCarry&&item.count>=9)),
+      "The nine reminders remain represented if compressed counters have been merged");
+    assert(weekly.agenda.reminders.some(item=>item.untimed||item.visualWeekCarry));
     assert(weekly.agenda.events.every(item=>typeof item.color==='string'));
     const extraReminders=Array.from({length:3},(_,i)=>event('three-'+i,'Lembrete em outro horário',
       at(17,16),at(18),'#89C971',{kind:'reminder'}));
@@ -1239,7 +1240,12 @@ async function main() {
     const dayWidth=showcaseWeek.rect.width/7;
     const dayLeft=showcaseWeek.rect.x+dayWidth*4, dayRight=dayLeft+dayWidth;
     const inDay=agenda.reminders.filter(item=>item.x>=dayLeft&&item.x<dayRight);
-    assert.deepEqual(inDay.map(item=>item.count),[9,4],'The narrow visible interval consolidates the same color without losing reminders');
+    const carried=agenda.reminders.filter(item=>item.visualWeekCarry);
+    if(carried.length){
+      const prior=await compile(require('node:child_process').execFileSync('git',['show','da9827e:scripting/scripts/Calendar Timeline Scripting/original-engine.js'],{encoding:'utf8'}))(host,options(at(17,15,6),[...crowdedItems,...extraReminders,late,later,concurrent],{displaySize:atSize(width,height),astronomy:{latitude:-17.88,longitude:-51.72},hourlyWeather:{hours:forecast,daily}}));
+      assert.equal(agenda.reminders.reduce((n,m)=>n+m.count,0),weather(flatten(prior.image),true).agenda.reminders.reduce((n,m)=>n+m.count,0));
+      assert(carried.every(m=>m.left>=dayRight-2&&m.x+m.size/2<=dayRight+dayWidth+2));
+    }else assert.deepEqual(inDay.map(item=>item.count),[9,4],'The narrow visible interval consolidates the same color without losing reminders');
     assert(inDay.every((item,i)=>item.left>=dayLeft&&item.x+item.size/2<dayRight&&
       (!i||inDay[i-1].x+inDay[i-1].size/2<item.left)));
     assert(agenda.events.some(item=>item.left>=dayLeft&&item.x<dayRight&&item.color==='#2969E3'),

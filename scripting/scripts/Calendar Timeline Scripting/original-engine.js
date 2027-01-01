@@ -5624,6 +5624,7 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens,cloudAxisY) {
   const markerSize=scaleVertical(12);
   const eventsY=cloudAxisY+laneHeight*.5, remindersY=center, birthdaysY=cloudAxisY+laneHeight*2.5;
   const events=[], reminders=[], allDayEvents=[], birthdays=[];
+  let compressedTodayReminders=[];
   const gap=scaleVertical(5), inset=scaleVertical(3);
   const place=(markers,start,end,left,right,y)=>{
     const result=[];
@@ -5677,7 +5678,48 @@ function mediumWeekAgenda(days,xAt,top,bottom,lens,cloudAxisY) {
       groups.get(key).count++;
     }
     const markers=[...groups.values()].sort((a,b)=>a.x-b.x||a.color.localeCompare(b.color)||Number(a.completed)-Number(b.completed));
-    reminders.push(...place(markers,start,end,left,right,remindersY));
+    // fitMediumWeekMarkers may merge groups in place; keep the source counts pristine.
+    const placed=place(markers.map(mark=>({...mark})),start,end,left,right,remindersY);
+    // A visual transition only in the weekly header. The underlying dates,
+    // timeline selection, event/birthday lanes and reminder states are untouched.
+    const isToday=start===+startOfDay(now), isNext=start===+addDays(startOfDay(now),1);
+    const lensStart=xAt(visibleFrom);
+    const pending=markers.filter(mark=>!mark.completed&&mark.x>=lensStart-.0001&&mark.x<right);
+    const pendingPlaced=placed.filter(mark=>!mark.completed&&mark.x>=lensStart-.0001);
+    const sum=marks=>marks.reduce((total,mark)=>total+mark.count,0);
+    const shrinks=pending.length>0&&(sum(pendingPlaced)<sum(pending)||
+      pendingPlaced.some(mark=>mark.size+.01<mediumWeekReminderDiameter(mark)));
+    // Confirm a real receiving segment before removing a marker from today.
+    // This guards the end of the displayed week and a lens with no usable area.
+    const receivingBounds=(lo,hi)=>{
+      if(!lens||!Number.isFinite(lo)||!Number.isFinite(hi))return null;
+      const zoom=lens.height/(bottom-top),cx=lens.x+lens.width/2;
+      const a=Math.max(lo+inset,cx+(lens.x+4-cx)/zoom);
+      const b=Math.min(hi-inset,cx+(lens.x+lens.width-4-cx)/zoom);
+      return b-a>markerSize ? {a,b}:null;
+    };
+    const nextBounds=isToday&&index+2<days.length?receivingBounds(right,xAt(days[index+2])):null;
+    if(isToday&&rollingToday&&lens&&shrinks&&nextBounds){
+      compressedTodayReminders=pending.map(mark=>({...mark,visualWeekCarry:true}));
+      reminders.push(...placed.filter(mark=>mark.completed||mark.x<lensStart-.0001));
+    }else if(isNext&&compressedTodayReminders.length){
+      const {a,b}=receivingBounds(left,right);
+      const intersects=mark=>mark.x+(mark.size??markerSize)/2>a&&mark.x-(mark.size??markerSize)/2<b;
+      const inside=placed.filter(intersects),outside=placed.filter(mark=>!intersects(mark));
+      const byColor=new Map();
+      for(const mark of [...compressedTodayReminders,...inside]){
+        // Keep completed and pending counters separate, even in the same color.
+        const key=mark.color+':'+Boolean(mark.completed);
+        if(!byColor.has(key))byColor.set(key,{...mark,count:0});
+        const group=byColor.get(key);group.count+=mark.count;
+        group.untimed=group.untimed&&mark.untimed;
+        group.visualWeekCarry=Boolean(group.visualWeekCarry||mark.visualWeekCarry);
+      }
+      const line=[...byColor.values()];
+      line.forEach((mark,i)=>mark.x=a+(i+.5)*(b-a)/line.length);
+      reminders.push(...outside,...fitMediumWeekMarkers(line,a,b,remindersY,markerSize,gap,true,false));
+      compressedTodayReminders=[];
+    }else reminders.push(...placed);
 
     const birthdayCount=dayEvents.filter(item=>item.isBirthday).length;
     if(birthdayCount)birthdays.push(...place([{x:(left+right)/2,count:birthdayCount,color:'#EAA9E0',completed:false,shape:'cake',cakeHeight:laneHeight*.92}],start,end,left,right,birthdaysY));
