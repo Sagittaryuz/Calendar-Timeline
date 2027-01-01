@@ -40,10 +40,10 @@ const paintLabel=(d,op)=>{
      prior.filter(i=>i.start.getDate()===18).map(i=>[i.identifier,+i.start,+i.end,i.gridRow,i.color]),'Genuine tomorrow items and geometry retain priority');
    assert(!selected.some(i=>i.identifier==='17-100'),'Completed reminders remain absent');
    if(hour===10){assert.equal(carried.length,0);assert.deepEqual(selected.map(i=>[i.identifier,i.gridRow]),prior.map(i=>[i.identifier,i.gridRow]));}
-   if(hour>=19){assert(carried.length>0,'Today reminders borrow free slots when the current day compresses');assert(selected.filter(i=>i.start.getDate()===17).every(i=>i.visualReminderCarryover),'No pending today reminder stays squeezed on the left');}
+   if(hour>=19)assert(carried.length>0,'Today reminders borrow free slots when the current day compresses');
    for(const item of carried){const source=items.find(i=>i.identifier===item.identifier);assert(source&&source.start.getDate()===17);
      assert.equal(+item.start,+source.start);assert.equal(+item.end,+source.end);assert.equal(item.title,source.title);assert.equal(item.color,source.color);assert.equal(item.calendarTitle,source.calendarTitle);
-     assert(item.start.getDate()===17,'Only today reminders move; source dates stay unchanged');
+     assert(item.sourceIsAllDay||item.start<=now,'Do not visually move a timed reminder before its original due time');
      assert(item.visualReminderCarryover.left>=model.temporal.midnightX&&item.visualReminderCarryover.right>item.visualReminderCarryover.left);}
    for(let a=0;a<carried.length;a++)for(let b=a+1;b<carried.length;b++){
     const first=carried[a],second=carried[b];if(first.gridRow!==second.gridRow)continue;
@@ -68,36 +68,6 @@ const paintLabel=(d,op)=>{
    assert.equal(selected.filter(i=>i.start.getDate()===17).length+dayBadges.reduce((sum,i)=>sum+i.count,0),totalToday,'Every hidden today reminder has a counter');
    scenes++;
   }
-  // Six realistically sized reminders at 21:07, with real next-day items.
-  const actualToday=['Academia','Academia cardio','Treino de pernas','Pagar fatura Santander','Conferir calhas','Verificar documentos'];
-  const realistic=[...actualToday.map((name,i)=>r(17,i,name)),r(18,1,'Acompanhar obra'),r(18,2,'Comprar material'),
-    event(18,1,11,12,'Reunião'),event(18,2,0,24,'Aniversário',{isBirthday:true,isAllDay:true})];
-  const evening=at(17,21,7),eveningModel=await render(host,options(evening,realistic,{displaySize}));
-  const eveningSelected=normal(eveningModel).filter(i=>i.start.getDate()===17);
-  assert(eveningSelected.every(i=>i.visualReminderCarryover),'21:07: all represented today reminders are on tomorrow');
-  assert.equal(eveningSelected.length,6,'21:07: six realistic reminders fit even with next-day event, two reminders and birthday');
-  const eveningOps=flatten(eveningModel.image),eveningLabels=eveningOps.filter(op=>op.type==='text'&&op.ink?.markerColor);
-  const eveningBorrowed=eveningLabels.filter(op=>op.ink.visualCarryover);
-  assert.equal(eveningBorrowed.length,6,'All six allocated reminders actually paint');
-  const eveningBefore=await oldRender(host,options(evening,realistic,{displaySize}));
-  const futureLabels=flatten(eveningBefore.image).filter(op=>op.type==='text'&&op.ink?.markerColor&&['Acompanhar obra','Comprar material','Aniversário'].includes(op.text));
-  for(const priorLabel of futureLabels){
-    const next=eveningLabels.find(op=>op.text===priorLabel.text);
-    assert(next,'Future labels and birthday survive');
-    assert.equal(paintLabel(d,next).text?.text,paintLabel(d,priorLabel).text?.text,'Future or birthday ink not clipped by today');
-  }
-  for(const op of eveningBorrowed){
-    const actual=paintLabel(d,op);
-    assert(actual.text?.text.startsWith('Hoje · '),'Actual paint retains source day');
-    assert(actual.text.text.length>9,'The label shows meaningful title ink beyond its origin');
-    const left=Math.min(actual.text.x0,...actual.markers.map(m=>m.x0)),right=Math.max(actual.text.x1,...actual.markers.map(m=>m.x1));
-    for(const other of eveningLabels.filter(other=>other!==op)){
-      const b=paintLabel(d,other);if(!b.text||b.top>=actual.bottom||b.bottom<=actual.top)continue;
-      const bl=Math.min(b.text.x0,...b.markers.map(m=>m.x0)),br=Math.max(b.text.x1,...b.markers.map(m=>m.x1));
-      assert(right<=bl+1||left>=br-1,'No collision with actual next-day or carried labels');
-    }
-  }
-  assert.equal(eveningSelected.length+eveningModel.items.filter(i=>i.isOverflow&&i.category==='L'&&i.overflowDayStart.getDate()===17).reduce((a,b)=>a+b.count,0),actualToday.length);
   // Saturated next day with real timed events, full-day birthday, and reminders.
   const packed=[...todayNames.map((name,i)=>r(17,i,name)),...Array.from({length:8},(_,i)=>r(18,i,`Compromisso de amanhã ${i}`)),
     event(18,1,0,13,'Evento longo 1'),event(18,2,0,20,'Evento longo 2'),event(18,3,0,24,'Evento longo 3'),

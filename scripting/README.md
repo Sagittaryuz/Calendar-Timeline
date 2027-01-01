@@ -1,8 +1,6 @@
-## Scripting 0.3.348 - todos os lembretes de hoje distribuídos em amanhã
+## Scripting 0.3.349
 
-Quando a janela comprime o dia atual, todos os lembretes não encerrados desse dia são encaminhados visualmente à região de amanhã. Não ficam títulos comprimidos na esquerda. A distribuição primeiro reserva a largura legível mínima para cada item, depois expande os títulos em espaço disponível, incluindo espaços ao lado dos nomes de aniversariantes (que não são mais charts). A origem "Hoje ·" permanece explícita. Lembretes, compromissos e aniversariantes efetivos de amanhã não são deslocados; somente se o espaço acabar surge contador do restante. Horários e registros do Apple Lembretes não são alterados.
-
-Teste de seis lembretes pendentes às 21h07, com dois lembretes, reunião e aniversário reais de amanhã, em sete tamanhos; todos os seis renderizam sem colisões. Validação física pendente.
+- Restaura somente a distribuicao de lembretes da 0.3.347, conforme solicitacao. Preserva os demais ajustes do widget.
 
 ## Scripting 0.3.347 - distribuição visual dos lembretes de hoje
 
