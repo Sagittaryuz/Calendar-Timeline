@@ -899,6 +899,22 @@ function replayMediumWeather(ctx,op,tint=originalColor,focused=true){
   }
   if(op.uvBars?.length){
     ctx.save();
+    // Keep precipitation visibly in front even on antialiased edges: reserve
+    // the exact rain footprint in the UV pass before painting the cyan bars.
+    // This masks only UV ink; time positions, forecast heights and other
+    // weather layers are unchanged. Both the lens and lower timeline use it.
+    if(bars?.length){
+      ctx.beginPath();ctx.rect(rect.x-32,rect.y-54,rect.width+64,rect.height+94);
+      for(const bar of bars){
+        const shape=mediumRainBarRect(bar,bend);
+        if(!shape)continue;
+        const {left,y,width,height}=shape;
+        const gap=Math.min(.5,width*.12);
+        ctx.moveTo(left-gap,y-gap);ctx.lineTo(left-gap,y+height+gap);
+        ctx.lineTo(left+width+gap,y+height+gap);ctx.lineTo(left+width+gap,y-gap);ctx.closePath();
+      }
+      ctx.clip();
+    }
     // The same vertical level represents the same UV index in every line.
     const bottom=op.uvBars[0].bottom;
     const gradient=ctx.createLinearGradient(0,bottom,0,op.uvScaleTop??op.temperatureScale.top);
@@ -1062,25 +1078,30 @@ function replayMediumPrecipitationSymbols(ctx, marks, tint, bend) {
   }
 }
 
+function mediumRainBarRect({x,y,width,height},bend=null){
+  if(width<=0||height<=0)return null;
+  const center=x+width/2;
+  const top=bend?bend(center,y):{x:center,y};
+  const bottom=bend?bend(center,y+height):{x:center,y:y+height};
+  const barHeight=bottom.y-top.y;
+  if(barHeight<=0)return null;
+  return {left:(top.x+bottom.x-width)/2,y:top.y,width,height:barHeight};
+}
 function replayMediumRainBars(ctx,bars,tint=originalColor,bend=null){
   ctx.save();
-  for(const {x,y,width,height,color} of bars){
-    if(width<=0||height<=0)continue;
-    const center=x+width/2;
-    const top=bend?bend(center,y):{x:center,y};
-    const bottom=bend?bend(center,y+height):{x:center,y:y+height};
-    const left=(top.x+bottom.x-width)/2;
-    const barHeight=bottom.y-top.y;
-    if(barHeight<=0)continue;
+  for(const bar of bars){
+    const shape=mediumRainBarRect(bar,bend);
+    if(!shape)continue;
+    const {left,y,width,height:barHeight}=shape, {color}=bar;
     const radius=Math.min(1,width/2,barHeight/2);
     ctx.globalAlpha=1;ctx.fillStyle=tint(color);
     ctx.beginPath();
-    rainbowRoundedPath(ctx,left,top.y,width,barHeight,radius);
+    rainbowRoundedPath(ctx,left,y,width,barHeight,radius);
     ctx.fill();
     // Keep the outline within the original bar and preserve its forecast fill.
     const border=Math.min(.72,width*.3,barHeight*.25),inset=border/2;
     ctx.beginPath();
-    rainbowRoundedPath(ctx,left+inset,top.y+inset,width-border,barHeight-border,Math.max(0,radius-inset));
+    rainbowRoundedPath(ctx,left+inset,y+inset,width-border,barHeight-border,Math.max(0,radius-inset));
     ctx.lineWidth=border;ctx.strokeStyle=tint('#15BEF3');ctx.stroke();
   }
   ctx.restore();

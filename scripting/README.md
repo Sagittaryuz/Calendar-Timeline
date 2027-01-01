@@ -1,3 +1,7 @@
+## Scripting 0.3.355
+
+- Barras de chuva em primeiro plano sobre o UV: a tinta UV e recortada somente na area de sobreposicao, preservando alturas, posicoes, cores, demais camadas e escalas dos dois quadros.
+
 ## Scripting 0.3.354
 
 - Curvatura real dos picos de rajadas, com tangente horizontal nos extremos e interpolação sem overshoot, preservando cada valor de previsão, escala, cor #5C0000 e opacidade 80%. O preenchimento segue a mesma curva. A linha de probabilidade de precipitação passa à frente dos traços de vento, sem alterar sua escala ou preenchimento; setas e linha seccionada continuam #FF0000.
