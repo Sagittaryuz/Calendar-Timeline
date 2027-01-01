@@ -730,7 +730,7 @@ function replayWindGusts(ctx, wind, weekly, bend) {
         // Trace the outside edge of the gust band with a solid red line.
         ctx.beginPath();
         for (let i = start; i < end; i++) place(i === start ? 'moveTo' : 'lineTo', run[i].x, run[i].gustY);
-        ctx.save();ctx.globalAlpha=1;ctx.strokeStyle = '#710000';
+        ctx.save();ctx.globalAlpha=1;ctx.strokeStyle = '#FF0000';
         ctx.lineWidth = weekly ? 1.25 : 1.75;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
@@ -749,7 +749,7 @@ function replayWindForeground(ctx, op, bend) {
     return {x:point.x - 25, y:point.y - 27, width:50, height:23};
   });
   const obstacles = [...(op.obstacles ?? []), ...labelBounds];
-  const windColor = '#710000';
+  const windColor = '#FF0000';
   const covered = (x, y) => obstacles.some(rect =>
     x >= rect.x - 4 && x <= rect.x + rect.width + 4 &&
     y >= rect.y - 4 && y <= rect.y + rect.height + 4);

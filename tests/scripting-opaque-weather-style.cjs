@@ -30,8 +30,8 @@ const guides=(m,alpha)=>flatten(m.image).filter(o=>o.type==='fillRect'&&o.rect.w
  const getColor=v=>typeof v==='string'?v.toUpperCase():null;
  const proxy=new Proxy(ctx,{set(o,k,v){o[k]=k==='font'&&typeof v==='object'?v.size+'px sans-serif':v;return true},get(o,k){if(k==='stroke')return (...a)=>{strokes.push({color:getColor(o.strokeStyle),width:o.lineWidth,alpha:o.globalAlpha});return o.stroke(...a)};if(k==='fill')return (...a)=>{fills.push({color:getColor(o.fillStyle),alpha:o.globalAlpha});return o.fill(...a)};if(k==='scale')return (x,y)=>{scales.push([x,y]);return o.scale(x,y)};const v=o[k];return typeof v==='function'?v.bind(o):v}});
  d.replay(proxy,ops,1092,510,1092,510,()=>null);
- for(const color of ['#710000','#F5F5F5','#15BEF3'])assert(strokes.some(s=>s.color===color&&s.alpha===1),'opaque stroke '+color);
- assert(fills.some(f=>f.color==='#710000'&&f.alpha===1),'opaque wind arrows');assert(fills.some(f=>f.color==='#15BEF3'&&f.alpha===1),'opaque rain fill');
+ for(const color of ['#FF0000','#F5F5F5','#15BEF3'])assert(strokes.some(s=>s.color===color&&s.alpha===1),'opaque stroke '+color);
+ assert(fills.some(f=>f.color==='#FF0000'&&f.alpha===1),'opaque wind arrows');assert(fills.some(f=>f.color==='#15BEF3'&&f.alpha===1),'opaque rain fill');
  assert(strokes.some(s=>close(s.width,5.6)&&s.alpha===1),'thicker thermal curve');assert(strokes.some(s=>close(s.width,2)&&s.alpha===1),'thicker UV');assert(strokes.some(s=>s.color==='#F5F5F5'&&close(s.width,3)),'thicker clouds');
  console.log('PASS: '+count+' scenes, exact hourly positions, weather data/scales and agenda; opaque approved colors and stroke widths.');
 })().catch(e=>{console.error(e);process.exitCode=1});

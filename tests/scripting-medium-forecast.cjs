@@ -1214,7 +1214,7 @@ async function main() {
         const bars=[{x:496,y:point.y-6,width:8,height:12,color:'#15BEF3'}];
         const crossings=weekly?[{...isolated,bars}]:[{type:'mediumTimelineRain',rect:graph.rect,bars},windLayer];
         const crossing=paintLabels(crossings).ctx.getImageData(500,Math.round(point.y),1,1).data;
-        assert(crossing[0]>=110&&crossing[0]<=116&&crossing[1]<=3&&crossing[2]<=3,'The red arrow remains in front of the cyan rain bar');
+        assert(crossing[0]>=250&&crossing[1]<=3&&crossing[2]<=3,'The red arrow remains in front of the cyan rain bar');
         const columns=[];
         for(let x=0;x<40;x++)for(let y=0;y<36;y++)if(pixels[(y*40+x)*4+3]>60){columns.push(x);break;}
         assert(columns.length,'The directional arrow is visible');

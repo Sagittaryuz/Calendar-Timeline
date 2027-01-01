@@ -1,3 +1,7 @@
+## Scripting 0.3.352
+
+- Apenas linha e setas do vento em vermelho puro #FF0000, com opacidade integral. Demais ajustes da 0.3.351 preservados.
+
 ## Scripting 0.3.351
 
 - Ajuste visual aprovado: guias de horario opacas (5,4), UV reforcado, curva termica opaca e mais viva, vento #710000, chuva #15BEF3, simbolos de chuva e raios 15% maiores, barras de chuva mais estreitas e contorno branco opaco #F5F5F5. Mantem a geometria dos horarios, agenda, dados climaticos e contadores da 0.3.350.
