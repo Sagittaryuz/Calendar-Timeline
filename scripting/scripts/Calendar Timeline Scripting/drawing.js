@@ -776,29 +776,49 @@ function replayWindGusts(ctx, wind, weekly, bend) {
   ctx.restore();
 }
 
-// Direction remains the actual meteorological reading (where wind comes from).
-// Every even local hour carries an actual direction arrow or a dot for
-// calm/unknown direction, independently of the viewport and data gaps.
+// True area centroid of the two arrow polygons, kept at the weather sample.
+const WIND_ARROW_SHAPES=[[[1.05,0],[-.12,-.68],[.13,0],[-.12,.68]],
+  [[-.50,-.48],[-.03,0],[-.50,.48],[-.32,0]]];
+function windPolygonCentroid(points){
+  let crossSum=0,xSum=0,ySum=0;
+  for(let i=0;i<points.length;i++){
+    const a=points[i],b=points[(i+1)%points.length],cross=a[0]*b[1]-b[0]*a[1];
+    crossSum+=cross;xSum+=(a[0]+b[0])*cross;ySum+=(a[1]+b[1])*cross;
+  }
+  return {area:Math.abs(crossSum)/2,x:xSum/(3*crossSum),y:ySum/(3*crossSum)};
+}
+const WIND_ARROW_CENTER=(()=>{
+  const parts=WIND_ARROW_SHAPES.map(windPolygonCentroid),area=parts.reduce((a,p)=>a+p.area,0);
+  return {x:parts.reduce((a,p)=>a+p.x*p.area,0)/area,
+    y:parts.reduce((a,p)=>a+p.y*p.area,0)/area};
+})();
+const WIND_ARROW_RADIUS=Math.max(...WIND_ARROW_SHAPES.flat().map(([x,y])=>
+  Math.hypot(x-WIND_ARROW_CENTER.x,y-WIND_ARROW_CENTER.y)));
+export function windArrowPolygons(x,y,direction,size){
+  const angle=(direction+180)*Math.PI/180,dx=Math.sin(angle),dy=-Math.cos(angle);
+  return WIND_ARROW_SHAPES.map(points=>points.map(([u,v])=>{
+    const forward=(u-WIND_ARROW_CENTER.x)*size,side=(v-WIND_ARROW_CENTER.y)*size;
+    return [x+dx*forward-dy*side,y+dy*forward+dx*side];
+  }));
+}
+
+// Markers stay on even local hours, but the polyline still passes through
+// every observed hourly speed (including odd-hour peaks and troughs).
 export function windForegroundGeometry(run, weekly, bend=null) {
-  const anchors=run.flatMap((p,i)=>{
-    const arrow=Number.isFinite(p.direction);
-    const marker=p.marker===true;
-    if(!marker&&i!==0&&i!==run.length-1)return [];
-    const q=bend?bend(p.x,p.y):p;
-    return [{x:q.x,y:q.y,direction:arrow?p.direction:null,
-      marker:marker?(arrow?'arrow':'dot'):null}];
+  const anchors=run.map(p=>{
+    const arrow=Number.isFinite(p.direction),q=bend?bend(p.x,p.y):p;
+    return {x:q.x,y:q.y,direction:arrow?p.direction:null,
+      marker:p.marker===true?(arrow?'arrow':'dot'):null};
   });
-  const size=weekly?3.7:11.5, radius=weekly?1.8:5.0;
-  // Make one uninterrupted straight stroke between each pair of symbols.
-  // Trim it at both ends so the symbols are distinct, not drawn on top of a dash.
-  const gap=weekly?1.1:5;
-  const clearance=p=>p.marker==='arrow'?size*1.14+gap:
+  const size=weekly?4.5:16, radius=weekly?2.1:5.5;
+  const gap=weekly?.75:4;
+  const clearance=p=>p.marker==='arrow'?WIND_ARROW_RADIUS*size+gap:
     p.marker==='dot'?radius+gap:0;
   const segments=[];
   for(let i=1;i<anchors.length;i++){
     const a=anchors[i-1],b=anchors[i],dx=b.x-a.x,dy=b.y-a.y;
     const length=Math.hypot(dx,dy),left=clearance(a),right=clearance(b);
-    if(length<=left+right+0.7)continue;
+    if(length<=left+right+0.15)continue;
     segments.push({x1:a.x+dx*left/length,y1:a.y+dy*left/length,
       x2:b.x-dx*right/length,y2:b.y-dy*right/length});
   }
@@ -827,19 +847,12 @@ function replayWindForeground(ctx, op, bend) {
         ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.fill();
         continue;
       }
-      // A swept, notched solid arrowhead plus its small trailing chevron,
-      // both made of straight edges. Rotate as a rigid pair, downwind.
-      const angle=(p.direction+180)*Math.PI/180;
-      const dx=Math.sin(angle),dy=-Math.cos(angle);
-      const at=(forward,side)=>[p.x+(dx*forward-dy*side)*size,
-        p.y+(dy*forward+dx*side)*size];
-      const polygon=points=>{
+      // Rotate both straight-edged pieces around their exact joint centroid.
+      for(const points of windArrowPolygons(p.x,p.y,p.direction,size)){
         ctx.beginPath();
-        points.forEach(([u,v],i)=>ctx[i?'lineTo':'moveTo'](...at(u,v)));
+        points.forEach((point,i)=>ctx[i?'lineTo':'moveTo'](...point));
         ctx.closePath();ctx.fill();
-      };
-      polygon([[1.05,0],[-.12,-.68],[.13,0],[-.12,.68]]);
-      polygon([[-.50,-.48],[-.03,0],[-.50,.48],[-.32,0]]);
+      }
     }
   }
   ctx.restore();

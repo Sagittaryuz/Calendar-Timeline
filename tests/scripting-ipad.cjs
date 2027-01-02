@@ -7,7 +7,7 @@ const {buildSync}=require('esbuild');
 const {fixture,compile,raw,flatten}=require('./scripting-rolling.cjs');
 
 const root=path.resolve(__dirname,'../scripting/scripts/Calendar Timeline Scripting');
-const sdk={Rectangle:'Rectangle',ZStack:'ZStack',Link:'Link',Canvas:'Canvas'};
+const sdk={Rectangle:'Rectangle',ZStack:'ZStack',Link:'Link',Button:'Button',Canvas:'Canvas'};
 const createElement=(type,props,...children)=>({type,props,children});
 const loadModule=(code,require)=>{
   const module={exports:{}};
@@ -102,6 +102,25 @@ async function main(){
     close(weather.props.frame.height+calendar.props.frame.height,height);
     assert(weather.props.url.endsWith('?refresh=1&target=weathergraph'));
     assert(calendar.props.url.endsWith('?refresh=1'));
+    // Configured native actions occupy exactly the old two touch regions.
+    // The script cannot inspect action values; the configured list order is authoritative.
+    for(const count of [0,1,2,5,NaN,-1]){
+      const controls=TimelineView({...presented.props,shortcutCount:count}).children[1];
+      for(let i=0;i<2;i++){
+        const control=controls[i],old=[weather,calendar][i],native=Number.isSafeInteger(count)&&i<count;
+        assert.equal(control.type,native?'Button':'Link');
+        assert.deepEqual(control.props.frame,old.props.frame);
+        assert.deepEqual(control.props.position,old.props.position);
+        if(native){
+          assert.equal(control.props.shortcutIndex,i);assert.equal(control.props.buttonStyle,'plain');
+          assert.equal(control.props.url,undefined);assert.equal(control.props.action,undefined);assert.equal(control.props.intent,undefined);
+        }else assert.equal(control.props.url,old.props.url);
+      }
+    }
+    dependencies.scripting.Widget.shortcutCount=2;
+    await loadModule(widgetCode,id=>dependencies[id])();
+    assert.equal(presented.props.shortcutCount,2,'Native count is read from real Widget context');
+
   }
   for(const size of [0,-1,NaN,Infinity])assert.throws(()=>timelineLayout(1092,510,size,348,true));
   console.log('PASS: widget entry renders the current week and timeline at medium and four iPad sizes, with aligned touch routes.');

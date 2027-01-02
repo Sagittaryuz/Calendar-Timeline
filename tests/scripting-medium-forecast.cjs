@@ -1216,10 +1216,20 @@ async function main() {
         const isolated={...graph,weekMask:undefined,agenda:null,curve:[],bars:[],uvBars:[],cloudBands:[],lineMarks:[],obstacles:[],wind:{runs:[[point]]}};
         const windLayer=weekly?isolated:{...isolated,type:'mediumTimelineWind'};
         const pixels=paintLabels([windLayer]).ctx.getImageData(480,Math.floor(point.y)-18,40,36).data;
-        const sampleX=500-Math.round((weekly?3.7:11.5)*.55);
-        const bars=[{x:sampleX-4,y:point.y-6,width:8,height:12,color:'#15BEF3'}];
+        // The notched, centroid-aligned arrow can have empty space at its
+        // mathematical center. Test the nearest opaque red pixel of the icon.
+        const redPixels=[];
+        for(let x=0;x<40;x++)for(let y=0;y<36;y++){
+          const i=(y*40+x)*4;
+          if(pixels[i]>=250&&pixels[i+1]<=3&&pixels[i+2]<=3&&pixels[i+3]>=250)
+            redPixels.push({x:480+x,y:Math.floor(point.y)-18+y});
+        }
+        assert(redPixels.length,'opaque red arrow exists');
+        redPixels.sort((a,b)=>Math.hypot(a.x-point.x,a.y-point.y)-Math.hypot(b.x-point.x,b.y-point.y));
+        const {x:sampleX,y:sampleY}=redPixels[0];
+        const bars=[{x:sampleX-4,y:sampleY-6,width:8,height:12,color:'#15BEF3'}];
         const crossings=weekly?[{...isolated,bars}]:[{type:'mediumTimelineRain',rect:graph.rect,bars},windLayer];
-        const crossing=paintLabels(crossings).ctx.getImageData(sampleX,Math.round(point.y),1,1).data;
+        const crossing=paintLabels(crossings).ctx.getImageData(sampleX,sampleY,1,1).data;
         assert(crossing[0]>=250&&crossing[1]<=3&&crossing[2]<=3,'The red arrow remains in front of the cyan rain bar');
         const columns=[];
         for(let x=0;x<40;x++)for(let y=0;y<36;y++)if(pixels[(y*40+x)*4+3]>60){columns.push(x);break;}
@@ -1239,8 +1249,8 @@ async function main() {
           'The dashed foreground wind remains pure red and opaque');
       }
       const upperArrow=arrowWidth(true),lowerArrow=arrowWidth(false);
-      assert(upperArrow>=5&&upperArrow<=9,'The weekly arrow has a readable footprint');
-      assert(lowerArrow>=15&&lowerArrow<=23&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
+      assert(upperArrow>=6&&upperArrow<=10,'The weekly arrow has a readable footprint');
+      assert(lowerArrow>=22&&lowerArrow<=29&&lowerArrow>upperArrow*1.8,'The timeline arrow is visibly larger');
       // Force the probability line and dashed sustained wind to cross.
       // Same y=204, at the midpoint of a dash; the blue outline must be painted last.
       for(const weekly of [true,false]){

@@ -15,7 +15,9 @@ async function main(){
     const {width,height}=Widget.displaySize
     const model=await loadModel({background:true,displaySize:{width,height,family}})
     try{Storage.set('widget-diagnostic',{version:VERSION,phase:'present-requested',at:Date.now()})}catch{}
-    Widget.present(<TimelineView model={model} width={width} height={height} extraLarge={family==='systemExtraLarge'}/>,
+    let shortcutCount=0
+    try{const count=Widget.shortcutCount;if(Number.isSafeInteger(count)&&count>0)shortcutCount=count}catch{}
+    Widget.present(<TimelineView model={model} width={width} height={height} extraLarge={family==='systemExtraLarge'} shortcutCount={shortcutCount}/>,
       {policy:'after',date:new Date((Math.floor(Date.now()/60000)+1)*60000)})
   }catch(error){
     const detail=failureDetails(error)

@@ -1,3 +1,8 @@
+## Scripting 0.3.358
+
+- Setas de vento maiores e centralizadas pelo centroide da geometria; pontos centrais, marcas a cada 2 horas, traçado reto por amostra horária para conservar picos intermediários.
+- iOS 27+ e Scripting 3.2.2+: os dois alvos de toque mantêm a mesma divisão e aceitam ações nativas via shortcutIndex. Configure o primeiro item como Abrir App → WeatherGraph; o segundo como Abrir App → Calendário. Sem a configuração, mantém o link anterior e sua recarga. A ação nativa abre o app diretamente sem acionar a recarga manual do script; a recarga automática continua sujeita ao iOS.
+
 ## Scripting 0.3.357
 
 - Traçado do vento em segmentos retos, #FF0000 opaco, com marcadores nos horários pares: seta angular para direção observada, ponto para calmaria ou direção indisponível. Na moldura 2, gotas e raios 41% maiores e contorno da probabilidade de precipitação suavizado sem alterar os valores. Moldura 1 mantém a escala proporcional e a compressão aprovada.

@@ -22,11 +22,27 @@ process.env.TZ='America/Sao_Paulo';
  for(const weekly of [false,true]){
   const g=d.windForegroundGeometry(sequence,weekly);
   assert.deepEqual(g.markers.map(m=>m.marker),['arrow','dot','arrow','dot','arrow','dot','arrow']);
-  assert.equal(g.segments.length,6);
+  assert.equal(g.segments.length,12);
   for(const [i,seg] of g.segments.entries()){
-   const a=g.markers[i],b=g.markers[i+1];
-   assert(Math.abs((seg.x2-seg.x1)*(b.y-a.y)-(seg.y2-seg.y1)*(b.x-a.x))<1e-7,'straight segments');
-   assert(seg.x1>a.x&&seg.x2<b.x,'markers separated from stroke');
+   const a=sequence[i],b=sequence[i+1];
+   assert(Math.abs((seg.x2-seg.x1)*(b.y-a.y)-(seg.y2-seg.y1)*(b.x-a.x))<1e-7,'straight hourly segments');
+   if(a.marker)assert(seg.x1>a.x);else assert.equal(seg.x1,a.x);
+   if(b.marker)assert(seg.x2<b.x);else assert.equal(seg.x2,b.x);
+  }
+  const peak=d.windForegroundGeometry([{x:0,y:80,direction:90,marker:true},{x:100,y:20,direction:null,marker:false},{x:200,y:80,direction:90,marker:true}],weekly);
+  assert.equal(peak.markers.length,2);assert.equal(peak.segments[0].y2,20);assert.equal(peak.segments[1].y1,20);
+  assert(g.radius>(weekly?1.8:5),'dot enlarged');
+  assert(g.size>(weekly?3.7:11.5),'arrow enlarged');
+  for(const dir of [0,30,90,135,180,270,322]){
+    const x=400,y=200,parts=d.windArrowPolygons(x,y,dir,g.size);
+    // Calculate the filled-area centroid independently after rotation.
+    let sumA=0,sumX=0,sumY=0;
+    for(const polygon of parts){
+      let a=0,cx=0,cy=0;
+      for(let i=0;i<polygon.length;i++){const p=polygon[i],q=polygon[(i+1)%polygon.length],cross=p[0]*q[1]-q[0]*p[1];a+=cross;cx+=(p[0]+q[0])*cross;cy+=(p[1]+q[1])*cross;}
+      sumA+=Math.abs(a);sumX+=Math.abs(a)*cx/(3*a);sumY+=Math.abs(a)*cy/(3*a);
+    }
+    assert(Math.abs(sumX/sumA-x)<1e-7&&Math.abs(sumY/sumA-y)<1e-7,'arrow centroid exactly on speed line');
   }
   const missing=d.windForegroundGeometry(sequence.map(s=>({...s,direction:null})),weekly);
   assert(missing.markers.every(m=>m.marker==='dot'),'missing direction never invents an arrow');
